@@ -18,10 +18,23 @@ public class EnemyChase : MonoBehaviour
 
 	private int currentHealth;
 	private bool isDead;
+	public bool IsAlive => !isDead;
+	internal static readonly System.Collections.Generic.List<EnemyChase> Live = new System.Collections.Generic.List<EnemyChase>();
+	void OnEnable() { if (!Live.Contains(this)) Live.Add(this); }
+	void OnDisable() { Live.Remove(this); }
+	private SpriteRenderer body;
+	private Material original;
+	private static Material flash;
+	private float flashUntil;
+	void LateUpdate() { if (body && body.sharedMaterial == flash && Time.time >= flashUntil) body.sharedMaterial = original; }
 
 	private void Awake()
 	{
 		currentHealth = maxHealth;
+		var child = transform.Find("Visual/Body");
+		if (child) body = child.GetComponent<SpriteRenderer>();
+		if (body) original = body.sharedMaterial;
+		if (!flash) { var sh = Resources.Load<Shader>("WSWhite"); if (sh) flash = new Material(sh); }
 		isDead = false;
 	}
 
@@ -92,7 +105,9 @@ public class EnemyChase : MonoBehaviour
 			return;
 		}
 
+		GateFeedback.Hit(transform.position, Mathf.Min(currentHealth, damage));
 		currentHealth -= damage;
+		if (body && flash) { body.sharedMaterial = flash; flashUntil = Time.time + .075f; }
 
 		if (currentHealth <= 0)
 		{
@@ -110,10 +125,9 @@ public class EnemyChase : MonoBehaviour
 		// 보상 지급 전에 사망 상태로 바꿔 중복 처리를 막는다.
 		isDead = true;
 
-		if (playerWallet != null)
-		{
-			playerWallet.AddGold(goldReward);
-		}
+		int before = playerWallet ? playerWallet.CurrentGold : 0;
+		if (playerWallet) playerWallet.AddGold(goldReward);
+		GateFeedback.Kill(transform.position, playerWallet ? playerWallet.CurrentGold - before : 0);
 
 		Destroy(gameObject);
 	}

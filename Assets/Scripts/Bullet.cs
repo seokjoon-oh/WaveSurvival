@@ -6,6 +6,8 @@ public class Bullet : MonoBehaviour
 	[SerializeField] private int damage = 1;
 
 	private EnemyChase target;
+	private float hitRadius = .2f;
+	public void SetHitRadius(float r) { hitRadius = r; }
 
 	public void SetTarget(EnemyChase newTarget)
 	{
@@ -25,26 +27,21 @@ public class Bullet : MonoBehaviour
 	void Update()
 	{
 		if (GameManager.Instance != null &&
-			GameManager.Instance.IsGameOver)
+			GameManager.Instance.IsGameplayBlocked)
 		{
 			return;
 		}
 
 		// 이 아래는 기존 코드 그대로
-		if (target == null)
+		if (target == null || !target.IsAlive)
 		{
 			Destroy(gameObject);
 			return;
 		}
 
 		Vector3 targetPosition = target.transform.position;
-		Vector3 direction =
-			(targetPosition - transform.position).normalized;
-
-		transform.position +=
-			direction * speed * Time.deltaTime;
-
-		if (Vector2.Distance(transform.position, targetPosition) < 0.2f)
+		transform.position = Vector3.MoveTowards(transform.position, targetPosition, speed * Time.deltaTime);
+		if (Vector2.Distance(transform.position, targetPosition) <= hitRadius)
 		{
 			target.TakeDamage(damage);
 			Destroy(gameObject);

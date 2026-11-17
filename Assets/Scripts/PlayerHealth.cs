@@ -35,7 +35,9 @@ public class PlayerHealth : MonoBehaviour
 			return;
 		}
 
-		CurrentHealth = Mathf.Max(0, CurrentHealth - damage);
+		int lost = Mathf.Min(CurrentHealth, damage);
+		CurrentHealth -= lost;
+		GateFeedback.Hurt(transform.position, lost);
 
 		nextDamageTime = Time.time + invincibleDuration;
 

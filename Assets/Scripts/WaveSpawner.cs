@@ -12,9 +12,10 @@ public class WaveSpawner : MonoBehaviour
 	[SerializeField] private EnemyChase fastEnemyPrefab;
 	[SerializeField] private EnemyChase heavyEnemyPrefab;
 	[SerializeField] private EnemyChase eliteEnemyPrefab;
+	[SerializeField] private EnemyChase bossPrefab;
 
 	// N: 기본, F: 빠른 적, H: 중장형, E: 정예. 한 글자당 한 마리.
-	[Tooltip("한 줄이 한 웨이브입니다. N/F/H/E를 등장 순서대로 입력하세요.")]
+	[Tooltip("한 줄이 한 웨이브입니다. N/F/H/E/B를 등장 순서대로 입력하세요.")]
 	[SerializeField]
 	private string[] wavePatterns =
 	{
@@ -204,7 +205,7 @@ public class WaveSpawner : MonoBehaviour
 
 			SpawnEnemy(PrefabFor(pattern[i]));
 
-			yield return new WaitForSeconds(spawnInterval);
+			yield return new WaitForSeconds(spawnInterval * Mathf.Lerp(1f, 0.55f, (currentWave - 1f) / Mathf.Max(1, totalWaves - 1)));
 		}
 
 		while (!IsFinished)
@@ -251,6 +252,7 @@ public class WaveSpawner : MonoBehaviour
 			case 'F': return fastEnemyPrefab;
 			case 'H': return heavyEnemyPrefab;
 			case 'E': return eliteEnemyPrefab;
+			case 'B': return bossPrefab;
 			default: return null;
 		}
 	}

@@ -195,6 +195,7 @@ GameObject:
   - component: {fileID: 4438136469109995754}
   - component: {fileID: 1839848189768881110}
   - component: {fileID: 4119828337434557292}
+  - component: {fileID: 5767005957356720723}
   m_Layer: 0
   m_Name: Turret
   m_TagString: Untagged
@@ -294,6 +295,25 @@ MonoBehaviour:
   attackInterval: 1
   attackRange: 5
   attackDamage: 1
+  gunShot: {fileID: 0}
+--- !u!114 &5767005957356720723
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2262946343601527682}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 514c614280e717349a8d579741c66a44, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RelayCannon
+  supportRadius: 3
+  range: 6
+  blastRadius: 1.3
+  interval: 3.5
+  damage: 4
+  boom: {fileID: 8300000, guid: 518b4633379f8844baa62d69484647ac, type: 3}
 --- !u!1 &3250148853313646914
 GameObject:
   m_ObjectHideFlags: 0
