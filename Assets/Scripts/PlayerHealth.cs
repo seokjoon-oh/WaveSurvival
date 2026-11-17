@@ -1,0 +1,102 @@
+using UnityEngine;
+
+public class PlayerHealth : MonoBehaviour
+{
+	[SerializeField] private int maxHealth = 5;
+	[SerializeField] private float invincibleDuration = 1f;
+
+	public int CurrentHealth { get; private set; }
+	public int MaxHealth => maxHealth;
+
+	private float nextDamageTime;
+
+	private void Awake()
+	{
+		CurrentHealth = maxHealth;
+		nextDamageTime = 0f;
+	}
+
+	// 피해를 받는 기능
+	public void TakeDamage(int damage)
+	{
+		if (CurrentHealth <= 0 || damage <= 0)
+		{
+			return;
+		}
+
+		if (GameManager.Instance != null &&
+			GameManager.Instance.IsGameplayBlocked)
+		{
+			return;
+		}
+
+		if (Time.time < nextDamageTime)
+		{
+			return;
+		}
+
+		CurrentHealth = Mathf.Max(0, CurrentHealth - damage);
+
+		nextDamageTime = Time.time + invincibleDuration;
+
+		Debug.Log($"Player HP: {CurrentHealth}");
+
+		if (GameManager.Instance != null)
+		{
+			GameManager.Instance.RefreshHealthUI();
+
+			if (CurrentHealth <= 0)
+			{
+				GameManager.Instance.FinishGame(false);
+			}
+		}
+	}
+
+	// 추가 1: 현재 체력 회복
+	public void Heal(int amount)
+	{
+		if (amount <= 0 || CurrentHealth <= 0)
+		{
+			return;
+		}
+
+		if (GameManager.Instance != null &&
+			GameManager.Instance.IsGameplayBlocked)
+		{
+			return;
+		}
+
+		CurrentHealth = Mathf.Min(
+			CurrentHealth + amount,
+			maxHealth
+		);
+
+		if (GameManager.Instance != null)
+		{
+			GameManager.Instance.RefreshHealthUI();
+		}
+	}
+
+	// 추가 2: 최대 체력과 현재 체력을 함께 증가
+	public void IncreaseMaxHealth(int amount)
+	{
+		if (amount <= 0 || CurrentHealth <= 0)
+		{
+			return;
+		}
+
+		if (GameManager.Instance != null &&
+			GameManager.Instance.IsGameplayBlocked)
+		{
+			return;
+		}
+
+		maxHealth += amount;
+		CurrentHealth += amount;
+
+		if (GameManager.Instance != null)
+		{
+			GameManager.Instance.RefreshHealthUI();
+		}
+	}
+}
