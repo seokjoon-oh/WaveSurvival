@@ -27,13 +27,33 @@ public class UpgradeShop : MonoBehaviour
 	[SerializeField] private Button caliberButton, spreadButton;
 	public void BuyCaliber()
 	{
-		if (!CanShop || playerAttack.Caliber >= 2 || !wallet.TrySpendGold(40)) return;
-		playerAttack.AddCaliber(); messageText.text = $"대구경 관통탄 {playerAttack.Caliber}/2"; RefreshUI();
+		if (!CanShop || !wallet.TrySpendGold(40))
+		{
+			return;
+		}
+
+		playerAttack.AddCaliber();
+
+		messageText.text =
+			$"대구경 관통탄 강화: {playerAttack.Caliber}단계";
+
+		RefreshUI();
 	}
+
 	public void BuySpread()
 	{
-		if (!CanShop || playerAttack.Spread >= 2 || !wallet.TrySpendGold(50)) return;
-		playerAttack.AddSpread(); messageText.text = $"분산 사격 {playerAttack.Spread}/2"; RefreshUI();
+		if (!CanShop || !wallet.TrySpendGold(50))
+		{
+			return;
+		}
+
+		playerAttack.AddSpread();
+
+		messageText.text =
+			$"분산 사격 강화: {playerAttack.Spread}단계"
+			+ $" / 동시 발사 {1 + playerAttack.Spread}발";
+
+		RefreshUI();
 	}
 	private const int SwordCost = 30;
 
@@ -113,8 +133,17 @@ public class UpgradeShop : MonoBehaviour
 		}
 
 		bool canBuy = CanShop;
-		if (caliberButton) caliberButton.interactable = canBuy && playerAttack.Caliber < 2 && wallet.CurrentGold >= 40;
-		if (spreadButton) spreadButton.interactable = canBuy && playerAttack.Spread < 2 && wallet.CurrentGold >= 50;
+		if (caliberButton)
+		{
+			caliberButton.interactable =
+				canBuy && wallet.CurrentGold >= 40;
+		}
+
+		if (spreadButton)
+		{
+			spreadButton.interactable =
+				canBuy && wallet.CurrentGold >= 50;
+		}
 
 		healButton.interactable =
 			canBuy &&
@@ -123,8 +152,7 @@ public class UpgradeShop : MonoBehaviour
 
 		healthButton.interactable =
 			canBuy &&
-			wallet.CurrentGold >= HealthCost &&
-			healthLevel < MaxUpgradeLevel;
+			wallet.CurrentGold >= HealthCost;
 
 		attackButton.interactable =
 			canBuy &&
@@ -133,8 +161,7 @@ public class UpgradeShop : MonoBehaviour
 
 		speedButton.interactable =
 			canBuy &&
-			wallet.CurrentGold >= SpeedCost &&
-			speedLevel < MaxUpgradeLevel;
+			wallet.CurrentGold >= SpeedCost;
 
 		swordButton.interactable =
 			canBuy &&
@@ -167,12 +194,7 @@ public class UpgradeShop : MonoBehaviour
 
 	public void BuyMaxHealth()
 	{
-		if (!CanShop || healthLevel >= MaxUpgradeLevel)
-		{
-			return;
-		}
-
-		if (!wallet.TrySpendGold(HealthCost))
+		if (!CanShop || !wallet.TrySpendGold(HealthCost))
 		{
 			return;
 		}
@@ -181,7 +203,8 @@ public class UpgradeShop : MonoBehaviour
 		healthLevel++;
 
 		messageText.text =
-			$"최대 체력 강화: {healthLevel}/{MaxUpgradeLevel}";
+			$"최대 체력 강화: {healthLevel}회"
+			+ $" / 최대 체력 {playerHealth.MaxHealth}";
 
 		RefreshUI();
 	}
@@ -209,12 +232,7 @@ public class UpgradeShop : MonoBehaviour
 
 	public void BuySpeed()
 	{
-		if (!CanShop || speedLevel >= MaxUpgradeLevel)
-		{
-			return;
-		}
-
-		if (!wallet.TrySpendGold(SpeedCost))
+		if (!CanShop || !wallet.TrySpendGold(SpeedCost))
 		{
 			return;
 		}
@@ -223,7 +241,8 @@ public class UpgradeShop : MonoBehaviour
 		speedLevel++;
 
 		messageText.text =
-			$"이동 속도 강화: {speedLevel}/{MaxUpgradeLevel}";
+			$"이동속도 강화: {speedLevel}회"
+			+ $" / 누적 증가 +{speedLevel * 0.5f:0.0}";
 
 		RefreshUI();
 	}

@@ -1189,7 +1189,7 @@ MonoBehaviour:
   turretCost: 30
   minimumSpacing: 1.5
   waveSpawner: {fileID: 1880412538}
-  turretLimit: 2
+  turretLimit: 5
 --- !u!114 &356546534
 MonoBehaviour:
   m_ObjectHideFlags: 0
