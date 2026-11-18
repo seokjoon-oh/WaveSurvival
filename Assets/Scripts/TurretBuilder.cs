@@ -23,7 +23,11 @@ public class TurretBuilder : MonoBehaviour
 		waveSpawner != null &&
 		waveSpawner.IsPreparing;
 
+	[SerializeField, Min(1)] private int turretLimit = 2;
+	private int InstalledCount { get { int n = 0; foreach (var t in turrets) if (t) n++; return n; } }
+	public int OccupiedSlots => StoredTurrets + InstalledCount;
 	public bool CanBuyTurret =>
+		OccupiedSlots < turretLimit &&
 		CanUseTurrets &&
 		turretPrefab != null &&
 		wallet != null &&

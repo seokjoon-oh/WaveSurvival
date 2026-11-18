@@ -24,6 +24,17 @@ public class UpgradeShop : MonoBehaviour
 	[SerializeField] private Button turretButton;
 	[SerializeField] private TMP_Text swordButtonText;
 
+	[SerializeField] private Button caliberButton, spreadButton;
+	public void BuyCaliber()
+	{
+		if (!CanShop || playerAttack.Caliber >= 2 || !wallet.TrySpendGold(40)) return;
+		playerAttack.AddCaliber(); messageText.text = $"대구경 관통탄 {playerAttack.Caliber}/2"; RefreshUI();
+	}
+	public void BuySpread()
+	{
+		if (!CanShop || playerAttack.Spread >= 2 || !wallet.TrySpendGold(50)) return;
+		playerAttack.AddSpread(); messageText.text = $"분산 사격 {playerAttack.Spread}/2"; RefreshUI();
+	}
 	private const int SwordCost = 30;
 
 	private const int HealCost = 20;
@@ -102,6 +113,8 @@ public class UpgradeShop : MonoBehaviour
 		}
 
 		bool canBuy = CanShop;
+		if (caliberButton) caliberButton.interactable = canBuy && playerAttack.Caliber < 2 && wallet.CurrentGold >= 40;
+		if (spreadButton) spreadButton.interactable = canBuy && playerAttack.Spread < 2 && wallet.CurrentGold >= 50;
 
 		healButton.interactable =
 			canBuy &&
@@ -128,8 +141,8 @@ public class UpgradeShop : MonoBehaviour
 			playerSword.CanUnlock &&
 			wallet.CurrentGold >= SwordCost;
 
-		turretButton.interactable = 
-			canBuy && 
+		turretButton.interactable =
+			canBuy &&
 			turretBuilder.CanBuyTurret;
 	}
 
@@ -147,7 +160,7 @@ public class UpgradeShop : MonoBehaviour
 		}
 
 		playerHealth.Heal(2);
-		messageText.text = "Recovered up to 2 HP.";
+		messageText.text = "체력을 최대 2 회복했습니다.";
 
 		RefreshUI();
 	}
@@ -168,7 +181,7 @@ public class UpgradeShop : MonoBehaviour
 		healthLevel++;
 
 		messageText.text =
-			$"Max HP upgrade: {healthLevel}/{MaxUpgradeLevel}";
+			$"최대 체력 강화: {healthLevel}/{MaxUpgradeLevel}";
 
 		RefreshUI();
 	}
@@ -189,7 +202,7 @@ public class UpgradeShop : MonoBehaviour
 		attackLevel++;
 
 		messageText.text =
-			$"Attack upgrade: {attackLevel}/{MaxUpgradeLevel}";
+			$"공격력 강화: {attackLevel}/{MaxUpgradeLevel}";
 
 		RefreshUI();
 	}
@@ -210,7 +223,7 @@ public class UpgradeShop : MonoBehaviour
 		speedLevel++;
 
 		messageText.text =
-			$"Speed upgrade: {speedLevel}/{MaxUpgradeLevel}";
+			$"이동 속도 강화: {speedLevel}/{MaxUpgradeLevel}";
 
 		RefreshUI();
 	}
@@ -229,7 +242,7 @@ public class UpgradeShop : MonoBehaviour
 
 		playerSword.UnlockSword();
 
-		messageText.text = "Sword equipped! Auto melee enabled.";
+		messageText.text = "검을 장착했습니다.";
 
 		RefreshUI();
 	}

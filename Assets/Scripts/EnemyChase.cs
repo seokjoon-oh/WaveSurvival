@@ -28,8 +28,10 @@ public class EnemyChase : MonoBehaviour
 	private float flashUntil;
 	void LateUpdate() { if (body && body.sharedMaterial == flash && Time.time >= flashUntil) body.sharedMaterial = original; }
 
+	private bool specialMotor;
 	private void Awake()
 	{
+		specialMotor = GetComponent<ArenaBoss>() || GetComponent<BatLunge>();
 		currentHealth = maxHealth;
 		var child = transform.Find("Visual/Body");
 		if (child) body = child.GetComponent<SpriteRenderer>();
@@ -57,7 +59,7 @@ public class EnemyChase : MonoBehaviour
 
 	private void Update()
 	{
-		if (isDead)
+		if (isDead || specialMotor)
 		{
 			return;
 		}

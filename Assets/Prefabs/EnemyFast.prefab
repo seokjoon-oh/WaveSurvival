@@ -379,6 +379,7 @@ GameObject:
   - component: {fileID: 6877644491903534690}
   - component: {fileID: 3594343169866565905}
   - component: {fileID: 966320888640732771}
+  - component: {fileID: 2325098416521267559}
   m_Layer: 0
   m_Name: EnemyFast
   m_TagString: Untagged
@@ -480,6 +481,20 @@ MonoBehaviour:
   attackDistance: 0.7
   stopDistance: 0.5
   goldReward: 10
+--- !u!114 &2325098416521267559
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4685428004179811360}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ee0d0e24f84835a4db0f4c635ce4b128, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BatLunge
+  cruise: 3.5
+  dashDistance: 2.7
 --- !u!1 &5897424632452983635
 GameObject:
   m_ObjectHideFlags: 0
