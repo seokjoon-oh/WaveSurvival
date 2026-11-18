@@ -476,7 +476,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyChase
   moveSpeed: 0
-  maxHealth: 110
+  maxHealth: 220
   contactDamage: 0
   attackDistance: 0.7
   stopDistance: 0.5
@@ -494,8 +494,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ArenaBoss
   chaseSpeed: 3.5
-  frenzySeconds: 9
+  frenzySeconds: 45
   logPatterns: 1
+  bodyArt: {fileID: 0}
+  weaponGrip: {fileID: 0}
+  reach: 2.3
 --- !u!1 &5897424632452983635
 GameObject:
   m_ObjectHideFlags: 0

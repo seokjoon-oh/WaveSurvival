@@ -9,7 +9,12 @@ public class GateOpening : MonoBehaviour
 	public string gameScene = "SampleScene";
 	const float Beat = 5f;
 	float t; bool leaving; AudioSource music;
-	readonly string[] captions = { "그날 밤, 닫혀 있던 성문이 열렸다.", "성벽에 남은 기사는 마지막 포탑에 불을 밝혔다.", "성문 앞에서 문지기가 눈을 떴다." };
+	readonly string[] captions =
+	{
+		"그날 밤, 성문이 열렸다.\n성채를 지키던 수호자들이 우리를 공격하기 시작했다.",
+		"모두가 떠난 성벽에, 기사 한 명이 남았다.\n그는 마지막 포탑을 다시 가동했다.",
+		"성문 너머에서 거대한 발소리가 울렸다.\n이제, 마지막 방어가 시작된다."
+	};
 	void Start() { Time.timeScale = 1; music = GetComponent<AudioSource>(); music.playOnAwake = false; music.loop = false; music.spatialBlend = 0; music.clip = openingMusic; if (openingMusic) music.Play(); }
 	void Update() { t += Time.unscaledDeltaTime; if (music) music.volume = .7f * Mathf.Clamp01((Beat * 3 - t) / 1.2f); if (t >= Beat * 3 || Input.GetKeyDown(KeyCode.Space)) Go(); }
 	void Go() { if (leaving) return; leaving = true; if (!Application.CanStreamedLevelBeLoaded(gameScene)) { Debug.LogError("Opening: Add " + gameScene + " to the build scene list."); return; } SceneManager.LoadScene(gameScene); }
@@ -37,12 +42,6 @@ public class GateOpening : MonoBehaviour
 		var sty = new GUIStyle(GUI.skin.label) { font = koreanFont, alignment = TextAnchor.MiddleCenter, fontSize = Mathf.Max(14, Mathf.RoundToInt(h * .038f)) };
 		GUI.color = Color.white; sty.normal.textColor = Color.white;
 		GUI.Label(new Rect(0, h * .81f, w, h * .15f), captions[i], sty);
-		if (i == 0)
-		{
-			sty.alignment = TextAnchor.MiddleLeft;
-			var r = new Rect(w * 0.07f, h * 0.10f, w * 0.55f, h * 0.19f); r.y += 2; sty.normal.textColor = Color.black; GUI.Label(r, "검은 성문", sty);
-			r.y -= 2; sty.normal.textColor = new Color(1, .89f, .67f); GUI.Label(r, "검은 성문", sty);
-		}
 		Box(new Rect(0, 0, w, h), new Color(0, 0, 0, 1 - Mathf.Clamp01(Mathf.Min(u, 1 - u) * 14)));
 		GUI.color = old;
 	}

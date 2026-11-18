@@ -19,6 +19,10 @@ public class EnemyChase : MonoBehaviour
 	private int currentHealth;
 	private bool isDead;
 	public bool IsAlive => !isDead;
+
+	public float HealthRatio => maxHealth > 0
+		? Mathf.Clamp01((float)currentHealth / maxHealth)
+		: 0f;
 	internal static readonly System.Collections.Generic.List<EnemyChase> Live = new System.Collections.Generic.List<EnemyChase>();
 	void OnEnable() { if (!Live.Contains(this)) Live.Add(this); }
 	void OnDisable() { Live.Remove(this); }

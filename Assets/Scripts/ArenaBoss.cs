@@ -11,6 +11,7 @@ public class ArenaBoss : MonoBehaviour
 	Attack attack;
 	Step step;
 	PlayerHealth hero;
+	EnemyChase bossHealth;
 	Material ink;
 	readonly LineRenderer[] lines = new LineRenderer[3];
 	readonly Vector2[] centers = new Vector2[3];
@@ -24,9 +25,16 @@ public class ArenaBoss : MonoBehaviour
 	{
 		var p = GameObject.FindGameObjectWithTag("Player");
 		if (!p || !p.TryGetComponent(out hero)) { enabled = false; return; }
-		InitPose(); lastHero = p.transform.position;
+		bossHealth = GetComponent<EnemyChase>();
+
 		Shader shader = Shader.Find("Sprites/Default");
-		if (shader) ink = new Material(shader);
+		if (shader)
+		{
+			ink = new Material(shader);
+		}
+
+		InitPose();
+		lastHero = p.transform.position;
 		for (int i = 0; i < lines.Length; i++)
 		{
 			var go = new GameObject("Boss warning " + i);
@@ -53,11 +61,20 @@ public class ArenaBoss : MonoBehaviour
 		{
 			case Step.Approach:
 				Move(Vector2.MoveTowards(Pos, target, chaseSpeed * dt));
-				if (clock >= .65f)
+				if (clock >= (frenzy ? 0.35f : 0.5f))
 				{
-					frenzy = age >= frenzySeconds;
-					attack = (Attack)(cycle % 4); cycle++;
-					extra = frenzy && attack == Attack.Dash ? 1 : 0;
+					// 체력이 절반 이하이거나 일정 시간이 지나면 강화 상태로 전환.
+					// 한 번 강화되면 전투가 끝날 때까지 유지.
+					frenzy = frenzy
+						|| (bossHealth != null && bossHealth.HealthRatio <= 0.5f)
+						|| age >= frenzySeconds;
+
+					attack = (Attack)(cycle % 4);
+					cycle++;
+
+					// 강화 상태에서는 첫 돌진 이후 두 번 더 돌진.
+					extra = frenzy && attack == Attack.Dash ? 2 : 0;
+
 					Begin(target);
 				}
 				break;
@@ -94,7 +111,10 @@ public class ArenaBoss : MonoBehaviour
 				}
 				break;
 			case Step.Recover:
-				if (clock >= (frenzy ? 0.42f : .7f)) SetStep(Step.Approach);
+				if (clock >= (frenzy ? 0.3f : 0.55f))
+				{
+					SetStep(Step.Approach);
+				}
 				break;
 		}
 	}

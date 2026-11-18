@@ -475,7 +475,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyChase
   moveSpeed: 1.8
-  maxHealth: 40
+  maxHealth: 60
   contactDamage: 2
   attackDistance: 0.7
   stopDistance: 0.5
