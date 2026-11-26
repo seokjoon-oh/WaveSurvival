@@ -1,0 +1,68 @@
+using UnityEngine;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+#endif
+
+// Keeps this update usable with Input Manager (Old), Input System (New), or Both.
+public static class SurvivorInput
+{
+    public static bool GetKeyDown(KeyCode key)
+    {
+#if ENABLE_INPUT_SYSTEM
+        var control = ResolveKey(key);
+        return control != null && control.wasPressedThisFrame;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+        return Input.GetKeyDown(key);
+#else
+        return false;
+#endif
+    }
+    public static Vector2 KeyboardMovement
+    {
+        get
+        {
+#if ENABLE_INPUT_SYSTEM
+            var k = Keyboard.current;
+            if (k == null) return Vector2.zero;
+            float x = (k.dKey.isPressed || k.rightArrowKey.isPressed ? 1 : 0) - (k.aKey.isPressed || k.leftArrowKey.isPressed ? 1 : 0);
+            float y = (k.wKey.isPressed || k.upArrowKey.isPressed ? 1 : 0) - (k.sKey.isPressed || k.downArrowKey.isPressed ? 1 : 0);
+            return new Vector2(x, y).normalized;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+            return new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")).normalized;
+#else
+            return Vector2.zero;
+#endif
+        }
+    }
+    public static bool TouchSupported
+    {
+        get
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Touchscreen.current != null;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+            return Input.touchSupported;
+#else
+            return Application.isMobilePlatform;
+#endif
+        }
+    }
+#if ENABLE_INPUT_SYSTEM
+    private static KeyControl ResolveKey(KeyCode key)
+    {
+        var k = Keyboard.current;
+        if (k == null) return null;
+        switch (key)
+        {
+            case KeyCode.Escape: return k.escapeKey;
+            case KeyCode.R: return k.rKey;
+            case KeyCode.Alpha1: return k.digit1Key;
+            case KeyCode.Alpha2: return k.digit2Key;
+            case KeyCode.Alpha3: return k.digit3Key;
+            case KeyCode.Alpha4: return k.digit4Key;
+            default: return null;
+        }
+    }
+#endif
+}

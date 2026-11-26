@@ -591,6 +591,7 @@ MonoBehaviour:
   resultPanel: {fileID: 1518322398}
   resultText: {fileID: 994946694}
   pausePanel: {fileID: 630079592}
+  upgradeResumeSeconds: 0.7
 --- !u!4 &249805775
 Transform:
   m_ObjectHideFlags: 0
@@ -1029,6 +1030,10 @@ GameObject:
   - component: {fileID: 356546532}
   - component: {fileID: 356546533}
   - component: {fileID: 356546534}
+  - component: {fileID: 356546536}
+  - component: {fileID: 356546535}
+  - component: {fileID: 356546537}
+  - component: {fileID: 356546538}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -1128,6 +1133,8 @@ MonoBehaviour:
   moveSpeed: 5
   arenaCamera: {fileID: 519420031}
   edgePadding: 0.5
+  limitToWorldBounds: 1
+  worldBounds: {fileID: 2127009358}
 --- !u!114 &356546530
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1145,6 +1152,15 @@ MonoBehaviour:
   attackRange: 7
   attackDamage: 1
   gunShot: {fileID: 8300000, guid: 3ea0a8a97d9f7b5439c33f9d509490f5, type: 3}
+  bowShot: {fileID: 0}
+  magicShot: {fileID: 0}
+  gunnerMagazine: 8
+  gunnerMinimumInterval: 0.3
+  gunnerReloadSeconds: 1
+  archerNockSeconds: 0.15
+  mageCharges: 5
+  mageRechargeSeconds: 1.2
+  projectileSpeedMultiplier: 0.85
 --- !u!114 &356546531
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1210,6 +1226,106 @@ MonoBehaviour:
   baseDamage: 3
   slashSound: {fileID: 8300000, guid: 2dda37e1551099b488cfdbe6c4181b87, type: 3}
   impactSound: {fileID: 8300000, guid: a8224a53399123142986b9b92e2eb293, type: 3}
+--- !u!114 &356546535
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 356546526}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 47c2fcb5569fce848a608440b92d0eff, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LevelUpController
+  uiFont: {fileID: 11400000, guid: 497f506b723e2964faec6b51958d8dff, type: 2}
+  disableLegacyShop: 1
+  legacyShopPanel: {fileID: 1215120536}
+  legacyGoldText: {fileID: 2075060399}
+  attackMaxLevel: 5
+  attackSpeedMaxLevel: 5
+  caliberMaxLevel: 3
+  spreadMaxLevel: 3
+  healthMaxLevel: 5
+  moveMaxLevel: 5
+  pickupMaxLevel: 4
+  sizeMaxLevel: 5
+  experienceBonusMaxLevel: 5
+--- !u!114 &356546536
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 356546526}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 708f074c442080c42a4d0c8726504771, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerExperience
+  firstLevelExperience: 6
+  experienceIncreasePerLevel: 3
+  pickupRadius: 2
+  basePickupRadiusScale: 0.7
+--- !u!114 &356546537
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 356546526}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 95a3fc2f948c90f4292a3face1fe8dc4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ClassSelectionController
+  uiFont: {fileID: 11400000, guid: 497f506b723e2964faec6b51958d8dff, type: 2}
+  gunner:
+    maxHealth: 5
+    moveSpeed: 5
+    damage: 1
+    attackInterval: 0.3
+    attackRange: 7
+    projectileSpeed: 9
+  archer:
+    maxHealth: 4
+    moveSpeed: 5.5
+    damage: 2
+    attackInterval: 0.55
+    attackRange: 8.5
+    projectileSpeed: 14
+  mage:
+    maxHealth: 4
+    moveSpeed: 4.6
+    damage: 3
+    attackInterval: 0.85
+    attackRange: 7
+    projectileSpeed: 8
+  knight:
+    maxHealth: 7
+    moveSpeed: 4.8
+    damage: 3
+    attackInterval: 0.8
+    attackRange: 1.8
+    projectileSpeed: 9
+  legacyWeaponVisual: {fileID: 0}
+  selectedClass: "\uC120\uD0DD \uC804"
+--- !u!114 &356546538
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 356546526}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2702f83f15db6a34e9a694ae7d1cbd44, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MobileGameControls
+  controlMode: 0
+  joystickSize: 180
+  joystickScale: 1.25
+  mobileFrameRate: 60
 --- !u!1 &392723013
 GameObject:
   m_ObjectHideFlags: 0
@@ -1742,6 +1858,7 @@ GameObject:
   - component: {fileID: 519420031}
   - component: {fileID: 519420029}
   - component: {fileID: 519420030}
+  - component: {fileID: 519420033}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -1844,7 +1961,7 @@ Camera:
   m_RenderingPath: -1
   m_TargetTexture: {fileID: 0}
   m_TargetDisplay: 0
-  m_TargetEye: 0
+  m_TargetEye: 3
   m_HDR: 1
   m_AllowMSAA: 0
   m_AllowDynamicResolution: 0
@@ -1867,6 +1984,22 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &519420033
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 519420028}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 17ddc52408573fe49a901a90da3984cf, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CameraFollow2D
+  target: {fileID: 356546528}
+  worldBounds: {fileID: 2127009358}
+  clampToWorld: 1
+  smoothTime: 0.08
 --- !u!1 &619394800
 GameObject:
   m_ObjectHideFlags: 0
@@ -6253,8 +6386,39 @@ MonoBehaviour:
   - NNFHFNNFHFNNFHFNNFHFNNFHFNNFHFNNFHFE
   - NNFHFNNFHFNNFHFNNFHFNNFHFNNFHFNNFHFNNFHFEE
   - BNNFHNNFHNNFHNNFHNNFH
+  useRecommendedWaves: 1
+  recommendedWaves:
+  - pattern: NNNNNNNN
+    interval: 0.65
+    normalHealth: 3
+    speedMultiplier: 1
+  - pattern: NNNFNNNFNNNFNNNFNN
+    interval: 0.6
+    normalHealth: 5
+    speedMultiplier: 1
+  - pattern: NNFNHNNFNHNNFNHNNFNHNNFNHNNF
+    interval: 0.52
+    normalHealth: 8
+    speedMultiplier: 1.03
+  - pattern: NNFHFNNFHFNNFHFNNFHFNNFHFNNFHFNNFHFNNNNE
+    interval: 0.46
+    normalHealth: 11
+    speedMultiplier: 1.06
+  - pattern: NNFHFNNFHFNNFHFNNFHFNNFHFNNFHFNNFHFNNFHFNNFHFNNFHFEE
+    interval: 0.4
+    normalHealth: 15
+    speedMultiplier: 1.09
+  - pattern: BNNFHNNFHNNFHNNFHNNFHNNFHNNFHNNFHEEE
+    interval: 0.5
+    normalHealth: 20
+    speedMultiplier: 1.12
+  finalBossHealth: 180
+  tidyPreparationUI: 1
   spawnInterval: 0.65
   spawnRadius: 5
+  spawnOutsideCamera: 1
+  screenSpawnMargin: 2
+  showTurretHints: 0
   startWaveButton: {fileID: 117975607}
   buildHintText: {fileID: 2091194584}
 --- !u!1 &1900610502
@@ -7200,6 +7364,52 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2091194582}
   m_CullTransparentMesh: 1
+--- !u!1 &2127009357
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2127009359}
+  - component: {fileID: 2127009358}
+  m_Layer: 0
+  m_Name: WorldBounds
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &2127009358
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2127009357}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 00037f515c2b3704d83f53ceb62a8334, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WorldBounds2D
+  center: {x: 0, y: 0}
+  size: {x: 60, y: 40}
+--- !u!4 &2127009359
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2127009357}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2131433654
 GameObject:
   m_ObjectHideFlags: 0
@@ -7307,3 +7517,4 @@ SceneRoots:
   - {fileID: 2041388011}
   - {fileID: 421846484}
   - {fileID: 652962985}
+  - {fileID: 2127009359}

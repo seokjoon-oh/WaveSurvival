@@ -5,6 +5,10 @@ public class BatLunge : MonoBehaviour {
     [SerializeField] float cruise=3.5f, dashDistance=2.7f;
     Transform hero, body; PlayerHealth health; Vector3 size; Quaternion pose;
     int state; float t; Vector2 aim,start; bool hit;
+    EnemyChase enemy;
+    public bool CanReceiveSeparation => state == 0;
+    public void ScaleCruiseSpeed(float multiplier) { cruise *= Mathf.Max(0.1f, multiplier); }
+    void Awake(){ enemy=GetComponent<EnemyChase>(); }
     void Start(){
         var p=GameObject.FindGameObjectWithTag("Player"); if(!p)return;
         hero=p.transform;health=p.GetComponent<PlayerHealth>();body=transform.Find("Visual/Body");
@@ -12,7 +16,7 @@ public class BatLunge : MonoBehaviour {
     }
     void Next(int s){state=s;t=0;}
     void Update(){
-        if(!hero || (GameManager.Instance && GameManager.Instance.IsGameplayBlocked))return;
+        if(!hero || (enemy && !enemy.IsAlive) || (GameManager.Instance && GameManager.Instance.IsGameplayBlocked))return;
         var dt=Time.deltaTime;t+=dt; Vector2 here=transform.position, target=hero.position;
         float tilt=0,stretch=0;
         if(state==0){
@@ -31,3 +35,4 @@ public class BatLunge : MonoBehaviour {
     }
     void Move(Vector2 v){transform.position=new Vector3(v.x,v.y,transform.position.z);}
 }
+

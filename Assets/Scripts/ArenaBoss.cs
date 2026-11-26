@@ -1,169 +1,193 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 [RequireComponent(typeof(EnemyChase))]
 public class ArenaBoss : MonoBehaviour
 {
-	[SerializeField, Min(.1f)] float chaseSpeed = 3.5f;
-	[SerializeField, Min(1f)] float frenzySeconds = 9f;
-	[SerializeField] bool logPatterns = false;
-	enum Attack { Dash, Slash, Volley, Slam }
-	enum Step { Approach, Tell, Travel, Recover }
-	Attack attack;
-	Step step;
-	PlayerHealth hero;
-	EnemyChase bossHealth;
-	Material ink;
-	readonly LineRenderer[] lines = new LineRenderer[3];
-	readonly Vector2[] centers = new Vector2[3];
-	Vector2 origin, destination, lastHero, aimDir;
-	int cycle, extra, count;
-	float clock, age, duration, radius;
-	bool frenzy, hit;
-	const float width = .95f;
-	Vector2 Pos => transform.position;
-	void Start()
-	{
-		var p = GameObject.FindGameObjectWithTag("Player");
-		if (!p || !p.TryGetComponent(out hero)) { enabled = false; return; }
-		bossHealth = GetComponent<EnemyChase>();
-
-		Shader shader = Shader.Find("Sprites/Default");
-		if (shader)
-		{
-			ink = new Material(shader);
-		}
-
-		InitPose();
-		lastHero = p.transform.position;
-		for (int i = 0; i < lines.Length; i++)
-		{
-			var go = new GameObject("Boss warning " + i);
-			go.transform.SetParent(transform, false);
-			var l = lines[i] = go.AddComponent<LineRenderer>();
-			if (ink) l.sharedMaterial = ink;
-			l.useWorldSpace = true; l.sortingOrder = 20; l.enabled = false;
-		}
-	}
-	void Move(Vector2 p) { transform.position = new Vector3(p.x, p.y, transform.position.z); }
-	void Hide() { foreach (var l in lines) if (l) l.enabled = false; }
-	void SetStep(Step s) { step = s; clock = 0; }
-	void Update()
-	{
-		if (!hero || (GameManager.Instance && GameManager.Instance.IsGameplayBlocked)) return;
-		float dt = Time.deltaTime;
-		if (dt <= 0) return;
-		Vector2 target = hero.transform.position;
-		Vector2 delta = target - lastHero;
-		if (delta.sqrMagnitude > .000001f) aimDir = delta.normalized;
-		lastHero = target;
-		age += dt; clock += dt;
-		switch (step)
-		{
-			case Step.Approach:
-				Move(Vector2.MoveTowards(Pos, target, chaseSpeed * dt));
-				if (clock >= (frenzy ? 0.35f : 0.5f))
-				{
-					// 체력이 절반 이하이거나 일정 시간이 지나면 강화 상태로 전환.
-					// 한 번 강화되면 전투가 끝날 때까지 유지.
-					frenzy = frenzy
-						|| (bossHealth != null && bossHealth.HealthRatio <= 0.5f)
-						|| age >= frenzySeconds;
-
-					attack = (Attack)(cycle % 4);
-					cycle++;
-
-					// 강화 상태에서는 첫 돌진 이후 두 번 더 돌진.
-					extra = frenzy && attack == Attack.Dash ? 2 : 0;
-
-					Begin(target);
-				}
-				break;
-			case Step.Tell:
-				if (clock < duration) break;
-				if (attack == Attack.Dash || attack == Attack.Slash) { SetStep(Step.Travel); break; }
-				for (int i = 0; i < count; i++)
-				{
-					if (Vector2.Distance(target, centers[i]) <= radius)
-					{
-						hero.TakeDamage(attack == Attack.Slam ? 2 : 1); break;
-					}
-				}
-				Hide(); SetStep(Step.Recover); break;
-			case Step.Travel:
-				if (attack == Attack.Slash)
-				{
-					float now = Mathf.Lerp(-65, 65, clock / .32f), prev = Mathf.Lerp(-65, 65, (clock - dt) / .32f);
-					Vector2 offset = target - origin;
-					float angle = Vector2.SignedAngle(Ray(0), offset);
-					if (!hit && offset.magnitude <= reach && angle >= prev - 7 && angle <= now + 7) { hit = true; hero.TakeDamage(2); }
-					if (clock >= .32f) { Hide(); SetStep(Step.Recover); }
-					break;
-				}
-				Vector2 from = Pos, to = Vector2.Lerp(origin, destination, clock / .38f);
-				Move(to);
-				Vector2 seg = to - from;
-				float along = Mathf.Clamp01(Vector2.Dot(target - from, seg) / Mathf.Max(.000001f, seg.sqrMagnitude));
-				if (!hit && Vector2.Distance(target, from + seg * along) <= width * .5f) { hit = true; hero.TakeDamage(1); }
-				if (clock >= .38f)
-				{
-					Hide();
-					if (extra > 0) { extra--; Begin(target); } else SetStep(Step.Recover);
-				}
-				break;
-			case Step.Recover:
-				if (clock >= (frenzy ? 0.3f : 0.55f))
-				{
-					SetStep(Step.Approach);
-				}
-				break;
-		}
-	}
-	void Begin(Vector2 target)
-	{
-		Hide(); origin = Pos; hit = false; SetStep(Step.Tell);
-		Vector2 dir = (target - origin).normalized;
-		if (dir.sqrMagnitude < .01f) dir = Vector2.right;
-		facing = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
-		if (attack == Attack.Slash)
-		{
-			duration = .65f;
-			var l = Wire(0, false, .065f, new Color(1, .78f, .26f));
-			l.positionCount = 27; l.SetPosition(0, origin); l.SetPosition(26, origin);
-			for (int k = 0; k < 25; k++) l.SetPosition(k + 1, origin + Ray(-65 + 130f * k / 24) * reach);
-		}
-		else if (attack == Attack.Dash)
-		{
-			destination = origin + dir * Mathf.Min(8f, Vector2.Distance(origin, target) + .7f);
-			duration = frenzy ? 0.48f : .65f;
-			var l = Wire(0, false, width, new Color(1, .55f, .12f, .65f));
-			l.positionCount = 2; l.SetPosition(0, origin); l.SetPosition(1, destination);
-		}
-		else if (attack == Attack.Volley)
-		{
-			Vector2 forward = aimDir.sqrMagnitude > .5f ? aimDir : dir;
-			radius = 1.05f; count = frenzy ? 3 : 2; duration = .85f;
-			centers[0] = target; centers[1] = target + forward * 1.65f;
-			centers[2] = target + forward * 3.3f;
-			for (int i = 0; i < count; i++) Ring(i, centers[i], radius, new Color(1, .25f, .65f));
-		}
-		else
-		{
-			// If kited, place a remote slam at the last seen position.
-			centers[0] = Vector2.Distance(origin, target) < 2.4f ? origin : target;
-			radius = frenzy ? 2.35f : 2f; count = 1; duration = frenzy ? 0.75f : .9f;
-			Ring(0, centers[0], radius, new Color(1, .45f, .1f));
-		}
-		if (logPatterns) Debug.Log($"Boss: {attack} / {(frenzy ? "Frenzy" : "Normal")}", this);
-	}
-	LineRenderer Wire(int i, bool loop, float w, Color c)
-	{
-		var l = lines[i]; l.enabled = true; l.loop = loop; l.startWidth = l.endWidth = w; l.startColor = l.endColor = c; return l;
-	}
-	void Ring(int i, Vector2 c, float r, Color color)
-	{
-		var l = Wire(i, true, .075f, color); l.positionCount = 64;
-		for (int k = 0; k < 64; k++) { float a = k * Mathf.PI / 32f; l.SetPosition(k, c + r * new Vector2(Mathf.Cos(a), Mathf.Sin(a))); }
-	}
+    [SerializeField, Min(.1f)] float chaseSpeed = 3.5f;
+    [SerializeField, Min(1f)] float frenzySeconds = 9f;
+    [SerializeField] bool logPatterns = false;
+    enum Attack { Dash, Slash, Volley, Slam, Fan, Nova }
+    enum Step { Approach, Tell, Travel, Recover }
+    Attack attack;
+    Step step;
+    PlayerHealth hero;
+    EnemyChase bossHealth;
+    Material ink;
+    readonly List<CombatTelegraph> warnings = new List<CombatTelegraph>(20);
+    readonly Vector2[] centers = new Vector2[3];
+    Vector2 origin, destination, lastHero, aimDir;
+    int cycle, extra, count;
+    int lastAttack = -1;
+    float clock, age, duration, radius;
+    bool frenzy, hit;
+    const float width = .95f;
+    Vector2 Pos => transform.position;
+    void Start()
+    {
+        var p = GameObject.FindGameObjectWithTag("Player");
+        if (!p || !p.TryGetComponent(out hero)) { enabled = false; return; }
+        bossHealth = GetComponent<EnemyChase>();
+        Shader shader = Shader.Find("Sprites/Default");
+        if (shader) ink = new Material(shader);
+        InitPose(); lastHero = p.transform.position;
+    }
+    void Move(Vector2 p) { transform.position = new Vector3(p.x,p.y,transform.position.z); }
+    Vector3 World(Vector2 p) { return new Vector3(p.x,p.y,transform.position.z); }
+    void Hide()
+    {
+        foreach (var warning in warnings) if (warning != null) Destroy(warning.gameObject);
+        warnings.Clear();
+    }
+    void Impact()
+    {
+        foreach (var warning in warnings) if (warning != null) warning.Impact();
+        warnings.Clear(); // brief impacts own their remaining lifetime
+    }
+    void Progress()
+    {
+        float progress = Mathf.Clamp01(clock / Mathf.Max(.01f,duration));
+        foreach (var warning in warnings) if (warning != null) warning.SetProgress(progress);
+    }
+    void SetStep(Step s) { step = s; clock = 0; }
+    void Update()
+    {
+        if (!hero || (bossHealth != null && !bossHealth.IsAlive)) { Hide(); return; }
+        if (GameManager.Instance && GameManager.Instance.IsGameplayBlocked) return;
+        float dt = Time.deltaTime;
+        if (dt <= 0) return;
+        Vector2 target = hero.transform.position;
+        Vector2 delta = target - lastHero;
+        if (delta.sqrMagnitude > .000001f) aimDir = delta.normalized;
+        lastHero = target; age += dt; clock += dt;
+        switch (step)
+        {
+            case Step.Approach:
+                Move(Vector2.MoveTowards(Pos,target,chaseSpeed * dt));
+                if (Vector2.Distance(Pos,target) > 8.5f) { clock = 0; age -= dt; break; }
+                if (clock >= (frenzy ? .35f : .5f))
+                {
+                    frenzy = frenzy || (bossHealth != null && bossHealth.HealthRatio <= .5f) || age >= frenzySeconds;
+                    var options = new List<Attack>();
+                    for (int k = 0; k < 6; k++)
+                        if (k != lastAttack && (k != (int)Attack.Slash || Vector2.Distance(Pos,target) <= reach+1f)) options.Add((Attack)k);
+                    attack = options[Random.Range(0,options.Count)]; lastAttack = (int)attack; cycle++;
+                    extra = frenzy && attack == Attack.Dash ? 2 : 0;
+                    Begin(target);
+                }
+                break;
+            case Step.Tell:
+                Progress();
+                if (clock < duration) break;
+                if (attack == Attack.Dash || attack == Attack.Slash) { SetStep(Step.Travel); break; }
+                if (attack == Attack.Fan || attack == Attack.Nova)
+                { FireProjectiles(); Hide(); SetStep(Step.Recover); break; }
+                for (int i = 0; i < count; i++)
+                    if (CombatTelegraph.ContainsSector(target,centers[i],Vector2.right,radius,360f))
+                    { hero.TakeDamage(attack == Attack.Slam ? 2 : 1); break; }
+                Impact(); SetStep(Step.Recover); break;
+            case Step.Travel:
+                if (attack == Attack.Slash)
+                {
+                    float now = Mathf.Lerp(-65,65,clock/.32f);
+                    float prev = Mathf.Lerp(-65,65,Mathf.Max(0,clock-dt)/.32f);
+                    Vector2 offset = target-origin;
+                    float angle = Vector2.SignedAngle(Ray(0),offset);
+                    // The old +/-7-degree blade padding no longer extends beyond the 130-degree tell.
+                    if (!hit && CombatTelegraph.ContainsSector(target,origin,Ray(0),reach,130f) &&
+                        angle >= Mathf.Max(-65,prev-7) && angle <= Mathf.Min(65,now+7))
+                    { hit = true; hero.TakeDamage(2); }
+                    if (clock >= .32f) { Impact(); SetStep(Step.Recover); }
+                    break;
+                }
+                Vector2 from = Pos, to = Vector2.Lerp(origin,destination,clock/.38f);
+                Move(to);
+                if (!hit && CombatTelegraph.ContainsCapsule(target,from,to,width*.5f))
+                { hit = true; hero.TakeDamage(1); }
+                if (clock >= .38f)
+                {
+                    Hide();
+                    if (extra > 0) { extra--; Begin(target); } else SetStep(Step.Recover);
+                }
+                break;
+            case Step.Recover:
+                if (clock >= (frenzy ? .3f : .55f)) SetStep(Step.Approach);
+                break;
+        }
+    }
+    void AddSector(Vector2 point, float r, float degrees, Color color)
+    { warnings.Add(CombatTelegraph.WarningSector(World(point),Ray(0),r,degrees,color)); }
+    void AddShotPath(float angle)
+    {
+        // These paths show launch direction, not a ground explosion or projectile lifetime boundary.
+        warnings.Add(CombatTelegraph.WarningCapsule(World(origin),World(origin + Ray(angle)*4f),.06f,new Color(1f,.65f,.15f)));
+    }
+    void Begin(Vector2 target)
+    {
+        Hide(); origin = Pos; hit = false; SetStep(Step.Tell);
+        Vector2 dir = (target-origin).normalized;
+        if (dir.sqrMagnitude < .01f) dir = Vector2.right;
+        facing = Mathf.Atan2(dir.y,dir.x)*Mathf.Rad2Deg;
+        if (attack == Attack.Slash)
+        { duration = .65f; AddSector(origin,reach,130f,new Color(1f,.78f,.26f)); }
+        else if (attack == Attack.Dash)
+        {
+            destination = origin + dir * Mathf.Min(8f,Vector2.Distance(origin,target)+.7f);
+            duration = frenzy ? .48f : .65f;
+            warnings.Add(CombatTelegraph.WarningCapsule(World(origin),World(destination),width*.5f,new Color(1f,.55f,.12f)));
+        }
+        else if (attack == Attack.Volley)
+        {
+            Vector2 forward = aimDir.sqrMagnitude > .5f ? aimDir : dir;
+            radius = 1.05f; count = frenzy ? 3 : 2; duration = .85f;
+            centers[0] = target; centers[1] = target + forward*1.65f; centers[2] = target + forward*3.3f;
+            for (int i = 0; i < count; i++) AddSector(centers[i],radius,360f,new Color(1f,.25f,.65f));
+        }
+        else if (attack == Attack.Fan || attack == Attack.Nova)
+        {
+            duration = frenzy ? .8f : 1f;
+            if (attack == Attack.Fan)
+            {
+                int half = frenzy ? 3 : 2;
+                for (int i = -half; i <= half; i++) AddShotPath(i*18f);
+            }
+            else
+            {
+                int total = frenzy ? 18 : 12;
+                for (int i = 0; i < total; i++)
+                {
+                    float angle = i*360f/total;
+                    if (Mathf.Abs(Mathf.DeltaAngle(0,angle)) < 25f) continue;
+                    AddShotPath(angle);
+                }
+            }
+        }
+        else
+        {
+            centers[0] = Vector2.Distance(origin,target) < 2.4f ? origin : target;
+            radius = frenzy ? 2.35f : 2f; count = 1; duration = frenzy ? .75f : .9f;
+            AddSector(centers[0],radius,360f,new Color(1f,.45f,.1f));
+        }
+        if (logPatterns) Debug.Log($"Boss: {attack} / {(frenzy ? "Frenzy" : "Normal")}",this);
+    }
+    void FireProjectiles()
+    {
+        if (attack == Attack.Fan)
+        {
+            int half = frenzy ? 3 : 2;
+            for (int i = -half; i <= half; i++) EnemyProjectile.Fire(World(origin),Ray(i*18f),hero,frenzy ? 6f : 5f);
+        }
+        else
+        {
+            int total = frenzy ? 18 : 12;
+            for (int i = 0; i < total; i++)
+            {
+                float angle = i*360f/total;
+                if (Mathf.Abs(Mathf.DeltaAngle(0,angle)) < 25f) continue;
+                EnemyProjectile.Fire(World(origin),Ray(angle),hero,frenzy ? 4.8f : 4f);
+            }
+        }
+    }
 	[SerializeField] Transform bodyArt;
 	[SerializeField] Transform weaponGrip;
 	[SerializeField, Min(.5f)] float reach = 2.3f;
@@ -225,5 +249,7 @@ public class ArenaBoss : MonoBehaviour
 		}
 		weaponGrip.rotation = Quaternion.Euler(0, 0, angle);
 	}
-	void OnDestroy() { if (ink) Destroy(ink); }
+	void OnDisable() { Hide(); }
+    void OnDestroy() { Hide(); if (ink) Destroy(ink); }
 }
+

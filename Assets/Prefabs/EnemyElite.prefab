@@ -480,6 +480,7 @@ MonoBehaviour:
   attackDistance: 0.7
   stopDistance: 0.5
   goldReward: 25
+  experienceReward: 5
 --- !u!1 &5897424632452983635
 GameObject:
   m_ObjectHideFlags: 0

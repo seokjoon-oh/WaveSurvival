@@ -2,57 +2,48 @@ using UnityEngine;
 
 public class PlayerMovement : MonoBehaviour
 {
-	[SerializeField] private float moveSpeed = 5f;
-	[SerializeField] private Camera arenaCamera;
-	[SerializeField, Min(0f)] private float edgePadding = 0.5f;
+    [SerializeField] private float moveSpeed = 5f;
+    // Keep the old serialized field so existing scene references are retained.
+    [SerializeField] private Camera arenaCamera;
+    [SerializeField, Min(0f)] private float edgePadding = 0.5f;
+    [SerializeField] private bool limitToWorldBounds = true;
+    [SerializeField] private WorldBounds2D worldBounds;
+    public float MoveSpeed => moveSpeed;
 
-	private Vector2 arenaCenter;
-	private Vector2 arenaHalfSize;
+    public void SetStartingMoveSpeed(float value)
+    {
+        moveSpeed = Mathf.Max(0.1f, value);
+    }
 
-	private void Start()
-	{
-		if (arenaCamera == null)
-			arenaCamera = Camera.main;
+    private void Awake()
+    {
+        if (GetComponent<MobileGameControls>() == null) gameObject.AddComponent<MobileGameControls>();
+    }
 
-		if (arenaCamera == null || !arenaCamera.orthographic)
-		{
-			Debug.LogError("PlayerMovement: ÀüÀåÀ» º¸¿©ÁÖ´Â Orthographic Ä«¸Ş¶ó¸¦ ¿¬°áÇØ ÁÖ¼¼¿ä.", this);
-			enabled = false;
-			return;
-		}
+    private void Start()
+    {
+        if (worldBounds == null) worldBounds = WorldBounds2D.Active;
+        if (limitToWorldBounds && worldBounds == null)
+        {
+            Debug.LogError("PlayerMovement: Environmentì— WorldBounds2Dë¥¼ ì¶”ê°€í•˜ê³  ì—°ê²°í•˜ì„¸ìš”.", this);
+            enabled = false;
+        }
+    }
 
-		// °ÔÀÓ ½ÃÀÛ ¶§ º¸ÀÌ´Â ÀüÀåÀ» ±âÁØÀ¸·Î °æ°è¸¦ °íÁ¤ÇÑ´Ù.
-		arenaCenter = arenaCamera.transform.position;
-		float halfHeight = arenaCamera.orthographicSize;
-		arenaHalfSize = new Vector2(halfHeight * arenaCamera.aspect, halfHeight);
-	}
+    private void Update()
+    {
+        if (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked) return;
+        Vector2 direction = SurvivorInput.KeyboardMovement;
+        if (direction.sqrMagnitude < 0.001f) direction = MobileGameControls.Movement;
+        direction = Vector2.ClampMagnitude(direction, 1f);
+        Vector3 next = transform.position + (Vector3)(direction * moveSpeed * Time.deltaTime);
+        if (limitToWorldBounds && worldBounds != null)
+            next = worldBounds.Clamp(next, edgePadding);
+        transform.position = next;
+    }
 
-	private void Update()
-	{
-		if (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked)
-			return;
-
-		Vector2 direction = new Vector2(
-			Input.GetAxisRaw("Horizontal"),
-			Input.GetAxisRaw("Vertical")
-		).normalized;
-
-		Vector3 next = transform.position;
-		next += (Vector3)(direction * moveSpeed * Time.deltaTime);
-
-		// Ä³¸¯ÅÍ Áß½É»Ó ¾Æ´Ï¶ó ¸öÅëµµ È­¸é ¾È¿¡ ³²µµ·Ï ¿©¹éÀ» µĞ´Ù.
-		float limitX = Mathf.Max(0f, arenaHalfSize.x - edgePadding);
-		float limitY = Mathf.Max(0f, arenaHalfSize.y - edgePadding);
-
-		next.x = Mathf.Clamp(next.x, arenaCenter.x - limitX, arenaCenter.x + limitX);
-		next.y = Mathf.Clamp(next.y, arenaCenter.y - limitY, arenaCenter.y + limitY);
-
-		transform.position = next;
-	}
-
-	public void IncreaseMoveSpeed(float amount)
-	{
-		if (amount > 0f)
-			moveSpeed += amount;
-	}
+    public void IncreaseMoveSpeed(float amount)
+    {
+        if (amount > 0f) moveSpeed += amount;
+    }
 }

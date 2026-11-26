@@ -14,8 +14,8 @@ public class WaveSpawner : MonoBehaviour
 	[SerializeField] private EnemyChase eliteEnemyPrefab;
 	[SerializeField] private EnemyChase bossPrefab;
 
-	// N: ±âº», F: ºü¸¥ Àû, H: ÁßÀåÇü, E: Á¤¿¹. ÇÑ ±ÛÀÚ´ç ÇÑ ¸¶¸®.
-	[Tooltip("ÇÑ ÁÙÀÌ ÇÑ ¿şÀÌºêÀÔ´Ï´Ù. N/F/H/E/B¸¦ µîÀå ¼ø¼­´ë·Î ÀÔ·ÂÇÏ¼¼¿ä.")]
+	// N: ê¸°ë³¸, F: ë¹ ë¥¸ ì , H: ì¤‘ì¥í˜•, E: ì •ì˜ˆ. í•œ ê¸€ìë‹¹ í•œ ë§ˆë¦¬.
+	[Tooltip("í•œ ì¤„ì´ í•œ ì›¨ì´ë¸Œì…ë‹ˆë‹¤. N/F/H/E/Bë¥¼ ë“±ì¥ ìˆœì„œëŒ€ë¡œ ì…ë ¥í•˜ì„¸ìš”.")]
 	[SerializeField]
 	private string[] wavePatterns =
 	{
@@ -27,10 +27,66 @@ public class WaveSpawner : MonoBehaviour
 		"NFHFNHNFHFNHNFHFNE",
 	};
 
-	private int totalWaves => wavePatterns == null ? 0 : wavePatterns.Length;
+	[System.Serializable]
+    public class WaveTuning
+    {
+        public string pattern;
+        [Min(0.1f)] public float interval;
+        [Min(1)] public int normalHealth;
+        [Min(0.1f)] public float speedMultiplier;
+        public WaveTuning(string pattern, float interval, int health, float speed)
+        { this.pattern = pattern; this.interval = interval; normalHealth = health; speedMultiplier = speed; }
+    }
+
+    [Header("New wave balance (runtime only; keeps legacy settings)")]
+    [SerializeField] private bool useRecommendedWaves = true;
+    [SerializeField] private WaveTuning[] recommendedWaves = DefaultWaves();
+    [SerializeField, Min(1)] private int finalBossHealth = 180;
+    [Header("Preparation UI")]
+    [SerializeField] private bool tidyPreparationUI = true;
+
+    private static WaveTuning[] DefaultWaves()
+    {
+        return new[] {
+            new WaveTuning("NNNNNNNN", 0.65f, 3, 1f),
+            new WaveTuning(Repeat("NNNF", 4) + "NN", 0.60f, 5, 1f),
+            new WaveTuning(Repeat("NNFNH", 5) + "NNF", 0.52f, 8, 1.03f),
+            new WaveTuning(Repeat("NNFHF", 7) + "NNNNE", 0.46f, 11, 1.06f),
+            new WaveTuning(Repeat("NNFHF", 10) + "EE", 0.40f, 15, 1.09f),
+            new WaveTuning("B" + Repeat("NNFH", 8) + "EEE", 0.50f, 20, 1.12f)
+        };
+    }
+    private static string Repeat(string text, int count)
+    {
+        var result = new System.Text.StringBuilder();
+        for (int i = 0; i < count; i++) result.Append(text);
+        return result.ToString();
+    }
+    [ContextMenu("Balance/Restore Recommended Waves (Edit Mode)")]
+    private void RestoreRecommendedWaves()
+    {
+        if (Application.isPlaying) return;
+        recommendedWaves = DefaultWaves();
+        finalBossHealth = 180;
+    }
+    private int totalWaves => useRecommendedWaves
+        ? (recommendedWaves == null ? 0 : recommendedWaves.Length)
+        : (wavePatterns == null ? 0 : wavePatterns.Length);
+    private string Pattern(int index) => useRecommendedWaves
+        ? recommendedWaves[index].pattern : wavePatterns[index];
+
+    private void Awake()
+    {
+        if (GetComponent<EnemyCrowdSeparation>() == null)
+            gameObject.AddComponent<EnemyCrowdSeparation>();
+    }
 
 	[SerializeField] private float spawnInterval = 1f;
 	[SerializeField] private float spawnRadius = 5f;
+	[SerializeField] private bool spawnOutsideCamera = true;
+	[SerializeField, Min(0.5f)] private float screenSpawnMargin = 2f;
+	[SerializeField] private bool showTurretHints = false;
+	private Camera viewCamera;
 
 	[SerializeField] private Button startWaveButton;
 	[SerializeField] private TMP_Text buildHintText;
@@ -39,7 +95,10 @@ public class WaveSpawner : MonoBehaviour
 		new List<EnemyChase>();
 
 	private int currentWave;
+	private float waveStartedAt;
 	private bool isPreparing;
+    private bool isCombatActive;
+    public bool IsCombatActive => isInitialized && isCombatActive && !IsFinished;
 	private bool isInitialized;
 	private bool finishUIHandled;
 
@@ -72,8 +131,8 @@ public class WaveSpawner : MonoBehaviour
 		}
 
 		if (!ValidatePatterns() ||
-			spawnInterval <= 0f ||
-			spawnRadius <= 0f)
+            (!useRecommendedWaves && spawnInterval <= 0f) ||
+            (!spawnOutsideCamera && spawnRadius <= 0f))
 		{
 			Debug.LogError(
 				"WaveSpawner: Check wave counts and spawn settings."
@@ -84,7 +143,16 @@ public class WaveSpawner : MonoBehaviour
 			return;
 		}
 
+		viewCamera = Camera.main;
+		if (spawnOutsideCamera && (viewCamera == null || !viewCamera.orthographic))
+		{
+			Debug.LogError("WaveSpawner: í™”ë©´ ë°– ìƒì„±ì„ ì‚¬ìš©í•˜ë ¤ë©´ MainCamera íƒœê·¸ì˜ Orthographic ì¹´ë©”ë¼ê°€ í•„ìš”í•©ë‹ˆë‹¤.", this);
+			startWaveButton.gameObject.SetActive(false);
+			enabled = false;
+			return;
+		}
 		currentWave = 0;
+        LayoutPreparationUI();
 		isInitialized = true;
 
 		EnterPreparation();
@@ -92,6 +160,7 @@ public class WaveSpawner : MonoBehaviour
 
 	private void Update()
 	{
+        if (isInitialized) RefreshPreparationUI();
 		if (!isInitialized || !IsFinished || finishUIHandled)
 		{
 			return;
@@ -99,6 +168,7 @@ public class WaveSpawner : MonoBehaviour
 
 		finishUIHandled = true;
 		isPreparing = false;
+        isCombatActive = false;
 
 		StopAllCoroutines();
 
@@ -111,6 +181,39 @@ public class WaveSpawner : MonoBehaviour
 		}
 	}
 
+    private void LayoutPreparationUI()
+    {
+        if (!tidyPreparationUI) return;
+        var rect = startWaveButton.transform as RectTransform;
+        if (rect != null)
+        {
+            rect.anchorMin = new Vector2(0.40f, 0.13f);
+            rect.anchorMax = new Vector2(0.60f, 0.21f);
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            rect.localScale = Vector3.one;
+        }
+        var label = startWaveButton.GetComponentInChildren<TMP_Text>(true);
+        if (label != null)
+        {
+            label.font = SurvivorUIFont.Resolve(label.font);
+            label.text = "ì „íˆ¬ ì‹œì‘";
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 14f;
+            label.fontSizeMax = 30f;
+        }
+    }
+
+    private void RefreshPreparationUI()
+    {
+        bool visible = IsPreparing && GameManager.Instance != null &&
+            !GameManager.Instance.IsGameplayBlocked;
+        if (startWaveButton.gameObject.activeSelf != visible)
+            startWaveButton.gameObject.SetActive(visible);
+        startWaveButton.interactable = visible;
+        if (buildHintText != null && buildHintText.gameObject != startWaveButton.gameObject)
+            buildHintText.gameObject.SetActive(visible && showTurretHints);
+    }
+
 	private void EnterPreparation()
 	{
 		if (IsFinished)
@@ -119,20 +222,25 @@ public class WaveSpawner : MonoBehaviour
 		}
 
 		isPreparing = true;
+        isCombatActive = false;
 
 		GameManager.Instance.SetPreparing(
 			currentWave + 1,
 			totalWaves
 		);
 
-		startWaveButton.gameObject.SetActive(true);
-		startWaveButton.interactable = true;
+        RefreshPreparationUI();
 
 		RefreshTurretHint();
 	}
 
 	public void RefreshTurretHint(string notice = "")
 	{
+		if (!showTurretHints)
+		{
+			if (buildHintText != null) buildHintText.text = "";
+			return;
+		}
 		if (!IsPreparing || buildHintText == null || player == null)
 		{
 			return;
@@ -146,15 +254,15 @@ public class WaveSpawner : MonoBehaviour
 		}
 
 		string action = builder.StoredTurrets > 0
-			? "TÅ°: ÇöÀç À§Ä¡¿¡ ¼³Ä¡"
-			: "»óÁ¡¿¡¼­ ±¸¸Å °¡´É";
+			? "Tí‚¤: í˜„ì¬ ìœ„ì¹˜ì— ì„¤ì¹˜"
+			: "ìƒì ì—ì„œ êµ¬ë§¤ ê°€ëŠ¥";
 
 		if (!string.IsNullOrEmpty(notice))
 		{
 			action = notice;
 		}
 
-		buildHintText.text = $"¼³Ä¡°¡´ÉÇÑ Æ÷Å¾: {builder.StoredTurrets}°³ | {action}";
+		buildHintText.text = $"ì„¤ì¹˜ê°€ëŠ¥í•œ í¬íƒ‘: {builder.StoredTurrets}ê°œ | {action}";
 	}
 
 	public void StartNextWave()
@@ -169,18 +277,26 @@ public class WaveSpawner : MonoBehaviour
 		{
 			return;
 		}
+		if (spawnOutsideCamera && !TryOffscreenSpawn(out _))
+		{
+			Debug.LogError("WaveSpawner: í™”ë©´ ë°– ìƒì„± ê³µê°„ì´ ì—†ìŠµë‹ˆë‹¤. World Boundsì˜ Sizeë¥¼ í‚¤ì›Œ ì£¼ì„¸ìš”.", this);
+			return;
+		}
 
 		isPreparing = false;
+        isCombatActive = false;
 
 		startWaveButton.interactable = false;
 		startWaveButton.gameObject.SetActive(false);
 
 		if (buildHintText != null)
 		{
-			buildHintText.text = "ÀüÅõ Áß¿¡´Â Æ÷Å¾À» ¼³Ä¡ÇÒ ¼ö ¾ø½À´Ï´Ù.";
+			buildHintText.text = "";
 		}
 
-		currentWave++;
+		isCombatActive = true;
+        currentWave++;
+		waveStartedAt = Time.time;
 
 		GameManager.Instance.SetWave(
 			currentWave,
@@ -192,7 +308,7 @@ public class WaveSpawner : MonoBehaviour
 
 	private IEnumerator RunWave()
 	{
-		string pattern = wavePatterns[currentWave - 1];
+		string pattern = Pattern(currentWave - 1);
 		int enemyCount = pattern.Length;
 		Debug.Log($"Wave {currentWave}: {enemyCount} enemies ({pattern})");
 
@@ -203,16 +319,28 @@ public class WaveSpawner : MonoBehaviour
 				yield break;
 			}
 
-			SpawnEnemy(PrefabFor(pattern[i]));
+			while (!IsFinished && GameManager.Instance.IsGameplayBlocked) yield return null;
+			if (IsFinished) yield break;
+			if (!SpawnEnemy(PrefabFor(pattern[i]), pattern[i]))
+			{
+				// Never count an enemy that could not spawn as defeated.
+				Debug.LogError("WaveSpawner: ìƒì„± ì‹¤íŒ¨ë¡œ ì§„í–‰ì„ ì¤‘ë‹¨í–ˆìŠµë‹ˆë‹¤. Playë¥¼ ì¢…ë£Œí•˜ê³  ë§µ/ì¹´ë©”ë¼ í¬ê¸°ë¥¼ í™•ì¸í•˜ì„¸ìš”.", this);
+				yield break;
+			}
 
-			yield return new WaitForSeconds(spawnInterval * Mathf.Lerp(1f, 0.55f, (currentWave - 1f) / Mathf.Max(1, totalWaves - 1)));
+			if (i + 1 < enemyCount)
+            {
+                float interval = useRecommendedWaves ? recommendedWaves[currentWave - 1].interval :
+                    spawnInterval * Mathf.Lerp(1f, 0.55f, (currentWave - 1f) / Mathf.Max(1, totalWaves - 1));
+                yield return new WaitForSeconds(interval);
+            }
 		}
 
 		while (!IsFinished)
 		{
-			// ÀÏ½ÃÁ¤Áö Áß¿¡´Â ¿şÀÌºê ¿Ï·á ÆÇÁ¤µµ ±â´Ù¸°´Ù.
+			// ì¼ì‹œì •ì§€ ì¤‘ì—ëŠ” ì›¨ì´ë¸Œ ì™„ë£Œ íŒì •ë„ ê¸°ë‹¤ë¦°ë‹¤.
 			if (GameManager.Instance != null &&
-				GameManager.Instance.IsPaused)
+				GameManager.Instance.IsGameplayBlocked)
 			{
 				yield return null;
 				continue;
@@ -233,7 +361,22 @@ public class WaveSpawner : MonoBehaviour
 			yield break;
 		}
 
-		Debug.Log($"Wave {currentWave} completed");
+		Debug.Log($"Wave {currentWave} completed / active play {Time.time - waveStartedAt:0.0}s");
+
+        isCombatActive = false;
+        // Clear remaining enemy shots before the reward collection phase.
+        foreach (var shot in Object.FindObjectsByType<EnemyProjectile>()) Destroy(shot.gameObject);
+        var xp = player != null ? player.GetComponent<PlayerExperience>() : null;
+        if (xp != null)
+        {
+            xp.SetWaveCollection(true);
+            ExperienceGem.AttractAll(xp);
+            while (!IsFinished && ExperienceGem.HasUncollected(xp)) yield return null;
+            xp.SetWaveCollection(false);
+            // Let all queued choices finish, including after the final boss.
+            while (!IsFinished && (xp.PendingUpgrades > 0 || GameManager.Instance.IsGameplayBlocked)) yield return null;
+        }
+        if (IsFinished) yield break;
 
 		if (currentWave >= totalWaves)
 		{
@@ -262,17 +405,20 @@ public class WaveSpawner : MonoBehaviour
 		if (totalWaves == 0) return false;
 		for (int i = 0; i < totalWaves; i++)
 		{
-			string pattern = wavePatterns[i];
+			if (useRecommendedWaves && (recommendedWaves[i] == null ||
+                recommendedWaves[i].interval < 0.1f || recommendedWaves[i].normalHealth < 1 ||
+                recommendedWaves[i].speedMultiplier <= 0f)) return false;
+            string pattern = Pattern(i);
 			if (string.IsNullOrWhiteSpace(pattern))
 			{
-				Debug.LogError($"¿şÀÌºê {i + 1}: µîÀå ¼ø¼­°¡ ºñ¾î ÀÖ½À´Ï´Ù.", this);
+				Debug.LogError($"ì›¨ì´ë¸Œ {i + 1}: ë“±ì¥ ìˆœì„œê°€ ë¹„ì–´ ìˆìŠµë‹ˆë‹¤.", this);
 				return false;
 			}
 			foreach (char kind in pattern)
 			{
 				if (PrefabFor(kind) == null)
 				{
-					Debug.LogError($"¿şÀÌºê {i + 1}: '{kind}' ±âÈ£¿Í ÇØ´ç ÇÁ¸®ÆÕ ¿¬°áÀ» È®ÀÎÇÏ¼¼¿ä.", this);
+					Debug.LogError($"ì›¨ì´ë¸Œ {i + 1}: '{kind}' ê¸°í˜¸ì™€ í•´ë‹¹ í”„ë¦¬íŒ¹ ì—°ê²°ì„ í™•ì¸í•˜ì„¸ìš”.", this);
 					return false;
 				}
 			}
@@ -280,23 +426,80 @@ public class WaveSpawner : MonoBehaviour
 		return true;
 	}
 
-	private void SpawnEnemy(EnemyChase prefab)
+	private bool SpawnEnemy(EnemyChase prefab, char kind)
 	{
-		float angle = Random.Range(0f, Mathf.PI * 2f);
-
-		Vector2 offset =
-			new Vector2(Mathf.Cos(angle), Mathf.Sin(angle))
-			* spawnRadius;
-
-		Vector3 spawnPosition =
-			player.position + new Vector3(offset.x, offset.y, 0f);
-
-		EnemyChase enemy = Instantiate(
-			prefab,
-			spawnPosition,
-			Quaternion.identity
-		);
-
+		Vector3 spawnPosition;
+		if (spawnOutsideCamera && viewCamera != null && viewCamera.orthographic)
+		{
+			if (!TryOffscreenSpawn(out spawnPosition))
+			{
+				Debug.LogError("WaveSpawner: í™”ë©´ ë°– ìƒì„± ê³µê°„ì´ ì—†ìŠµë‹ˆë‹¤. World Boundsì˜ Sizeë¥¼ í‚¤ìš°ê±°ë‚˜ Camera Sizeë¥¼ ì¤„ì—¬ ì£¼ì„¸ìš”.", this);
+				return false;
+			}
+		}
+		else
+		{
+			float angle = Random.Range(0f, Mathf.PI * 2f);
+			spawnPosition = player.position + new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * spawnRadius;
+		}
+		EnemyChase enemy = Instantiate(prefab, spawnPosition, Quaternion.identity);
+        if (useRecommendedWaves)
+        {
+            WaveTuning tuning = recommendedWaves[currentWave - 1];
+            float healthScale = kind == 'F' ? 0.75f : kind == 'H' ? 2f : kind == 'E' ? 4f : 1f;
+            int health = kind == 'B' ? finalBossHealth : Mathf.CeilToInt(tuning.normalHealth * healthScale);
+            int reward = kind == 'B' ? 20 : kind == 'E' ? 8 : kind == 'H' ? 3 : kind == 'F' ? 2 : 1;
+            enemy.ApplyWaveStats(health, kind == 'B' ? 1f : tuning.speedMultiplier, reward);
+        }
+        if (kind == 'H' || kind == 'E')
+        {
+            // Keep boss/fast motor ownership exclusive even if a prefab was misassigned.
+            if (enemy.GetComponent<ArenaBoss>() == null && enemy.GetComponent<BatLunge>() == null)
+            {
+                var patternMotor = enemy.GetComponent<EnemyCombatPattern>();
+                if (patternMotor == null) patternMotor = enemy.gameObject.AddComponent<EnemyCombatPattern>();
+                patternMotor.Configure(kind == 'H' ? EnemyCombatPattern.Role.Heavy : EnemyCombatPattern.Role.Elite);
+            }
+        }
 		aliveEnemies.Add(enemy);
+		return true;
+	}
+
+	private bool TryOffscreenSpawn(out Vector3 position)
+	{
+		float halfH = viewCamera.orthographicSize;
+		float halfW = halfH * viewCamera.aspect;
+		Vector2 center = viewCamera.transform.position;
+		float left = center.x - halfW - screenSpawnMargin;
+		float right = center.x + halfW + screenSpawnMargin;
+		float bottom = center.y - halfH - screenSpawnMargin;
+		float top = center.y + halfH + screenSpawnMargin;
+		WorldBounds2D world = WorldBounds2D.Active;
+		int firstSide = Random.Range(0, 4);
+		for (int attempt = 0; attempt < 4; attempt++)
+		{
+			int side = (firstSide + attempt) % 4;
+			bool vertical = side < 2;
+			float fixedValue = side == 0 ? left : side == 1 ? right : side == 2 ? bottom : top;
+			float low = vertical ? bottom : left;
+			float high = vertical ? top : right;
+			if (world != null)
+			{
+				Vector2 min = world.Min + Vector2.one * 0.5f;
+				Vector2 max = world.Max - Vector2.one * 0.5f;
+				float fixedMin = vertical ? min.x : min.y;
+				float fixedMax = vertical ? max.x : max.y;
+				if (fixedValue < fixedMin || fixedValue > fixedMax) continue;
+				low = Mathf.Max(low, vertical ? min.y : min.x);
+				high = Mathf.Min(high, vertical ? max.y : max.x);
+			}
+			if (low > high) continue;
+			float other = Random.Range(low, high);
+			position = vertical ? new Vector3(fixedValue, other, player.position.z) : new Vector3(other, fixedValue, player.position.z);
+			return true;
+		}
+		position = player.position;
+		return false;
 	}
 }
+

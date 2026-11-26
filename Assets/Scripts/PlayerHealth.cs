@@ -9,14 +9,26 @@ public class PlayerHealth : MonoBehaviour
 	public int MaxHealth => maxHealth;
 
 	private float nextDamageTime;
+    private PlayerVitalsFeedback feedback;
+
+	// Called only when choosing the starting class, before combat begins.
+	public void SetStartingHealth(int value)
+	{
+		maxHealth = Mathf.Max(1, value);
+		CurrentHealth = maxHealth;
+		nextDamageTime = 0f;
+		if (GameManager.Instance != null) GameManager.Instance.RefreshHealthUI();
+	}
 
 	private void Awake()
 	{
+        feedback = GetComponent<PlayerVitalsFeedback>();
+        if (feedback == null) feedback = gameObject.AddComponent<PlayerVitalsFeedback>();
 		CurrentHealth = maxHealth;
 		nextDamageTime = 0f;
 	}
 
-	// ÇÇÇØ¸¦ ¹Ş´Â ±â´É
+	// í”¼í•´ë¥¼ ë°›ëŠ” ê¸°ëŠ¥
 	public void TakeDamage(int damage)
 	{
 		if (CurrentHealth <= 0 || damage <= 0)
@@ -38,6 +50,7 @@ public class PlayerHealth : MonoBehaviour
 		int lost = Mathf.Min(CurrentHealth, damage);
 		CurrentHealth -= lost;
 		GateFeedback.Hurt(transform.position, lost);
+        if (feedback != null) feedback.NotifyChange(true);
 
 		nextDamageTime = Time.time + invincibleDuration;
 
@@ -54,7 +67,7 @@ public class PlayerHealth : MonoBehaviour
 		}
 	}
 
-	// Ãß°¡ 1: ÇöÀç Ã¼·Â È¸º¹
+	// ì¶”ê°€ 1: í˜„ì¬ ì²´ë ¥ íšŒë³µ
 	public void Heal(int amount)
 	{
 		if (amount <= 0 || CurrentHealth <= 0)
@@ -63,15 +76,17 @@ public class PlayerHealth : MonoBehaviour
 		}
 
 		if (GameManager.Instance != null &&
-			GameManager.Instance.IsGameplayBlocked)
+			(GameManager.Instance.IsGameOver || GameManager.Instance.IsPaused))
 		{
 			return;
 		}
 
-		CurrentHealth = Mathf.Min(
+		int previousHealth = CurrentHealth;
+        CurrentHealth = Mathf.Min(
 			CurrentHealth + amount,
 			maxHealth
 		);
+        if (CurrentHealth > previousHealth && feedback != null) feedback.NotifyChange(false);
 
 		if (GameManager.Instance != null)
 		{
@@ -79,7 +94,7 @@ public class PlayerHealth : MonoBehaviour
 		}
 	}
 
-	// Ãß°¡ 2: ÃÖ´ë Ã¼·Â°ú ÇöÀç Ã¼·ÂÀ» ÇÔ²² Áõ°¡
+	// ì¶”ê°€ 2: ìµœëŒ€ ì²´ë ¥ê³¼ í˜„ì¬ ì²´ë ¥ì„ í•¨ê»˜ ì¦ê°€
 	public void IncreaseMaxHealth(int amount)
 	{
 		if (amount <= 0 || CurrentHealth <= 0)
@@ -88,13 +103,14 @@ public class PlayerHealth : MonoBehaviour
 		}
 
 		if (GameManager.Instance != null &&
-			GameManager.Instance.IsGameplayBlocked)
+			(GameManager.Instance.IsGameOver || GameManager.Instance.IsPaused))
 		{
 			return;
 		}
 
 		maxHealth += amount;
 		CurrentHealth += amount;
+        if (feedback != null) feedback.NotifyChange(false);
 
 		if (GameManager.Instance != null)
 		{
@@ -102,3 +118,4 @@ public class PlayerHealth : MonoBehaviour
 		}
 	}
 }
+

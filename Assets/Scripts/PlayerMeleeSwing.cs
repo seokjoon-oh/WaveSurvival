@@ -1,0 +1,80 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+public class PlayerMeleeSwing : MonoBehaviour
+{
+    private Transform owner;
+    private KnightSustain.HitWindow sustainWindow;
+    private Vector2 direction;
+    private float radius, angle, age;
+    private int damage;
+    private bool thrust;
+    private float halfWidth;
+    private LineRenderer thrustLine;
+    private CombatTelegraph visual;
+    // Private buffer: damage callbacks may change the shared live-enemy registry.
+    private readonly List<EnemyChase> hitCandidates = new List<EnemyChase>();
+    private readonly HashSet<EnemyChase> struck = new HashSet<EnemyChase>();
+    public static void Spawn(Transform owner, Vector2 direction, float radius, float angle, int damage, KnightSustain.HitWindow sustainWindow = null)
+    {
+        var swing = new GameObject("Knight Slash").AddComponent<PlayerMeleeSwing>();
+        swing.owner = owner; swing.sustainWindow = sustainWindow; swing.direction = direction; swing.radius = radius; swing.angle = angle; swing.damage = damage;
+        swing.visual = CombatTelegraph.Sector(owner.position, direction, radius, angle, new Color(0.65f, 0.9f, 1f), 0.18f);
+    }
+    public static void SpawnThrust(Transform owner, Vector2 direction, float length, float width, int damage, KnightSustain.HitWindow sustainWindow = null)
+    {
+        var swing = new GameObject("Knight Piercing Thrust").AddComponent<PlayerMeleeSwing>();
+        swing.owner = owner; swing.sustainWindow = sustainWindow; swing.direction = direction.normalized; swing.radius = length;
+        swing.damage = damage; swing.thrust = true; swing.halfWidth = width;
+        swing.thrustLine = swing.gameObject.AddComponent<LineRenderer>();
+        swing.thrustLine.sharedMaterial = ThrustMaterial;
+        swing.thrustLine.useWorldSpace = true; swing.thrustLine.positionCount = 2;
+        swing.thrustLine.startWidth = swing.thrustLine.endWidth = width * 2f;
+        swing.thrustLine.startColor = new Color(1f, 0.85f, 0.35f, 0.8f);
+        swing.thrustLine.endColor = new Color(1f, 0.95f, 0.7f, 0.15f);
+        swing.thrustLine.sortingOrder = 25;
+        swing.DrawThrust();
+    }
+    private static Material thrustMaterial;
+    private static Material ThrustMaterial
+    {
+        get { if (thrustMaterial == null) thrustMaterial = new Material(Shader.Find("Sprites/Default")); return thrustMaterial; }
+    }
+    private void DrawThrust()
+    {
+        if (thrustLine == null || owner == null) return;
+        thrustLine.SetPosition(0, owner.position);
+        thrustLine.SetPosition(1, owner.position + (Vector3)(direction * radius));
+    }
+    private void Update()
+    {
+        if (owner == null || (GameManager.Instance != null && GameManager.Instance.IsGameOver)) { Destroy(gameObject); return; }
+        if (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked) return;
+        // Active swing lasts 0.16s. A target is hit at most once per swing.
+        // Copy before applying any damage; reuse the buffer across this swing's frames.
+        hitCandidates.Clear();
+        hitCandidates.AddRange(EnemyChase.Live);
+        foreach (var enemy in hitCandidates)
+        {
+            if (enemy == null || !enemy.isActiveAndEnabled || !enemy.IsAlive || struck.Contains(enemy)) continue;
+            Vector2 offset = enemy.transform.position - owner.position;
+            if (thrust)
+            {
+                float forward = Vector2.Dot(offset, direction);
+                float side = Mathf.Abs(offset.x * direction.y - offset.y * direction.x);
+                if (forward < 0f || forward > radius || side > halfWidth) continue;
+            }
+            else if (offset.sqrMagnitude > radius * radius || (offset.sqrMagnitude > 0.0001f && Vector2.Angle(direction, offset) > angle * 0.5f)) continue;
+            struck.Add(enemy);
+            int before = enemy.CurrentHealth;
+            enemy.TakeDamage(damage);
+            // Only accepted damage can trigger recovery. Misses and blocked hits cannot.
+            if (enemy.CurrentHealth < before && sustainWindow != null) sustainWindow.OnDamageDealt();
+        }
+        if (visual != null) visual.DrawSector(owner.position, direction, radius, angle);
+        DrawThrust();
+        age += Time.deltaTime;
+        if (age >= 0.16f) Destroy(gameObject);
+    }
+    private void OnDestroy() { if (visual != null) Destroy(visual.gameObject); }
+}

@@ -9,8 +9,29 @@ public class EnemyChase : MonoBehaviour
 	[SerializeField] private float attackDistance = 0.7f;
 	[SerializeField] private float stopDistance = 0.5f;
 
-	// Àû ÇÑ ¸¶¸®¸¦ Ã³Ä¡ÇßÀ» ¶§ Áö±ŞÇÒ °ñµå
+	// ì  í•œ ë§ˆë¦¬ë¥¼ ì²˜ì¹˜í–ˆì„ ë•Œ ì§€ê¸‰í•  ê³¨ë“œ
 	[SerializeField] private int goldReward = 10;
+	[SerializeField, Min(1)] private int experienceReward = 1;
+	[SerializeField, Min(0.1f)] private float crowdRadius = 0.38f;
+	private BatLunge batMotor;
+	private bool isBoss;
+    private EnemyCombatPattern patternMotor;
+    public float MoveSpeed => moveSpeed;
+    public void EnablePatternMotor(EnemyCombatPattern motor) { patternMotor = motor; specialMotor = true; }
+	public float CrowdRadius => isBoss ? Mathf.Max(0.9f, crowdRadius) : Mathf.Max(0.1f, crowdRadius);
+	public bool CanReceiveSeparation => IsAlive && !isBoss &&
+		(batMotor == null || !batMotor.enabled || batMotor.CanReceiveSeparation) &&
+        (patternMotor == null || !patternMotor.enabled || patternMotor.CanReceiveSeparation);
+
+	// Called once immediately after Instantiate; prefab assets remain unchanged.
+	public void ApplyWaveStats(int health, float speedMultiplier, int reward)
+	{
+		maxHealth = Mathf.Max(1, health);
+		currentHealth = maxHealth;
+		moveSpeed *= Mathf.Max(0.1f, speedMultiplier);
+		experienceReward = Mathf.Max(1, reward);
+		if (batMotor != null) batMotor.ScaleCruiseSpeed(speedMultiplier);
+	}
 
 	private Transform player;
 	private PlayerHealth playerHealth;
@@ -19,13 +40,15 @@ public class EnemyChase : MonoBehaviour
 	private int currentHealth;
 	private bool isDead;
 	public bool IsAlive => !isDead;
+    public int CurrentHealth => Mathf.Max(0, currentHealth);
+    public int MaxHealth => Mathf.Max(1, maxHealth);
 
 	public float HealthRatio => maxHealth > 0
 		? Mathf.Clamp01((float)currentHealth / maxHealth)
 		: 0f;
 	internal static readonly System.Collections.Generic.List<EnemyChase> Live = new System.Collections.Generic.List<EnemyChase>();
-	void OnEnable() { if (!Live.Contains(this)) Live.Add(this); }
-	void OnDisable() { Live.Remove(this); }
+	void OnEnable() { if (!Live.Contains(this)) Live.Add(this); if (isBoss) BossHealthHUD.Register(this); }
+	void OnDisable() { Live.Remove(this); if (isBoss) BossHealthHUD.Unregister(this); }
 	private SpriteRenderer body;
 	private Material original;
 	private static Material flash;
@@ -35,7 +58,10 @@ public class EnemyChase : MonoBehaviour
 	private bool specialMotor;
 	private void Awake()
 	{
-		specialMotor = GetComponent<ArenaBoss>() || GetComponent<BatLunge>();
+		batMotor = GetComponent<BatLunge>();
+		isBoss = GetComponent<ArenaBoss>() != null;
+		patternMotor = GetComponent<EnemyCombatPattern>();
+        specialMotor = GetComponent<ArenaBoss>() || GetComponent<BatLunge>() || patternMotor;
 		currentHealth = maxHealth;
 		var child = transform.Find("Visual/Body");
 		if (child) body = child.GetComponent<SpriteRenderer>();
@@ -69,7 +95,7 @@ public class EnemyChase : MonoBehaviour
 		}
 
 		if (GameManager.Instance != null &&
-			GameManager.Instance.IsGameOver)
+			GameManager.Instance.IsGameplayBlocked)
 		{
 			return;
 		}
@@ -106,7 +132,7 @@ public class EnemyChase : MonoBehaviour
 		}
 
 		if (GameManager.Instance != null &&
-			GameManager.Instance.IsGameOver)
+			GameManager.Instance.IsGameplayBlocked)
 		{
 			return;
 		}
@@ -128,13 +154,22 @@ public class EnemyChase : MonoBehaviour
 			return;
 		}
 
-		// º¸»ó Áö±Ş Àü¿¡ »ç¸Á »óÅÂ·Î ¹Ù²ã Áßº¹ Ã³¸®¸¦ ¸·´Â´Ù.
+		// ë³´ìƒ ì§€ê¸‰ ì „ì— ì‚¬ë§ ìƒíƒœë¡œ ë°”ê¿” ì¤‘ë³µ ì²˜ë¦¬ë¥¼ ë§‰ëŠ”ë‹¤.
 		isDead = true;
 
-		int before = playerWallet ? playerWallet.CurrentGold : 0;
-		if (playerWallet) playerWallet.AddGold(goldReward);
-		GateFeedback.Kill(transform.position, playerWallet ? playerWallet.CurrentGold - before : 0);
+		if (PlayerExperience.Active != null)
+		{
+			ExperienceGem.Spawn(transform.position, experienceReward, PlayerExperience.Active);
+			GateFeedback.Kill(transform.position, 0);
+		}
+		else
+		{
+			int before = playerWallet ? playerWallet.CurrentGold : 0;
+			if (playerWallet) playerWallet.AddGold(goldReward);
+			GateFeedback.Kill(transform.position, playerWallet ? playerWallet.CurrentGold - before : 0);
+		}
 
 		Destroy(gameObject);
 	}
 }
+

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07111c">
+  <title>WaveSurvival</title>
+  <style>
+    html, body { width:100%; height:100%; margin:0; overflow:hidden; background:#07111c; overscroll-behavior:none; }
+    #game { position:fixed; top:env(safe-area-inset-top, 0px); right:env(safe-area-inset-right, 0px); bottom:env(safe-area-inset-bottom, 0px); left:env(safe-area-inset-left, 0px); }
+    #unity-canvas { width:100%; height:100%; display:block; outline:none; touch-action:none; -webkit-user-select:none; user-select:none; }
+    #loading, #error { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:24px; box-sizing:border-box; color:#edf7fa; background:#07111c; font:16px/1.6 system-ui,sans-serif; text-align:center; }
+    #error { display:none; white-space:pre-wrap; }
+    progress { width:min(320px,80vw); height:18px; accent-color:#49d4e4; }
+    small { color:#aec3d1; }
+  </style>
+</head>
+<body>
+  <main id="game">
+    <canvas id="unity-canvas" width="1280" height="720" tabindex="0" aria-label="WaveSurvival 게임 화면"></canvas>
+    <div id="loading"><strong>게임을 불러오는 중…</strong><progress id="progress" max="1" value="0"></progress><small>휴대폰을 가로로 돌려주세요.<br>처음 실행할 때는 다운로드 시간이 필요합니다.</small></div>
+    <div id="error" role="alert"></div>
+  </main>
+  <script>
+    const canvas = document.getElementById("unity-canvas");
+    const loading = document.getElementById("loading");
+    const progress = document.getElementById("progress");
+    const error = document.getElementById("error");
+    const mobile = navigator.maxTouchPoints > 0 || /Android|iPhone|iPad|iPod/.test(navigator.userAgent);
+    const buildUrl = "Build";
+    const loaderUrl = buildUrl + "/{{{ LOADER_FILENAME }}}";
+    function showError(message) {
+      loading.style.display = "none";
+      error.textContent = "게임을 시작하지 못했습니다.\n" + String(message) + "\n\n최신 Chrome 또는 Safari에서 다시 시도해주세요.";
+      error.style.display = "flex";
+    }
+    const config = {
+      arguments: [],
+      dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
+      frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
+      codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}",
+#if SYMBOLS_FILENAME
+      symbolsUrl: buildUrl + "/{{{ SYMBOLS_FILENAME }}}",
+#endif
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+      productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+      productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+      matchWebGLToCanvasSize: true,
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2),
+      showBanner: (message, type) => {
+        if (type === "error") showError(message);
+        else console.warn(message);
+      }
+    };
+    document.title = config.productName || "WaveSurvival";
+    canvas.addEventListener("contextmenu", e => e.preventDefault());
+    canvas.addEventListener("touchmove", e => e.preventDefault(), { passive:false });
+    canvas.addEventListener("pointerdown", () => canvas.focus({ preventScroll:true }));
+    const loader = document.createElement("script");
+    loader.src = loaderUrl;
+    loader.onerror = () => showError("빌드 파일을 불러오지 못했습니다. Build 폴더가 ZIP에 포함되었는지 확인해주세요.");
+    loader.onload = () => {
+      createUnityInstance(canvas, config, value => { progress.value = value; })
+        .then(instance => { loading.style.display = "none"; window.unityInstance = instance; })
+        .catch(showError);
+    };
+    document.body.appendChild(loader);
+  </script>
+</body>
+</html>

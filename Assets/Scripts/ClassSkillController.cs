@@ -1,0 +1,151 @@
+using UnityEngine;
+
+[DisallowMultipleComponent]
+public class ClassSkillController : MonoBehaviour
+{
+    [SerializeField, Min(.1f)] private float knightDuration = 5f;
+    [SerializeField, Range(0f, 1f)] private float knightExtraLifeStealChance = .2f;
+    [SerializeField, Min(.1f)] private float gunnerDuration = 4f;
+    [SerializeField, Range(.3f, 1f)] private float gunnerBurstIntervalScale = .65f;
+    private PlayerAutoAttack attack;
+    private PlayerHealth health;
+    private PlayerExperience experience;
+    private WaveSpawner wave;
+    private float gauge, activeRemaining, useCooldown, volleyTimer, sweepCharge;
+    private int chargeLevel, volleysLeft;
+    private bool wasInCombat;
+    public float Gauge => gauge;
+    public float ChargeMultiplier => 1f + .15f * chargeLevel;
+    public float ActiveRemaining => activeRemaining;
+    public bool IsCombatActive => wave != null && wave.IsCombatActive;
+    private bool Alive => isActiveAndEnabled && attack != null && attack.IsConfigured && health != null && health.CurrentHealth > 0;
+    private bool Unblocked => GameManager.Instance != null && !GameManager.Instance.IsGameplayBlocked;
+    public bool IsUsingSkill => activeRemaining > 0f || volleysLeft > 0;
+    private bool HasSkillTarget => attack != null &&
+        ((attack.CurrentClass != SurvivorClassKind.Archer && attack.CurrentClass != SurvivorClassKind.Mage) || attack.FindNearestTarget() != null);
+    public bool CanActivate => Alive && Unblocked && IsCombatActive && gauge >= 100f && !IsUsingSkill && useCooldown <= 0f && HasSkillTarget;
+    public float AttackIntervalScale => Alive && attack.CurrentClass == SurvivorClassKind.Gunner && activeRemaining > 0f
+        ? Mathf.Clamp(gunnerBurstIntervalScale, .3f, 1f) : 1f;
+    public float ExtraLifeStealChance => Alive && attack.CurrentClass == SurvivorClassKind.Knight && activeRemaining > 0f
+        ? Mathf.Clamp01(knightExtraLifeStealChance) : 0f;
+    public string SkillName => NameFor(attack != null ? attack.CurrentClass : SurvivorClassKind.Gunner);
+    public static string NameFor(SurvivorClassKind kind) => kind == SurvivorClassKind.Knight ? "혈기 폭발" :
+        kind == SurvivorClassKind.Archer ? "화살 폭풍" : kind == SurvivorClassKind.Mage ? "마력 해방" : "과충전";
+    public string Status => activeRemaining > 0f ? activeRemaining.ToString("0.0") + "초" : volleysLeft > 0 ? "발사 중" :
+        gauge < 100f ? Mathf.FloorToInt(gauge) + "%" : !IsCombatActive ? "전투 대기" : useCooldown > 0f ? "준비 중" : !HasSkillTarget ? "대상 없음" : "사용 가능";
+
+    private void Awake()
+    {
+        attack = GetComponent<PlayerAutoAttack>(); health = GetComponent<PlayerHealth>();
+        experience = GetComponent<PlayerExperience>(); wave = Object.FindAnyObjectByType<WaveSpawner>();
+    }
+    private void OnEnable() { if (experience != null) experience.ExperienceCollected += OnExperienceCollected; }
+    private void Start()
+    {
+        if (GetComponent<ClassSkillHUD>() == null) gameObject.AddComponent<ClassSkillHUD>();
+    }
+    public void ResetForRun()
+    {
+        gauge = activeRemaining = useCooldown = volleyTimer = sweepCharge = 0f;
+        chargeLevel = volleysLeft = 0; wasInCombat = false;
+        RecoverableArrow.ClearFor(this);
+    }
+    public void ImproveChargeRate() { chargeLevel = Mathf.Min(3, chargeLevel + 1); }
+    public float ChargeMultiplierAfterUpgrade => 1f + .15f * Mathf.Min(3, chargeLevel + 1);
+    private void AddCharge(float amount)
+    {
+        if (!Alive || IsUsingSkill || amount <= 0f) return;
+        gauge = Mathf.Min(100f, gauge + amount * ChargeMultiplier);
+    }
+    public void RecordMeleeHit()
+    {
+        if (Alive && Unblocked && IsCombatActive && attack.CurrentClass == SurvivorClassKind.Knight) AddCharge(10f);
+    }
+    public void CollectArrow()
+    {
+        if (Alive && Unblocked && IsCombatActive && attack.CurrentClass == SurvivorClassKind.Archer) AddCharge(15f);
+    }
+    private void OnExperienceCollected(float amount)
+    {
+        if (!Alive || attack.CurrentClass != SurvivorClassKind.Mage || amount <= 0f) return;
+        if (IsCombatActive) { AddCharge(amount * 4f); return; }
+        if (experience == null || !experience.IsCollectingWaveExperience) return;
+        // Actual gauge gain is capped per end-of-wave sweep, including charge upgrades.
+        float gain = Mathf.Min(Mathf.Max(0f, 20f - sweepCharge), amount * 4f * ChargeMultiplier);
+        gauge = Mathf.Min(100f, gauge + gain); sweepCharge += gain;
+    }
+    // Share one budget across all pellets and penetrations in a normal attack.
+    public HitWindow NewRangedAttack(float interval, int projectiles)
+    {
+        if (IsUsingSkill || (attack.CurrentClass != SurvivorClassKind.Gunner && attack.CurrentClass != SurvivorClassKind.Archer)) return null;
+        float rate = attack.CurrentClass == SurvivorClassKind.Gunner ? 12f : 3f;
+        float budget = Mathf.Min(15f, Mathf.Max(0f, interval) * rate);
+        return new HitWindow(this, budget, budget / Mathf.Max(1, projectiles));
+    }
+    public sealed class HitWindow
+    {
+        private readonly ClassSkillController owner;
+        private readonly float perHit;
+        private float remaining;
+        public HitWindow(ClassSkillController owner, float budget, float perHit)
+        { this.owner = owner; remaining = budget; this.perHit = perHit; }
+        public void Record(EnemyChase enemy, bool killed)
+        {
+            if (owner == null || !owner.Alive || !owner.Unblocked || !owner.IsCombatActive) return;
+            var kind = owner.attack.CurrentClass;
+            if (kind != SurvivorClassKind.Gunner && kind != SurvivorClassKind.Archer) return;
+            float gain = Mathf.Min(remaining, perHit); remaining -= gain; owner.AddCharge(gain);
+            if (kind == SurvivorClassKind.Archer && killed && enemy != null && Random.value < .5f)
+                RecoverableArrow.Spawn(enemy.transform.position, owner);
+        }
+    }
+    public bool TryActivate()
+    {
+        if (!CanActivate) return false;
+        var kind = attack.CurrentClass;
+        if ((kind == SurvivorClassKind.Archer || kind == SurvivorClassKind.Mage) && attack.FindNearestTarget() == null) return false;
+        gauge = 0f; useCooldown = 1.25f;
+        if (kind == SurvivorClassKind.Knight) activeRemaining = Mathf.Max(.1f, knightDuration);
+        else if (kind == SurvivorClassKind.Gunner)
+        {
+            activeRemaining = Mathf.Max(.1f, gunnerDuration);
+            attack.RefreshAttackTimer();
+        }
+        else if (kind == SurvivorClassKind.Archer) { volleysLeft = 3; volleyTimer = 0f; }
+        else attack.CastMageSkill();
+        if (kind == SurvivorClassKind.Knight || kind == SurvivorClassKind.Gunner)
+            CombatTelegraph.Sector(transform.position, Vector2.right, 1.1f, 360f,
+                kind == SurvivorClassKind.Knight ? new Color(1f,.35f,.4f) : new Color(1f,.85f,.3f), .3f);
+        return true;
+    }
+    private void Update()
+    {
+        bool combat = IsCombatActive;
+        if (combat && !wasInCombat) sweepCharge = 0f;
+        wasInCombat = combat;
+        if (!Alive || !combat || (GameManager.Instance != null && GameManager.Instance.IsGameOver))
+        { activeRemaining = 0f; volleysLeft = 0; return; }
+        if (!Unblocked) return;
+        activeRemaining = Mathf.Max(0f, activeRemaining - Time.deltaTime);
+        useCooldown = Mathf.Max(0f, useCooldown - Time.deltaTime);
+        if (attack.CurrentClass == SurvivorClassKind.Mage) AddCharge(2f * Time.deltaTime);
+        if (SurvivorInput.GetKeyDown(KeyCode.R)) TryActivate();
+        if (volleysLeft > 0)
+        {
+            volleyTimer -= Time.deltaTime;
+            if (volleyTimer <= 0f)
+            {
+                attack.FireArcherSkillVolley(); volleysLeft--; volleyTimer = .18f;
+            }
+        }
+    }
+#if UNITY_EDITOR
+    [ContextMenu("Test/Fill Skill Gauge (Play Mode)")]
+    private void FillForTest() { if (Application.isPlaying && Alive) gauge = 100f; }
+#endif
+    private void OnDisable()
+    {
+        if (experience != null) experience.ExperienceCollected -= OnExperienceCollected;
+        activeRemaining = 0f; volleysLeft = 0; RecoverableArrow.ClearFor(this);
+    }
+}

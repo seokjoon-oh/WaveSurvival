@@ -20,7 +20,54 @@ public class GameManager : MonoBehaviour
 	public bool IsGameOver { get; private set; }
 	public bool IsPaused { get; private set; }
 
-	public bool IsGameplayBlocked => IsGameOver || IsPaused;
+	public bool IsChoosingUpgrade { get; private set; }
+	public bool IsChoosingClass { get; private set; }
+	[SerializeField, Range(0f, 2f)] private float upgradeResumeSeconds = 0.7f;
+    private float resumeRemaining;
+    private WaveSpawner resumeSpawner;
+    private CombatResumeHUD resumeHUD;
+    public bool IsResumingCombat => resumeRemaining > 0f;
+    public float ResumeRemaining => resumeRemaining;
+    public bool IsGameplayBlocked => IsGameOver || IsPaused || IsChoosingUpgrade || IsChoosingClass || IsResumingCombat;
+
+    public void BeginUpgradeResume()
+    {
+        if (IsGameOver || IsChoosingUpgrade || IsChoosingClass || upgradeResumeSeconds <= 0f) return;
+        if (resumeSpawner == null) resumeSpawner = Object.FindAnyObjectByType<WaveSpawner>();
+        if (resumeSpawner == null || !resumeSpawner.IsCombatActive) return;
+        resumeRemaining = Mathf.Clamp(upgradeResumeSeconds, 0f, 2f);
+        if (resumeHUD == null) resumeHUD = gameObject.AddComponent<CombatResumeHUD>();
+        Time.timeScale = 0f;
+    }
+
+    private void TickUpgradeResume()
+    {
+        if (!IsResumingCombat || IsPaused || IsChoosingUpgrade || IsChoosingClass || IsGameOver) return;
+        resumeRemaining = Mathf.Max(0f, resumeRemaining - Time.unscaledDeltaTime);
+        if (!IsResumingCombat) Time.timeScale = IsGameplayBlocked ? 0f : 1f;
+    }
+	public TMP_Text HealthLabel => healthText;
+
+	public void SetClassSelection(bool active)
+	{
+		if (active) resumeRemaining = 0f;
+        IsChoosingClass = active && !IsGameOver;
+		Time.timeScale = IsGameplayBlocked ? 0f : 1f;
+	}
+
+	public void SetUpgradeSelection(bool active)
+	{
+		if (active) resumeRemaining = 0f;
+        IsChoosingUpgrade = active && !IsGameOver;
+		Time.timeScale = IsGameplayBlocked ? 0f : 1f;
+	}
+
+    public void ConfigurePausePanel(GameObject panel)
+    {
+        if (pausePanel != null) pausePanel.SetActive(false);
+        pausePanel = panel;
+        if (pausePanel != null) pausePanel.SetActive(IsPaused);
+    }
 
 	private void Awake()
 	{
@@ -35,6 +82,8 @@ public class GameManager : MonoBehaviour
 		Time.timeScale = 1f;
 		IsGameOver = false;
 		IsPaused = false;
+		IsChoosingUpgrade = false;
+		IsChoosingClass = false;
 	}
 
 	private void Start()
@@ -49,17 +98,21 @@ public class GameManager : MonoBehaviour
 			pausePanel.SetActive(false);
 		}
 
+		if (healthText != null) healthText.font = SurvivorUIFont.Resolve(healthText.font);
+		if (waveText != null) waveText.font = SurvivorUIFont.Resolve(waveText.font);
+		if (resultText != null) resultText.font = SurvivorUIFont.Resolve(resultText.font);
 		RefreshHealthUI();
 	}
 
 	private void Update()
 	{
-		if (IsGameOver)
+        TickUpgradeResume();
+		if (IsGameOver || IsChoosingUpgrade || IsChoosingClass)
 		{
 			return;
 		}
 
-		if (Input.GetKeyDown(KeyCode.Escape))
+		if (SurvivorInput.GetKeyDown(KeyCode.Escape))
 		{
 			if (IsPaused)
 			{
@@ -74,7 +127,7 @@ public class GameManager : MonoBehaviour
 
 	public void PauseGame()
 	{
-		if (IsGameOver || IsPaused)
+		if (IsGameOver || IsPaused || IsChoosingUpgrade || IsChoosingClass)
 		{
 			return;
 		}
@@ -110,7 +163,7 @@ public class GameManager : MonoBehaviour
 			pausePanel.SetActive(false);
 		}
 
-		Time.timeScale = 1f;
+		Time.timeScale = IsGameplayBlocked ? 0f : 1f;
 	}
 
 	public void RefreshHealthUI()
@@ -137,7 +190,7 @@ public class GameManager : MonoBehaviour
 	{
 		if (waveText != null)
 		{
-			waveText.text = $"ÀüÅõ ÁØºñ: {nextWave} / {totalWaves}";
+			waveText.text = $"ì „íˆ¬ ì¤€ë¹„: {nextWave} / {totalWaves}";
 		}
 	}
 
@@ -149,7 +202,10 @@ public class GameManager : MonoBehaviour
 		}
 
 		IsGameOver = true;
+        resumeRemaining = 0f;
 		IsPaused = false;
+		IsChoosingUpgrade = false;
+		IsChoosingClass = false;
 
 		if (pausePanel != null)
 		{
