@@ -18,7 +18,7 @@ public class PlayerExperience : MonoBehaviour
     public int Level { get; private set; } = 1;
     public int CurrentExperience => (int)(experienceHundredths / 100L);
     public double CurrentExperienceExact => experienceHundredths / 100.0;
-    public int ExperienceBonusPercent => bonusPercent;
+    public int ExperienceBonusPercent => Mathf.RoundToInt((100+bonusPercent)*RiftGamble.ExperienceScale)-100;
     private readonly Queue<UpgradeReward> rewards=new Queue<UpgradeReward>();
     public int PendingUpgrades => rewards.Count;
     public UpgradeReward CurrentReward => rewards.Count>0?rewards.Peek():new UpgradeReward("레벨업",1);
@@ -44,7 +44,7 @@ public class PlayerExperience : MonoBehaviour
     public void AddExperience(int amount)
     {
         if (amount <= 0 || (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked)) return;
-        long awarded = (long)amount * (100L + bonusPercent);
+        long awarded = (long)amount * (100L + ExperienceBonusPercent);
         // Notify before Changed can open the level-up modal and block gameplay.
         ExperienceCollected?.Invoke(awarded / 100f);
         GrantHundredths(awarded);

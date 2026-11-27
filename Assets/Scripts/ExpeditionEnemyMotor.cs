@@ -5,8 +5,11 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public class ExpeditionEnemyMotor : MonoBehaviour
 {
-    private enum State { Pursue, Tell, Dash, Recover }
+    private enum State { Pursue, Tell, Dash, Leap, Recover }
     private State state;
+    private static readonly HashSet<ExpeditionEnemyMotor> attacking=new HashSet<ExpeditionEnemyMotor>();
+    private Vector2 chainOrigin;
+    private float flankSide;
     private EnemyChase enemy;
     private PlayerHealth hero;
     private char role;
@@ -51,6 +54,18 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             foreach(var tell in tells)if(tell!=null)tell.SetProgress(1-clock/warning);
             if(clock<=0)Resolve();return;
         }
+        if(state==State.Leap)
+        {
+            float progress=Mathf.Clamp01(1-clock/dashDuration);
+            Vector2 to=Vector2.Lerp(origin,destination,progress);
+            transform.position=new Vector3(to.x,to.y,transform.position.z);
+            if(clock<=0)
+            {
+                if(Vector2.Distance(hero.transform.position,destination)<=radius)hero.TakeDamage(Boss?2:1);
+                EndStep();
+            }
+            return;
+        }
         if(state==State.Dash)
         {
             Vector2 from=Pos;
@@ -67,24 +82,34 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             if(clock<=0){state=State.Pursue;clock=Boss?.45f:Random.Range(.65f,1.2f);}return;
         }
         Vector2 delta=(Vector2)hero.transform.position-Pos;float distance=delta.magnitude;
-        float stop=role=='E'?4.8f:role=='N'?1.0f:Boss?3.8f:role=='D'?4.5f:role=='F'?2.8f:1.8f;
+        float stop=role=='E'?4.8f:role=='N'?1.0f:Boss?3.8f:(role=='D'||role=='U'||role=='V')?4.5f:role=='J'?4f:role=='F'?2.8f:1.8f;
         Vector2 target=hero.transform.position;
         if(role=='E')
         {
             Vector2 radial=delta.sqrMagnitude>.001f?delta.normalized:Vector2.right;
-            Vector2 tangent=new Vector2(-radial.y,radial.x)*(GetInstanceID()%2==0?1:-1);
+            Vector2 tangent=new Vector2(-radial.y,radial.x)*(GetEntityId().GetHashCode()%2==0?1:-1);
             target=Pos+(distance>5.5f?radial:distance<3.4f?-radial:tangent)*2f;
         }
         else if(region==1&&role=='N'&&distance>2f)
-            target+=new Vector2(-delta.y,delta.x).normalized*(GetInstanceID()%2==0?1.3f:-1.3f);
+            target+=new Vector2(-delta.y,delta.x).normalized*(GetEntityId().GetHashCode()%2==0?1.3f:-1.3f);
         if(distance>stop||role=='E')MoveToward(target);
         float trigger=role=='N'?1.45f:role=='H'?2.5f:9f;
         if(clock<=0&&distance<=trigger)
         {
+            if(!ReserveAttack()){clock=.2f;return;}
+            chainOrigin=Pos;flankSide=Random.value<.5f?-1:1;
             pattern=EncounterPatterns.Choose(role,region,cycle++);
             if(Boss&&pattern==EncounterPatterns.Kind.Slash&&distance>3.3f)pattern=EncounterPatterns.Kind.Dash;
             remaining=EncounterPatterns.Repeats(role,region,pattern,Enraged);chainIndex=0;BeginStep();
         }
+    }
+    private bool ReserveAttack()
+    {
+        if(Boss)return true;
+        attacking.RemoveWhere(m=>m==null||!m.isActiveAndEnabled||m.enemy==null||!m.enemy.IsAlive);
+        if(attacking.Count >= (region==1?4:3))return false;
+        if(role=='E')foreach(var other in attacking)if(other.role=='E')return false;
+        attacking.Add(this);return true;
     }
     private void MoveToward(Vector2 target)
     {
@@ -109,12 +134,28 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         aim=((Vector2)hero.transform.position-origin).normalized;if(aim.sqrMagnitude<.01f)aim=Vector2.right;
         warning=EncounterPatterns.Warning(role,region,pattern);clock=warning;
         Color color=Boss?new Color(1,.38f,.12f):role=='D'?new Color(1,.7f,.2f):new Color(1,.55f,.32f);
-        if(pattern==EncounterPatterns.Kind.Dash)
+        if(EncounterPatterns.IsDash(pattern))
         {
             float reach=Boss?8f:role=='D'?(region==1?6f:5f):(region==1?4f:3.3f);
             destination=StraightMove(origin,origin+aim*Mathf.Min(reach,Vector2.Distance(origin,hero.transform.position)+1.2f));
+            if(pattern==EncounterPatterns.Kind.ReturnDash)
+            {
+                if(chainIndex==0)destination=StraightMove(origin,origin+aim*Mathf.Min(7f,Vector2.Distance(origin,hero.transform.position)+1.8f));
+                else destination=StraightMove(origin,chainOrigin);
+            }
+            else if(pattern==EncounterPatterns.Kind.FlankDash)
+            {
+                Vector2 side=new Vector2(-aim.y,aim.x)*flankSide;
+                destination=chainIndex==0?StraightMove(origin,origin+side*2.3f+aim*.7f):StraightMove(origin,origin+aim*Mathf.Min(7f,Vector2.Distance(origin,hero.transform.position)+1.1f));
+            }
             dashWidth=Boss?.58f:role=='D'?.46f:.40f;
             tells.Add(CombatTelegraph.WarningCapsule(origin,destination,dashWidth,color));
+        }
+        else if(pattern==EncounterPatterns.Kind.Leap)
+        {
+            destination=StraightMove(origin,Vector2.MoveTowards(origin,hero.transform.position,Boss?7f:5.5f));
+            radius=Boss?(Enraged?2.0f:1.7f):1.35f;
+            tells.Add(CombatTelegraph.WarningSector(destination,Vector2.right,radius,360,new Color(.95f,.65f,.15f)));
         }
         else if(pattern==EncounterPatterns.Kind.Slash)
         {
@@ -125,7 +166,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         {
             if(pattern==EncounterPatterns.Kind.Fan)
             {
-                int half=Boss?(region==1?3:2):(region==1?2:1);
+                int half=Boss?(region==1?3:2):1;
                 for(int i=-half;i<=half;i++)rays.Add(Ray(i*19f+(chainIndex%2==1?12f:0f)));
             }
             else
@@ -152,8 +193,10 @@ public class ExpeditionEnemyMotor : MonoBehaviour
     }
     private void Resolve()
     {
-        if(pattern==EncounterPatterns.Kind.Dash)
+        if(EncounterPatterns.IsDash(pattern))
         {state=State.Dash;dashDuration=Boss?.48f:.36f;clock=dashDuration;dashHit=false;return;}
+        if(pattern==EncounterPatterns.Kind.Leap)
+        {state=State.Leap;dashDuration=.45f;clock=dashDuration;return;}
         if(pattern==EncounterPatterns.Kind.Slash)
         {
             if(CombatTelegraph.ContainsSector(hero.transform.position,origin,aim,radius,arc))hero.TakeDamage(1);
@@ -169,7 +212,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         foreach(var t in tells)if(t!=null)t.Impact();tells.Clear();centers.Clear();rays.Clear();
         remaining--;chainIndex++;
         if(remaining>0){BeginStep();return;}
-        state=State.Recover;clock=Boss?(Enraged?.85f:1.15f):role=='D'?1.1f:.85f;
+        attacking.Remove(this);state=State.Recover;clock=Boss?(Enraged?.85f:1.15f):role=='D'?1.1f:.85f;
     }
     private void LateUpdate()
     {
@@ -177,10 +220,11 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         bool moving=(transform.position-lastPosition).sqrMagnitude>.00001f;lastPosition=transform.position;
         float t=state==State.Tell?Mathf.Clamp01(1-clock/warning):0;
         float stretch=state==State.Dash?.16f:-t*.08f;
+        float height=state==State.Leap?1.4f*Mathf.Sin(Mathf.Clamp01(1-clock/dashDuration)*Mathf.PI):0;
         art.transform.localScale=Vector3.Scale(neutralScale,new Vector3(1+stretch,1-stretch,1));
-        if(art.transform!=transform)art.transform.localPosition=neutralPosition+Vector3.up*(moving?.045f*Mathf.Abs(Mathf.Sin(Time.time*11)):0);
+        if(art.transform!=transform)art.transform.localPosition=neutralPosition+Vector3.up*(height+(moving?.045f*Mathf.Abs(Mathf.Sin(Time.time*11)):0));
         art.flipX=hero.transform.position.x<transform.position.x;
     }
     private void Clear(){foreach(var t in tells)if(t!=null)Destroy(t.gameObject);tells.Clear();centers.Clear();rays.Clear();}
-    private void OnDisable(){Clear();}
+    private void OnDisable(){attacking.Remove(this);Clear();}
 }

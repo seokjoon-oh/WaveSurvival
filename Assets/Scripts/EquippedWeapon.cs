@@ -27,13 +27,15 @@ public sealed class EquippedWeapon
     public WeaponBuild Build => WeaponBuild.Get(Kind, Choice);
     public string Name => Evolved ? evolutionName : Build != null ? Build.name : SurvivorClassDefinition.WeaponName(Kind);
     public int SwordStyle => Kind == SurvivorClassKind.Knight && Choice <= 2 ? Choice : 0;
-    public float Size => 1f + .15f * SizeLevel + (Evolved ? .3f : 0f);
-    public int Damage => (Kind == SurvivorClassKind.Knight ? baseDamage + (SwordStyle == 2 ? 1 : 0) :
+    public float Size => (1f + .15f * SizeLevel + (Evolved ? .3f : 0f)) * RiftGamble.SizeScale;
+    public int UnmodifiedDamage => (Kind == SurvivorClassKind.Knight ? baseDamage + (SwordStyle == 2 ? 1 : 0) :
         Mathf.Max(1, Mathf.CeilToInt(baseDamage * (Build != null ? Build.damage : 1f)))) +
         DamageLevel + (Evolved ? 3 : 0) + (Kind == SurvivorClassKind.Knight || Kind == SurvivorClassKind.Gunner ? Caliber : 0);
+    public int Damage => DamageAfterUpgrade(0);
+    public int DamageAfterUpgrade(int added) => Mathf.Max(1,Mathf.RoundToInt((UnmodifiedDamage+added) * RiftGamble.DamageScale));
     // No upgrade ceiling and no fixed cooldown floor. The scheduler carries attack debt.
     private float IntervalWithPower(float power) => interval * (Build != null ? Build.interval : 1f) *
-        (SwordStyle == 1 ? .85f : SwordStyle == 2 ? 1.2f : 1f) / (1f + power) * (Evolved ? .82f : 1f);
+        (SwordStyle == 1 ? .85f : SwordStyle == 2 ? 1.2f : 1f) / (1f + power) * (Evolved ? .82f : 1f) / RiftGamble.AttackRateScale;
     public float Interval => IntervalWithPower(upgrades.SpeedPower + common.SpeedPower);
     public float IntervalAfterSpeed(float fraction,int stacks = 1) => IntervalWithPower(upgrades.SpeedPower + common.SpeedPower +
         stacks*Mathf.Clamp(fraction,0f,.5f)/Mathf.Max(.01f,1f-Mathf.Clamp(fraction,0f,.5f)));
@@ -59,26 +61,18 @@ public sealed class EquippedWeapon
     public void AddProjectileSpeed(float bonus) { upgrades.ProjectileSpeedBonus += Mathf.Max(0f,bonus); }
     public void AddSize() { upgrades.Size++; }
     public void AddThrust() { upgrades.Thrust++; }
-    public float CriticalChance => BaseCriticalChance + .15f * upgrades.CriticalChance + .10f * common.CriticalChance;
-    public float CriticalMultiplier => 1.5f + .15f * (upgrades.CriticalDamage + common.CriticalDamage);
-    public float BaseCriticalChance => Kind == SurvivorClassKind.Gunner ? (Choice == 2 ? .20f : .05f) :
-        Kind == SurvivorClassKind.Archer ? (Choice == 2 ? .20f : .10f) :
-        Kind == SurvivorClassKind.Knight ? (Choice == 3 ? .15f : .05f) : .05f;
-    public void AddCriticalChance() { upgrades.CriticalChance++; }
-    public void AddCriticalDamage() { upgrades.CriticalDamage++; }
-    // Each full 100% grants one guaranteed critical tier; excess rolls the next tier.
-    // Upgrades remain useful above 100% without introducing a level cap.
-    public static int ResolveDamage(int damage, float chance, float multiplier, float roll)
-    {
-        chance = Mathf.Max(0f, chance);
-        int tiers = Mathf.FloorToInt(chance) + (roll < chance - Mathf.Floor(chance) ? 1 : 0);
-        return Mathf.Max(1, Mathf.RoundToInt(damage * (1f + tiers * (Mathf.Max(1f,multiplier) - 1f))));
-    }
-    public DamageRoll RollHit() => DamageRoll.Resolve(Damage,CriticalChance,CriticalMultiplier,Random.value);
+    // Compatibility accessors: this game no longer has critical hits.
+    public float CriticalChance => 0f;
+    public float CriticalMultiplier => 1f;
+    public float BaseCriticalChance => 0f;
+    public void AddCriticalChance() { }
+    public void AddCriticalDamage() { }
+    public static float CriticalTierWeight(int tiers) => 0f;
+    public static int ResolveDamage(int damage, float chance, float multiplier, float roll) => Mathf.Max(1,damage);
+    public DamageRoll RollHit() => new DamageRoll(Damage,0);
     public int RollDamage() => RollHit().Amount;
     public string DetailedStats => GetDetailedStats(Interval,Speed);
-    public string GetDetailedStats(float effectiveInterval,float effectiveSpeed) => Name + " Lv." + Rank + " · 피해 " + Damage + " · " + effectiveInterval.ToString("0.00") + "초" + "\n치명타 " + (CriticalChance*100f).ToString("0") + "% · 배율 " + CriticalMultiplier.ToString("0.00") +
-        "배 · 사거리 " + Range.ToString("0.0") + "\n" +
+    public string GetDetailedStats(float effectiveInterval,float effectiveSpeed) => Name + " Lv." + Rank + " · 피해 " + Damage + " · " + effectiveInterval.ToString("0.00") + "초" + "\n사거리 " + Range.ToString("0.0") + "\n" +
         (Kind == SurvivorClassKind.Knight ? "연속 베기 " + (1+Spread) + "회 · 도달 " + MeleeReach.ToString("0.0") :
         "발사 " + Projectiles + "발 · 탄속 " + effectiveSpeed.ToString("0.0") + (Kind == SurvivorClassKind.Archer ? " · 관통 " + Piercing :
         Kind == SurvivorClassKind.Mage ? " · 폭발 " + Blast.ToString("0.0") : ""));

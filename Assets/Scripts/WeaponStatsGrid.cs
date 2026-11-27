@@ -53,8 +53,7 @@ public sealed class WeaponStatsGrid
     {
         string trait=w.Kind==SurvivorClassKind.Knight?(w.Choice==3?"3타 직선 찌르기":w.Choice==2?"넓은 회전 베기":"3타 회전 베기"):
             w.Kind==SurvivorClassKind.Archer?"다수 적 관통":w.Kind==SurvivorClassKind.Mage?"명중 지점 폭발":w.Choice==1?"근접 부채꼴 사격":w.Choice==2?"고위력 단일 사격":"단일 대상 연사";
-        string body="<color=#B9C7C5>"+trait+"</color>\n피해  "+w.Damage+"\n간격  "+interval.ToString("0.000")+"초"+
-            "\n치명타  "+(w.CriticalChance*100).ToString("0.#")+"% / "+w.CriticalMultiplier.ToString("0.##")+"배";
+        string body="<color=#B9C7C5>"+trait+"</color>\n피해  "+w.Damage+"\n간격  "+interval.ToString("0.000")+"초";
         if(w.Kind==SurvivorClassKind.Knight)
             return body+"\n도달  "+w.MeleeReach.ToString("0.0")+"\n연속 베기  "+(1+w.Spread)+"회\n공격 크기  "+(w.Size*100).ToString("0")+"%";
         body+="\n사거리  "+w.Range.ToString("0.0")+"\n발사  "+w.Projectiles+"발 · 탄속 "+speed.ToString("0.0");

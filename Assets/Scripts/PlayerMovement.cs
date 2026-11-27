@@ -10,7 +10,7 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField] private bool limitToWorldBounds = true;
     [SerializeField] private WorldBounds2D worldBounds;
     private PlayerFacing facing;
-    public float MoveSpeed => moveSpeed;
+    public float MoveSpeed => moveSpeed * RiftGamble.MoveScale;
 
     public void SetStartingMoveSpeed(float value)
     {
@@ -40,7 +40,7 @@ public class PlayerMovement : MonoBehaviour
         if (direction.sqrMagnitude < 0.001f) direction = MobileGameControls.Movement;
         direction = Vector2.ClampMagnitude(direction, 1f);
         facing.SetMovement(direction);
-        Vector3 next = transform.position + (Vector3)(direction * moveSpeed * Time.deltaTime);
+        Vector3 next = transform.position + (Vector3)(direction * MoveSpeed * Time.deltaTime);
         if (limitToWorldBounds && worldBounds != null)
             next = worldBounds.Clamp(next, edgePadding);
         transform.position = TerrainCollision.Move(transform.position, next, Mathf.Max(.3f,edgePadding));

@@ -15,7 +15,7 @@ public class LevelUpController : MonoBehaviour
     [SerializeField] private GameObject legacyShopPanel;
     [SerializeField] private GameObject legacyGoldText;
 
-    private enum Upgrade { Attack, AttackSpeed, Caliber, Spread, Size, Thrust, Rank, Acquire, Health, Heal, Move, Shield, ExperienceBonus, SkillCharge, Continue, Evolve, CriticalChance, CriticalDamage, ProjectileSpeed }
+    private enum Upgrade { Attack, AttackSpeed, Caliber, Spread, Size, Thrust, Rank, Acquire, Health, Heal, Move, Gamble, ExperienceBonus, SkillCharge, Continue, Evolve, Reserved16, Reserved17, ProjectileSpeed }
     private struct Choice
     {
         public Upgrade Kind;
@@ -50,6 +50,7 @@ public class LevelUpController : MonoBehaviour
         attack = GetComponent<PlayerAutoAttack>();
         health = GetComponent<PlayerHealth>();
         movement = GetComponent<PlayerMovement>();
+        if(GetComponent<RiftGamble>()==null)gameObject.AddComponent<RiftGamble>();
     }
 
     private void OnEnable()
@@ -112,7 +113,7 @@ public class LevelUpController : MonoBehaviour
     {
         var gm = GameManager.Instance;
         if (!initialized || gm == null || gm.IsGameOver || gm.IsPaused || gm.IsChoosingClass ||
-            gm.IsResumingCombat || experience.IsCollectingWaveExperience || health.CurrentHealth <= 0 || experience.PendingUpgrades <= 0 || modal.activeSelf)
+            gm.IsRevealingGamble || gm.IsResumingCombat || experience.IsCollectingWaveExperience || health.CurrentHealth <= 0 || experience.PendingUpgrades <= 0 || modal.activeSelf)
             return;
         gm.SetUpgradeSelection(true);
         RollChoices();
@@ -131,10 +132,12 @@ public class LevelUpController : MonoBehaviour
         if (commonScreen)
         {
             foreach(var kind in new[]{Upgrade.Attack,Upgrade.AttackSpeed,Upgrade.Spread,Upgrade.Size,
-                Upgrade.CriticalChance,Upgrade.CriticalDamage,Upgrade.Health,Upgrade.Move,Upgrade.Shield,Upgrade.ExperienceBonus})
+                Upgrade.Health,Upgrade.Move,Upgrade.ExperienceBonus})
                 eligible.Add(new Choice(kind));
             for(int slot=0;slot<attack.WeaponCount;slot++)
                 if(attack.WeaponAt(slot).Kind!=SurvivorClassKind.Knight){eligible.Add(new Choice(Upgrade.ProjectileSpeed));break;}
+            if(RewardPower==1 && !GetComponent<RiftGamble>().Owned && Random.value<.15f)
+                choices.Add(new Choice(Upgrade.Gamble));
             if(health.CurrentHealth < health.MaxHealth) eligible.Add(new Choice(Upgrade.Heal));
             if(attack.Skills != null) eligible.Add(new Choice(Upgrade.SkillCharge));
         }
@@ -144,7 +147,7 @@ public class LevelUpController : MonoBehaviour
             {
                 var weapon=attack.WeaponAt(slot);
                 foreach(var kind in new[]{Upgrade.Attack,Upgrade.AttackSpeed,Upgrade.Caliber,Upgrade.Spread,
-                    Upgrade.Size,Upgrade.CriticalChance,Upgrade.CriticalDamage}) eligible.Add(new Choice(kind,slot));
+                    Upgrade.Size}) eligible.Add(new Choice(kind,slot));
                 if(weapon.Kind!=SurvivorClassKind.Knight) eligible.Add(new Choice(Upgrade.ProjectileSpeed,slot));
                 if(weapon.Kind==SurvivorClassKind.Knight) eligible.Add(new Choice(Upgrade.Thrust,slot));
                 if(RewardPower==1 && attack.EvolutionFor(slot)!=null) eligible.Add(new Choice(Upgrade.Evolve,slot));
@@ -170,7 +173,7 @@ public class LevelUpController : MonoBehaviour
             if (visible)
             {
                 cardLabels[i].text = CardText(choices[i], i + 1);
-                buttons[i].targetGraphic.color = choices[i].Kind==Upgrade.Evolve ? new Color(.13f,.28f,.28f) :
+                buttons[i].targetGraphic.color = choices[i].Kind==Upgrade.Gamble ? new Color(.22f,.12f,.33f) : choices[i].Kind==Upgrade.Evolve ? new Color(.13f,.28f,.28f) :
                     choices[i].Kind==Upgrade.Acquire ? new Color(.28f,.22f,.12f) : new Color(.10f,.13f,.16f);
             }
         }
@@ -182,8 +185,6 @@ public class LevelUpController : MonoBehaviour
         switch (item)
         {
             case Upgrade.ProjectileSpeed: return "발사체 속도";
-            case Upgrade.CriticalChance: return "정밀함";
-            case Upgrade.CriticalDamage: return "치명적 일격";
             case Upgrade.Attack: return "공격력";
             case Upgrade.AttackSpeed: return "공격 속도";
             case Upgrade.Caliber: return "무기 특성";
@@ -194,7 +195,7 @@ public class LevelUpController : MonoBehaviour
             case Upgrade.Health: return "최대 체력";
             case Upgrade.Heal: return "체력 회복";
             case Upgrade.Move: return "이동 속도";
-            case Upgrade.Shield: return "방패의 서";
+            case Upgrade.Gamble: return "균열의 도박";
             case Upgrade.ExperienceBonus: return "성장 가속";
             case Upgrade.SkillCharge: return "스킬 충전";
             default: return "계속하기";
@@ -214,23 +215,22 @@ public class LevelUpController : MonoBehaviour
         string detail;
         switch(item.Kind)
         {
-            case Upgrade.Attack: detail=local?"피해 "+w.Damage+" → "+(w.Damage+2*power):"모든 무기 피해 +"+power;break;
+            case Upgrade.Attack: detail=local?"피해 "+w.Damage+" → "+w.DamageAfterUpgrade(2*power):"모든 무기 기본 피해 +"+power;break;
             case Upgrade.AttackSpeed: detail=local?"공격 간격\n"+w.Interval.ToString("0.000")+" → "+w.IntervalAfterSpeed(.25f,power).ToString("0.000")+"초":"모든 무기 공속 계수 +"+(power*.15f/.85f*100).ToString("0.#")+"%p";break;
             case Upgrade.Spread: detail="원거리 발사 / 검 연속 베기 +"+power;break;
-            case Upgrade.Size: detail="공격 크기 +"+(15*power)+"%p";break;
+            case Upgrade.Size: detail="기본 공격 크기 +"+(15*power)+"%p";break;
             case Upgrade.ProjectileSpeed: detail="탄속 계수 +"+((local?25:15)*power)+"%p\n공격 간격과 별도 적용";break;
-            case Upgrade.CriticalChance: detail=local?"치명타 "+(w.CriticalChance*100).ToString("0")+"% → "+((w.CriticalChance+.15f*power)*100).ToString("0")+"%":"모든 무기 치명타 +"+(10*power)+"%p\n100% 초과도 추가 단계 적용";break;
-            case Upgrade.CriticalDamage: detail="치명타 배율 +"+((local?.30f:.15f)*power).ToString("0.00");break;
             case Upgrade.Caliber: detail=w.Kind==SurvivorClassKind.Archer?"관통 +"+power:w.Kind==SurvivorClassKind.Mage?"기본 폭발 반경 +"+(.35f*power).ToString("0.00"):"피해 +"+power+" · 무기 특성 "+power+"단계";break;
             case Upgrade.Thrust: detail="3타 찌르기 "+power+"단계 강화\n사거리·피해 배율 증가";break;
             case Upgrade.Health: detail="최대 체력·현재 체력 +"+power;break;
             case Upgrade.Heal: detail="현재 체력 최대 "+(2*power)+" 회복";break;
-            case Upgrade.Move: detail="이동 속도 +"+(.35f*power).ToString("0.00");break;
-            case Upgrade.Shield: detail="보호막 최대치·현재량 +"+power+"\n6초간 피격이 없으면\n1초마다 보호막 1 재생";break;
-            case Upgrade.ExperienceBonus: detail="경험치 획득량 +"+(10*power)+"%p";break;
+            case Upgrade.Move: detail="기본 이동 속도 +"+(.35f*power).ToString("0.00");break;
+            case Upgrade.Gamble: detail="다음 웨이브부터 자동 발동";break;
+            case Upgrade.ExperienceBonus: detail="기본 경험치 획득량 +"+(10*power)+"%p";break;
             case Upgrade.SkillCharge: detail="스킬 충전량 +"+(15*power)+"%p";break;
             default: detail="전투 계속";break;
         }
+        if(item.Kind==Upgrade.Gamble)return "<b>"+number+". 균열의 도박</b>\n<color=#C9A4FF>[희귀 · 한 번만 획득]</color>\n\n다음 웨이브부터 매번 추첨\n대성공 10% / 일반 80%\n대실패 10%\n\n보너스와 불이익 적용\n<color=#F3A49C>선택 후 이번 게임 끝까지 유지</color>";
         string title=local?w.Name+" · "+NameOf(item.Kind):NameOf(item.Kind);
         int level=CurrentLevel(item);
         return "<b>"+number+". "+title+"</b>\n"+(local?"[이 무기만 강화]":"[공통 강화]")+"\nLv."+level+" → "+(level+power)+
@@ -247,7 +247,7 @@ public class LevelUpController : MonoBehaviour
         if (item.Kind == Upgrade.Acquire && !attack.AcquireWeapon(item.WeaponKind, item.Build))
         { RollChoices(); selecting = false; return; }
         if (item.Kind == Upgrade.Evolve && !attack.EvolveWeapon(item.Slot)) { RollChoices(); selecting = false; return; }
-        int repeat=(item.Kind==Upgrade.Acquire||item.Kind==Upgrade.Evolve)?1:RewardPower;
+        int repeat=(item.Kind==Upgrade.Acquire||item.Kind==Upgrade.Evolve||item.Kind==Upgrade.Gamble)?1:RewardPower;
         for(int step=0;step<repeat;step++)
         {
         if(item.Slot>=0 && w!=null && item.Kind!=Upgrade.Evolve)
@@ -261,8 +261,6 @@ public class LevelUpController : MonoBehaviour
                 case Upgrade.Spread: w.AddSpread(); break;
                 case Upgrade.Size: w.AddSize(); break;
                 case Upgrade.Thrust: w.AddThrust(); break;
-                case Upgrade.CriticalChance: w.AddCriticalChance(); break;
-                case Upgrade.CriticalDamage: w.AddCriticalDamage(); w.AddCriticalDamage(); break;
             }
             w.UpgradeRank();
         }
@@ -270,8 +268,6 @@ public class LevelUpController : MonoBehaviour
         switch (item.Kind)
         {
             case Upgrade.ProjectileSpeed: attack.AddCommonProjectileSpeed(); break;
-            case Upgrade.CriticalChance: attack.AddCommonCriticalChance(); break;
-            case Upgrade.CriticalDamage: attack.AddCommonCriticalDamage(); break;
             case Upgrade.Attack: attack.IncreaseAttackDamage(1); break;
             case Upgrade.AttackSpeed: attack.ImproveAttackSpeed(.15f); break;
             case Upgrade.Caliber: attack.AddCaliber(); break;
@@ -282,7 +278,7 @@ public class LevelUpController : MonoBehaviour
             case Upgrade.Health: health.IncreaseMaxHealth(1); break;
             case Upgrade.Heal: health.Heal(2); break;
             case Upgrade.Move: movement.IncreaseMoveSpeed(.35f); break;
-            case Upgrade.Shield: health.IncreaseShield(1); break;
+            case Upgrade.Gamble: GetComponent<RiftGamble>().Acquire(); break;
             case Upgrade.ExperienceBonus: experience.IncreaseExperienceBonus(10); break;
             case Upgrade.SkillCharge: attack.Skills.ImproveChargeRate(); break;
         }

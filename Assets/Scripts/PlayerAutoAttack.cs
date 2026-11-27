@@ -32,8 +32,8 @@ public class PlayerAutoAttack : MonoBehaviour
     private float projectileSpeed = 9f;
     private bool classConfigured;
     public WeaponUpgradeProfile CommonUpgrades => sharedUpgrades;
-    public void AddCommonCriticalChance() { sharedUpgrades.CriticalChance++; }
-    public void AddCommonCriticalDamage() { sharedUpgrades.CriticalDamage++; }
+    public void AddCommonCriticalChance() { }
+    public void AddCommonCriticalDamage() { }
     public int RepresentativeSlot
     {
         get
@@ -176,6 +176,7 @@ public class PlayerAutoAttack : MonoBehaviour
         attackDamage = definition.damage; attackInterval = StartingInterval(kind, definition);
         attackRange = definition.attackRange; projectileSpeed = definition.projectileSpeed;
         sharedUpgrades = new WeaponUpgradeProfile();
+        var gamble=GetComponent<RiftGamble>();if(gamble!=null)gamble.ResetForRun();
         weapons.Clear(); weapons.Add(new EquippedWeapon(kind, attackDamage, attackInterval, attackRange, projectileSpeed, sharedUpgrades));
         if (sustain != null) sustain.ResetForRun();
         if (skills != null) skills.ResetForRun();

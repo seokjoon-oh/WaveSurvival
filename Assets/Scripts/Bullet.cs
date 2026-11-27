@@ -7,7 +7,7 @@ public class Bullet : MonoBehaviour
     [SerializeField] private int damage = 1;
     private EnemyChase target;
     private int criticalTier;
-    public void SetCriticalTier(int tier) { criticalTier=Mathf.Max(0,tier); }
+    public void SetCriticalTier(int tier) { criticalTier=0; }
     private ClassSkillController.HitWindow chargeWindow;
     public void SetChargeWindow(ClassSkillController.HitWindow window) { chargeWindow = window; }
     private void DealDamage(EnemyChase enemy)

@@ -26,7 +26,9 @@ public class GameManager : MonoBehaviour
     public bool IsResumingCombat => false;
     public float ResumeRemaining => 0f;
     public int LastUpgradeSelectionFrame { get; private set; } = -1;
-    public bool IsGameplayBlocked => IsGameOver || IsPaused || IsChoosingUpgrade || IsChoosingClass;
+    public bool IsRevealingGamble { get; private set; }
+    public void SetRiftReveal(bool active) { IsRevealingGamble=active && !IsGameOver; Time.timeScale=IsGameplayBlocked?0f:1f; }
+    public bool IsGameplayBlocked => IsRevealingGamble || IsGameOver || IsPaused || IsChoosingUpgrade || IsChoosingClass;
     public void BeginUpgradeResume() { Time.timeScale = IsGameplayBlocked ? 0f : 1f; }
 	public TMP_Text HealthLabel => healthText;
 
@@ -87,7 +89,7 @@ public class GameManager : MonoBehaviour
 
 	private void Update()
 	{
-		if (IsGameOver || IsChoosingUpgrade || IsChoosingClass)
+		if (IsGameOver || IsChoosingUpgrade || IsChoosingClass || IsRevealingGamble)
 		{
 			return;
 		}
@@ -107,7 +109,7 @@ public class GameManager : MonoBehaviour
 
 	public void PauseGame()
 	{
-		if (IsGameOver || IsPaused || IsChoosingUpgrade || IsChoosingClass)
+		if (IsGameOver || IsPaused || IsChoosingUpgrade || IsChoosingClass || IsRevealingGamble)
 		{
 			return;
 		}

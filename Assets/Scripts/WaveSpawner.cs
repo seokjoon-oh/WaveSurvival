@@ -16,7 +16,7 @@ public class WaveSpawner : MonoBehaviour
 	[SerializeField] private EnemyChase bossPrefab;
 
 	// N: 기본, F: 빠른 적, H: 중장형, E: 정예. 한 글자당 한 마리.
-	[Tooltip("한 줄이 한 웨이브입니다. N/F/H/E/B를 등장 순서대로 입력하세요.")]
+	[Tooltip("한 줄이 한 웨이브입니다. N/F/D/H/E/U/V/J/M/B를 등장 순서대로 입력하세요.")]
 	[SerializeField]
 	private string[] wavePatterns =
 	{
@@ -88,23 +88,24 @@ public class WaveSpawner : MonoBehaviour
     private static WaveTuning[] Campaign(int region)
     {
         if(region==0)return new[]{
-            new WaveTuning(Repeat("NNNF",3),.60f,3,1f),
-            new WaveTuning(Repeat("NNFD",6),.55f,5,1f),
-            new WaveTuning(Repeat("NNFDH",6),.50f,7,1.02f),
-            new WaveTuning("M"+Repeat("NNFD",7),.50f,8,1.03f),
-            new WaveTuning(Repeat("NNFDH",9)+"EE",.43f,12,1.06f),
-            new WaveTuning(Repeat("NFDFH",12)+"EEE",.40f,16,1.08f),
-            new WaveTuning(Repeat("NNFDE",13),.38f,18,1.09f),
-            new WaveTuning("B"+Repeat("NNFD",10)+"EE",.52f,20,1.10f)};
+            new WaveTuning(Repeat("NNNF",3),.60f,7,1f),
+            new WaveTuning(Repeat("NNFD",6),.55f,13,1f),
+            new WaveTuning(Repeat("NNFDH",6),.50f,23,1.02f),
+            new WaveTuning("M"+Repeat("NNFD",7),.50f,28,1.03f),
+            new WaveTuning(Repeat("NNFDH",9)+"EE",.43f,40,1.06f),
+            new WaveTuning(Repeat("NFDFH",12)+"EEE",.40f,64,1.08f),
+            new WaveTuning(Repeat("NNFDE",13),.38f,75,1.09f),
+            new WaveTuning("B"+Repeat("NNFD",10)+"EE",.52f,81,1.10f)};
+        // U: return-blade duelist, V: flank hound, J: landing brute. Few ranged elites.
         return new[]{
-            new WaveTuning(Repeat("NFDFH",9),.46f,23,1.08f),
-            new WaveTuning(Repeat("NFDHE",11),.44f,26,1.10f),
-            new WaveTuning(Repeat("NFDEH",12),.42f,28,1.10f),
-            new WaveTuning("M"+Repeat("NFDE",11),.50f,30,1.10f),
-            new WaveTuning(Repeat("NFDHE",13),.40f,34,1.12f),
-            new WaveTuning(Repeat("DFHNE",15),.38f,38,1.12f),
-            new WaveTuning(Repeat("DNFHE",16),.36f,40,1.12f),
-            new WaveTuning("B"+Repeat("NFDE",12),.56f,42,1.12f)};
+            new WaveTuning(Repeat("NFUVH",9),.46f,132,1.08f),
+            new WaveTuning(Repeat("NDUVJ",10)+"NNE",.44f,145,1.10f),
+            new WaveTuning(Repeat("NFUVJ",12)+"EE",.42f,159,1.10f),
+            new WaveTuning("M"+Repeat("NUVJ",11),.50f,173,1.10f),
+            new WaveTuning(Repeat("NDUVJ",13)+"EE",.40f,258,1.12f),
+            new WaveTuning(Repeat("UVJNH",15)+"EE",.38f,286,1.12f),
+            new WaveTuning(Repeat("DNUVJ",16)+"EEE",.36f,304,1.12f),
+            new WaveTuning("B"+Repeat("NUVJ",12)+"E",.56f,322,1.12f)};
     }
     private int totalWaves => useTwoRegionCampaign ? CampaignWaveCount : useRecommendedWaves
         ? (recommendedWaves == null ? 0 : recommendedWaves.Length)
@@ -353,8 +354,7 @@ public class WaveSpawner : MonoBehaviour
 			buildHintText.text = "";
 		}
 
-		isCombatActive = true;
-        currentWave++;
+		currentWave++;
 		waveStartedAt = Time.time;
 
 		GameManager.Instance.SetWave(
@@ -367,7 +367,11 @@ public class WaveSpawner : MonoBehaviour
 
 	private IEnumerator RunWave()
 	{
-		string pattern = Pattern(currentWave - 1);
+		var gamble=player!=null?player.GetComponent<RiftGamble>():null;
+        if(gamble!=null)yield return gamble.RevealForWave(regionIndex*100+currentWave);
+        if(IsFinished)yield break;
+        isCombatActive=true;waveStartedAt=Time.time;
+        string pattern = Pattern(currentWave - 1);
 		int enemyCount = pattern.Length;
 		Debug.Log($"Wave {currentWave}: {enemyCount} enemies ({pattern})");
 
@@ -423,6 +427,7 @@ public class WaveSpawner : MonoBehaviour
 		Debug.Log($"Wave {currentWave} completed / active play {Time.time - waveStartedAt:0.0}s");
 
         isCombatActive = false;
+        if(gamble!=null)gamble.ClearWave();
         // Clear remaining enemy shots before the reward collection phase.
         foreach (var shot in Object.FindObjectsByType<EnemyProjectile>(FindObjectsSortMode.None)) Destroy(shot.gameObject);
         var xp = player != null ? player.GetComponent<PlayerExperience>() : null;
@@ -466,7 +471,8 @@ public class WaveSpawner : MonoBehaviour
 		{
 			case 'N': return enemyPrefab;
 			case 'F': return fastEnemyPrefab;
-            case 'D': return fastEnemyPrefab!=null?fastEnemyPrefab:enemyPrefab;
+            case 'U': case 'V': case 'D': return fastEnemyPrefab!=null?fastEnemyPrefab:enemyPrefab;
+            case 'J': return heavyEnemyPrefab!=null?heavyEnemyPrefab:enemyPrefab;
 			case 'H': return heavyEnemyPrefab;
 			case 'E': return eliteEnemyPrefab;
 			case 'B': return bossPrefab;
@@ -532,10 +538,13 @@ public class WaveSpawner : MonoBehaviour
         if (useTwoRegionCampaign || useRecommendedWaves)
         {
             WaveTuning tuning = Tuning(currentWave - 1);
-            float healthScale = kind == 'D' ? 1.1f : kind == 'F' ? 0.75f : kind == 'H' ? 2f : kind == 'E' ? 4f : 1f;
+            float healthScale = kind == 'J' ? 1.8f : kind == 'U' ? 1.35f : kind == 'V' ? 1.1f : kind == 'D' ? 1.2f : kind == 'F' ? 1f : kind == 'H' ? 2f : kind == 'E' ? 4f : 1f;
             int health = kind == 'B' ? CampaignBossHealth('B',regionIndex,finalBossHealth) : kind == 'M' ? CampaignBossHealth('M',regionIndex,finalBossHealth) : Mathf.CeilToInt(tuning.normalHealth * healthScale);
-            int reward = kind == 'B' ? 30 : kind == 'M' ? 18 : kind == 'E' ? 8 : kind == 'H' ? 3 : kind == 'D' ? 3 : kind == 'F' ? 2 : 1;
-            enemy.ApplyWaveStats(health, kind == 'B' ? 1f : tuning.speedMultiplier, reward);
+            int reward = kind == 'B' ? 30 : kind == 'M' ? 18 : kind == 'E' ? 8 : kind == 'H' ? 3 : (kind == 'D'||kind == 'U'||kind == 'J') ? 3 : (kind == 'F'||kind == 'V') ? 2 : 1;
+            float speedScale = kind == 'B' ? 1f : tuning.speedMultiplier;
+            if (useTwoRegionCampaign && kind != 'B' && kind != 'M')
+                speedScale *= regionIndex == 0 ? 1.10f : 1.15f;
+            enemy.ApplyWaveStats(health, speedScale, reward);
         }
         if (kind == 'H' || kind == 'E')
         {
@@ -562,11 +571,11 @@ public class WaveSpawner : MonoBehaviour
 		return enemy;
 	}
 
-    public EnemyChase SpawnTrialEnemy()
+    public EnemyChase SpawnTrialEnemy(char kind='D')
     {
         if(!IsCombatActive)return null;
-        var e=SpawnEnemy(PrefabFor('D'),'D');
-        if(e!=null)e.ConfigureEncounter('D',regionIndex,false);
+        var e=SpawnEnemy(PrefabFor(kind),kind);
+        if(e!=null)e.ConfigureEncounter(kind,regionIndex,false);
         return e;
     }
 	private bool TryOffscreenSpawn(out Vector3 position)

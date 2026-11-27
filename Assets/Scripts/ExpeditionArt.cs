@@ -28,6 +28,8 @@ public static class ExpeditionArt
         if (region == 1 && role == 'N') col = 1;
         float size = role == 'B' ? 3.0f : role == 'M' ? 2.3f : role == 'H' ? 1.7f : 1.35f;
         body.sprite = role=='D'||role=='E'?Cell("PatternEnemyAtlas",2,2,region,role=='D'?0:1,1.65f):Cell("EnemyAtlas",4,2,col,region,size);
+        if(role=='U'||role=='V'||role=='J')
+            body.sprite=Cell("EmberHuntersAtlas",2,2,role=='V'?1:0,role=='J'?1:0,role=='J'?2.0f:1.65f);
         var parentScale = body.transform.parent != null ? body.transform.parent.lossyScale : Vector3.one;
         body.transform.localScale = new Vector3(1f/Mathf.Max(.001f,Mathf.Abs(parentScale.x)),1f/Mathf.Max(.001f,Mathf.Abs(parentScale.y)),1f);
         body.color = Color.white; body.sortingOrder = 12;

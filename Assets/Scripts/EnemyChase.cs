@@ -150,8 +150,7 @@ public class EnemyChase : MonoBehaviour
 			return;
 		}
 
-		if(criticalTier>0)CriticalHitEffect.Show(this,Mathf.Min(currentHealth,damage),criticalTier);
-        else GateFeedback.Hit(transform.position, Mathf.Min(currentHealth, damage));
+		GateFeedback.Hit(transform.position, Mathf.Min(currentHealth, damage));
 		currentHealth -= damage;
 		if (body && flash) { body.sharedMaterial = flash; flashUntil = Time.time + .075f; }
 

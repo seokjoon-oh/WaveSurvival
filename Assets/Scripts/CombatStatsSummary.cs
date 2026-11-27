@@ -23,9 +23,9 @@ public static class CombatStatsSummary
         b.Append("\n추가 발사·베기  +").Append(c.Spread);
         b.Append("\n탄속 계수  +").Append((c.ProjectileSpeedBonus*100).ToString("0.#")).Append("%p");
         b.Append("\n크기  +").Append(c.Size*15).Append("%p");
-        b.Append("\n치명타 확률  +").Append(c.CriticalChance*10).Append("%p");
-        b.Append("\n치명타 배율  +").Append((c.CriticalDamage*.15f).ToString("0.00"));
         if(a.Skills!=null)b.Append("\n스킬 충전  ").Append((a.Skills.ChargeMultiplier*100).ToString("0")).Append("%");
+        var gamble=player.GetComponent<RiftGamble>();
+        if(gamble!=null && gamble.Owned)b.Append("\n\n<b>균열의 도박</b>\n").Append(gamble.StatusText).Append("\n대성공 10% · 일반 80% · 대실패 10%");
         b.Append("\n\n<b>직업 특성</b>\n").Append(passive);
         if(a.CurrentClass==SurvivorClassKind.Knight)
         {

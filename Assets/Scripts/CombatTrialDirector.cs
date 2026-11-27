@@ -20,6 +20,17 @@ public sealed class CombatTrialDirector : MonoBehaviour
     private GameObject ui;
     private TMP_Text label;
     private string notice;
+    private readonly List<int> eventBag=new List<int>();
+    private Vector2 objective;
+    private float held;
+    private bool carrying;
+    private readonly List<GameObject> fragments=new List<GameObject>();
+    public const int TrialCount=4;
+    private int NextKind()
+    {
+        if(eventBag.Count==0)for(int i=0;i<TrialCount;i++)eventBag.Add(i);
+        int index=Random.Range(0,eventBag.Count),kind=eventBag[index];eventBag.RemoveAt(index);return kind;
+    }
     public static bool EventWave(int waveNumber) => waveNumber==2||waveNumber==6;
     private void OnEnable(){EnemyChase.Killed+=OnKilled;}
     private void OnDisable(){EnemyChase.Killed-=OnKilled;Clear();if(ui!=null)ui.SetActive(false);}
@@ -34,7 +45,7 @@ public sealed class CombatTrialDirector : MonoBehaviour
         label=text.AddComponent<TextMeshProUGUI>();label.font=SurvivorUIFont.Resolve(null);label.fontSize=21;
         label.enableAutoSizing=true;label.fontSizeMin=15;label.fontSizeMax=21;label.color=new Color(.75f,1f,.82f);
         label.alignment=TextAlignmentOptions.Center;label.raycastTarget=false;
-        var r=label.rectTransform;r.anchorMin=new Vector2(.25f,.80f);r.anchorMax=new Vector2(.78f,.885f);r.offsetMin=r.offsetMax=Vector2.zero;
+        var r=label.rectTransform;r.anchorMin=new Vector2(.25f,.80f);r.anchorMax=new Vector2(.68f,.885f);r.offsetMin=r.offsetMax=Vector2.zero;
         var shadow=text.AddComponent<Shadow>();shadow.effectColor=Color.black;shadow.effectDistance=new Vector2(2,-2);
         MobileSafeArea.Attach(c);
     }
@@ -60,7 +71,7 @@ public sealed class CombatTrialDirector : MonoBehaviour
             if(remaining<=0){Finish(false);return;}
             label.text="미니 이벤트 · 돌진병 사냥  "+completed+" / "+goal+"\n"+Mathf.CeilToInt(remaining)+"초 안에 녹색 표식 처치 · 성공: 추가 강화 1회";
         }
-        else
+        else if(trialKind==1)
         {
             if(hero.DamageSequence!=startDamage){Finish(false);return;}
             TickHazards();
@@ -68,11 +79,29 @@ public sealed class CombatTrialDirector : MonoBehaviour
             if(remaining<=0){Finish(true);return;}
             label.text="미니 이벤트 · 균열 회피\n"+Mathf.CeilToInt(remaining)+"초 동안 피격 없이 생존 · 성공: 추가 강화 1회";
         }
+        else if(trialKind==2)
+        {
+            if(Vector2.Distance(hero.transform.position,objective)<=2.2f)held+=Time.deltaTime;
+            if(held>=goal){Finish(true);return;}
+            if(remaining<=0){Finish(false);return;}
+            label.text="미니 이벤트 · 봉인 수호\n원 안에서 "+held.ToString("0.0")+" / "+goal+"초 버티기 · 남은 "+Mathf.CeilToInt(remaining)+"초";
+        }
+        else
+        {
+            if(!carrying)
+                for(int i=0;i<fragments.Count;i++)
+                    if(fragments[i]!=null && Vector2.Distance(hero.transform.position,fragments[i].transform.position)<1f)
+                    {Destroy(fragments[i]);fragments[i]=null;carrying=true;break;}
+            if(carrying && Vector2.Distance(hero.transform.position,objective)<1.25f){carrying=false;completed++;}
+            if(completed>=goal){Finish(true);return;}
+            if(remaining<=0){Finish(false);return;}
+            label.text="미니 이벤트 · 파편 운반  "+completed+" / "+goal+"\n"+(carrying?"파편 보유 · 청록색 봉인석으로 복귀":"보라색 파편을 하나씩 주워 봉인석으로 운반")+" · "+Mathf.CeilToInt(remaining)+"초";
+        }
     }
     private void Begin()
     {
-        attempted=true;trialKind=Random.Range(0,2);completed=0;goal=wave.RegionIndex==0?2:3;
-        startDamage=hero.DamageSequence;remaining=trialKind==0?26f:14f;pulseAt=.8f;tellLeft=0;
+        attempted=true;trialKind=NextKind();completed=0;goal=wave.RegionIndex==0?2:3;
+        held=0;carrying=false;startDamage=hero.DamageSequence;remaining=trialKind==0?26f:14f;pulseAt=.8f;tellLeft=0;
         if(trialKind==0)
         {
             for(int i=0;i<goal;i++)
@@ -84,7 +113,46 @@ public sealed class CombatTrialDirector : MonoBehaviour
             }
             goal=targets.Count;if(goal==0){notice="미니 이벤트 생성 공간 없음";noticeTime=4;return;}
         }
+        if(trialKind>=2)
+        {
+            if(!TryPoint(hero.transform.position,3f,5f,trialKind==2?2.3f:1.3f,out objective))
+            {Clear();notice="미니 이벤트 생성 공간 없음";noticeTime=4;return;}
+            var altar=Mark(objective,1.8f,new Color(.55f,1f,.9f),true);
+            Mark(objective,trialKind==2?4.4f:2.5f,new Color(.35f,.95f,.85f,.65f));
+            if(trialKind==2){goal=wave.RegionIndex==0?8:10;remaining=26f;}
+            else
+            {
+                goal=3;remaining=34f;
+                for(int i=0;i<goal;i++)
+                {
+                    Vector2 spot;
+                    if(!TryPoint(objective,3.5f,5.5f,.55f,out spot,true))
+                    {Clear();notice="파편 배치 공간 없음";noticeTime=4;return;}
+                    fragments.Add(Mark(spot,.8f,new Color(.8f,.5f,1f)));
+                }
+            }
+            // A few melee pursuers keep objectives active even after the original wave is cleared.
+            for(int i=0;i<2;i++)wave.SpawnTrialEnemy(wave.RegionIndex==0?'D':'V');
+        }
         IsActive=true;
+    }
+    private GameObject Mark(Vector2 point,float size,Color color,bool altar=false)
+    {
+        var go=new GameObject(altar?"Trial Seal":"Trial Objective");go.transform.position=point;
+        var renderer=go.AddComponent<SpriteRenderer>();renderer.sprite=altar?ExpeditionArt.Cell("EmberHuntersAtlas",2,2,1,1,1):SurvivorSprites.Ring();
+        renderer.color=color;renderer.sortingOrder=altar?11:9;go.transform.localScale=Vector3.one*size;markers.Add(go);return go;
+    }
+    private bool TryPoint(Vector2 center,float min,float max,float radius,out Vector2 point,bool separate=false)
+    {
+        float angle=Random.value*Mathf.PI*2;
+        for(int i=0;i<48;i++)
+        {
+            float a=angle+i*Mathf.PI*2/24;Vector2 candidate=center+new Vector2(Mathf.Cos(a),Mathf.Sin(a))*Mathf.Lerp(min,max,(i%3)/2f);
+            if(!TerrainCollision.IsFree(candidate,radius)||!TerrainCollision.ClearSegment(center,candidate,.55f))continue;
+            bool overlaps=false;if(separate)foreach(var f in fragments)if(f!=null&&Vector2.Distance(candidate,f.transform.position)<2.3f){overlaps=true;break;}
+            if(overlaps)continue;point=candidate;return true;
+        }
+        point=center;return false;
     }
     private void TickHazards()
     {
@@ -114,7 +182,7 @@ public sealed class CombatTrialDirector : MonoBehaviour
     }
     private void Clear()
     {
-        IsActive=false;targets.Clear();foreach(var m in markers)if(m!=null)Destroy(m);markers.Clear();
+        IsActive=false;targets.Clear();fragments.Clear();carrying=false;held=0;foreach(var m in markers)if(m!=null)Destroy(m);markers.Clear();
         foreach(var t in tells)if(t!=null)Destroy(t.gameObject);tells.Clear();centers.Clear();
     }
     private void OnDestroy(){if(ui!=null)Destroy(ui);}
