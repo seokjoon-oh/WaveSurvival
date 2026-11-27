@@ -32,7 +32,8 @@ public class ArenaBoss : MonoBehaviour
         if (shader) ink = new Material(shader);
         InitPose(); lastHero = p.transform.position;
     }
-    void Move(Vector2 p) { transform.position = new Vector3(p.x,p.y,transform.position.z); }
+    public bool IsApproaching => step == Step.Approach;
+    void Move(Vector2 p) { transform.position = TerrainCollision.Move(transform.position,new Vector3(p.x,p.y,transform.position.z),.9f); }
     Vector3 World(Vector2 p) { return new Vector3(p.x,p.y,transform.position.z); }
     void Hide()
     {
@@ -101,7 +102,7 @@ public class ArenaBoss : MonoBehaviour
                     break;
                 }
                 Vector2 from = Pos, to = Vector2.Lerp(origin,destination,clock/.38f);
-                Move(to);
+                Move(to); to=Pos;
                 if (!hit && CombatTelegraph.ContainsCapsule(target,from,to,width*.5f))
                 { hit = true; hero.TakeDamage(1); }
                 if (clock >= .38f)
@@ -132,7 +133,7 @@ public class ArenaBoss : MonoBehaviour
         { duration = .65f; AddSector(origin,reach,130f,new Color(1f,.78f,.26f)); }
         else if (attack == Attack.Dash)
         {
-            destination = origin + dir * Mathf.Min(8f,Vector2.Distance(origin,target)+.7f);
+            destination = TerrainCollision.Move(World(origin),World(origin + dir * Mathf.Min(8f,Vector2.Distance(origin,target)+.7f)),.9f);
             duration = frenzy ? .48f : .65f;
             warnings.Add(CombatTelegraph.WarningCapsule(World(origin),World(destination),width*.5f,new Color(1f,.55f,.12f)));
         }

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// Existing weapon definitions; up to two different weapons of the selected class.
+// Twelve existing weapon definitions; four mixed-class slots including the preserved starter.
 public sealed class WeaponBuild
 {
     public readonly string name, description;

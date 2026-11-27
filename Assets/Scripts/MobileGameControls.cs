@@ -76,7 +76,7 @@ public class MobileGameControls : MonoBehaviour
         bool touch = UseTouch;
         if (touch && !fittedCanvases)
         {
-            foreach (var canvas in Object.FindObjectsByType<Canvas>())
+            foreach (var canvas in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
                 // World-tracking health bars have no GraphicRaycaster and must keep their screen coordinates.
                 if (canvas.GetComponent<GraphicRaycaster>() != null) MobileSafeArea.Attach(canvas);
             fittedCanvases = true;

@@ -153,16 +153,23 @@ public class GameManager : MonoBehaviour
 			return;
 		}
 
-		healthText.text =
-			$"HP: {playerHealth.CurrentHealth} / {playerHealth.MaxHealth}";
+        healthText.text = ""; healthText.enabled = false;
 	}
+
+    private string RegionTitle => ArenaFloorVisual.Active != null ? ArenaFloorVisual.Active.RegionName : "이끼 낀 성채";
+    private void LayoutWaveLabel()
+    {
+        var r=waveText.rectTransform;r.anchorMin=new Vector2(.025f,.90f);r.anchorMax=new Vector2(.25f,.98f);
+        r.offsetMin=r.offsetMax=Vector2.zero;waveText.alignment=TextAlignmentOptions.MidlineLeft;
+        waveText.enableAutoSizing=true;waveText.fontSizeMin=16;waveText.fontSizeMax=24;
+    }
 
 	public void SetWave(int currentWave, int totalWaves)
 	{
 		if (waveText != null)
 		{
-			waveText.text =
-				$"WAVE: {currentWave} / {totalWaves}";
+            LayoutWaveLabel();
+            waveText.text = RegionTitle + $"\nWAVE {currentWave} / {totalWaves}" + (currentWave==3?" · 중간보스":currentWave==6?" · 보스":"");
 		}
 	}
 
@@ -170,7 +177,8 @@ public class GameManager : MonoBehaviour
 	{
 		if (waveText != null)
 		{
-			waveText.text = $"전투 준비: {nextWave} / {totalWaves}";
+			LayoutWaveLabel();
+            waveText.text = RegionTitle + $"\n전투 준비 {nextWave} / {totalWaves}";
 		}
 	}
 

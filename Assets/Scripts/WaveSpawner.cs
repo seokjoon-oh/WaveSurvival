@@ -70,14 +70,40 @@ public class WaveSpawner : MonoBehaviour
         recommendedWaves = DefaultWaves();
         finalBossHealth = 180;
     }
-    private int totalWaves => useRecommendedWaves
+    [SerializeField] private bool useTwoRegionCampaign = true;
+    private int regionIndex;
+    public bool CampaignEnabled => useTwoRegionCampaign;
+    public int RegionIndex => regionIndex;
+    public int LocalWave => currentWave;
+    private WaveTuning[] campaign;
+    private WaveTuning Tuning(int i) => useTwoRegionCampaign ? campaign[i] : recommendedWaves[i];
+    private static WaveTuning[] Campaign(int region)
+    {
+        if(region==0)return new[]{
+            new WaveTuning("NNNNNNNN",.65f,3,1f),
+            new WaveTuning(Repeat("NNNF",4)+"NN",.60f,5,1f),
+            new WaveTuning(Repeat("NNFH",5)+"M",.55f,8,1.03f),
+            new WaveTuning(Repeat("NNFHF",7)+"EE",.48f,12,1.06f),
+            new WaveTuning(Repeat("NNFHF",9)+"EEE",.44f,16,1.08f),
+            new WaveTuning("B"+Repeat("NNFH",7)+"EE",.6f,20,1.1f)};
+        return new[]{
+            new WaveTuning(Repeat("NNFFH",7),.50f,23,1.08f),
+            new WaveTuning(Repeat("NFFHE",8),.48f,26,1.10f),
+            new WaveTuning(Repeat("NFHE",8)+"M",.55f,30,1.10f),
+            new WaveTuning(Repeat("NFFHE",10),.46f,34,1.12f),
+            new WaveTuning(Repeat("NFHHE",11),.44f,38,1.12f),
+            new WaveTuning("B"+Repeat("NFHE",9),.65f,42,1.12f)};
+    }
+    private int totalWaves => useTwoRegionCampaign ? 6 : useRecommendedWaves
         ? (recommendedWaves == null ? 0 : recommendedWaves.Length)
         : (wavePatterns == null ? 0 : wavePatterns.Length);
-    private string Pattern(int index) => useRecommendedWaves
+    private string Pattern(int index) => useTwoRegionCampaign ? campaign[index].pattern : useRecommendedWaves
         ? recommendedWaves[index].pattern : wavePatterns[index];
 
     private void Awake()
     {
+        campaign = Campaign(0);
+        if(GetComponent<ExpeditionEvents>()==null)gameObject.AddComponent<ExpeditionEvents>();
         if (GetComponent<EnemyCrowdSeparation>() == null)
             gameObject.AddComponent<EnemyCrowdSeparation>();
     }
@@ -203,8 +229,8 @@ public class WaveSpawner : MonoBehaviour
         var rect = startWaveButton.transform as RectTransform;
         if (rect != null)
         {
-            rect.anchorMin = new Vector2(0.40f, 0.13f);
-            rect.anchorMax = new Vector2(0.60f, 0.21f);
+            rect.anchorMin = new Vector2(0.40f, 0.18f);
+            rect.anchorMax = new Vector2(0.60f, 0.26f);
             rect.offsetMin = rect.offsetMax = Vector2.zero;
             rect.localScale = Vector3.one;
         }
@@ -227,7 +253,7 @@ public class WaveSpawner : MonoBehaviour
             startWaveButton.gameObject.SetActive(visible);
         startWaveButton.interactable = visible;
         if (startWaveLabel != null)
-            startWaveLabel.text = MobileGameControls.TouchUIActive ? "전투 시작" : "전투 시작 [Space]";
+            startWaveLabel.text = "전투 시작";
         if (buildHintText != null && buildHintText.gameObject != startWaveButton.gameObject)
             buildHintText.gameObject.SetActive(visible && showTurretHints);
     }
@@ -349,7 +375,7 @@ public class WaveSpawner : MonoBehaviour
 
 			if (i + 1 < enemyCount)
             {
-                float interval = useRecommendedWaves ? recommendedWaves[currentWave - 1].interval :
+                float interval = (useTwoRegionCampaign || useRecommendedWaves) ? Tuning(currentWave - 1).interval :
                     spawnInterval * Mathf.Lerp(1f, 0.55f, (currentWave - 1f) / Mathf.Max(1, totalWaves - 1));
                 yield return new WaitForSeconds(interval);
             }
@@ -384,7 +410,7 @@ public class WaveSpawner : MonoBehaviour
 
         isCombatActive = false;
         // Clear remaining enemy shots before the reward collection phase.
-        foreach (var shot in Object.FindObjectsByType<EnemyProjectile>()) Destroy(shot.gameObject);
+        foreach (var shot in Object.FindObjectsByType<EnemyProjectile>(FindObjectsSortMode.None)) Destroy(shot.gameObject);
         var xp = player != null ? player.GetComponent<PlayerExperience>() : null;
         if (xp != null)
         {
@@ -399,8 +425,22 @@ public class WaveSpawner : MonoBehaviour
 
 		if (currentWave >= totalWaves)
 		{
-			GameManager.Instance.FinishGame(true);
-			yield break;
+            if(useTwoRegionCampaign && regionIndex==0)
+            {
+                regionIndex=1;currentWave=0;campaign=Campaign(1);
+                if(ArenaFloorVisual.Active!=null)ArenaFloorVisual.Active.Build(1);
+                if(player!=null && WorldBounds2D.Active!=null)
+                {
+                    var center=WorldBounds2D.Active.Center;
+                    player.position=new Vector3(center.x,center.y,player.position.z);
+                    var hp=player.GetComponent<PlayerHealth>();if(hp!=null)hp.Heal(2);
+                }
+                if(viewCamera!=null && player!=null)
+                    viewCamera.transform.position=new Vector3(player.position.x,player.position.y,viewCamera.transform.position.z);
+                EnterPreparation();yield break;
+            }
+            GameManager.Instance.FinishGame(true);
+            yield break;
 		}
 
 		EnterPreparation();
@@ -415,6 +455,7 @@ public class WaveSpawner : MonoBehaviour
 			case 'H': return heavyEnemyPrefab;
 			case 'E': return eliteEnemyPrefab;
 			case 'B': return bossPrefab;
+            case 'M': return heavyEnemyPrefab != null ? heavyEnemyPrefab : enemyPrefab;
 			default: return null;
 		}
 	}
@@ -424,9 +465,8 @@ public class WaveSpawner : MonoBehaviour
 		if (totalWaves == 0) return false;
 		for (int i = 0; i < totalWaves; i++)
 		{
-			if (useRecommendedWaves && (recommendedWaves[i] == null ||
-                recommendedWaves[i].interval < 0.1f || recommendedWaves[i].normalHealth < 1 ||
-                recommendedWaves[i].speedMultiplier <= 0f)) return false;
+			if ((useTwoRegionCampaign || useRecommendedWaves) && (Tuning(i) == null ||
+                Tuning(i).interval < 0.1f || Tuning(i).normalHealth < 1 || Tuning(i).speedMultiplier <= 0f)) return false;
             string pattern = Pattern(i);
 			if (string.IsNullOrWhiteSpace(pattern))
 			{
@@ -461,13 +501,24 @@ public class WaveSpawner : MonoBehaviour
 			float angle = Random.Range(0f, Mathf.PI * 2f);
 			spawnPosition = player.position + new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * spawnRadius;
 		}
-		EnemyChase enemy = Instantiate(prefab, spawnPosition, Quaternion.identity);
-        if (useRecommendedWaves)
+        if(!TerrainCollision.IsFree(spawnPosition,1.1f))
         {
-            WaveTuning tuning = recommendedWaves[currentWave - 1];
+            bool found=false;
+            for(int k=0;k<32;k++)
+            {
+                float angle=k*Mathf.PI*2/32;
+                var candidate=player.position+new Vector3(Mathf.Cos(angle),Mathf.Sin(angle),0)*spawnRadius;
+                if(TerrainCollision.IsFree(candidate,1.1f)){spawnPosition=candidate;found=true;break;}
+            }
+            if(!found)return false;
+        }
+        EnemyChase enemy = Instantiate(prefab, spawnPosition, Quaternion.identity);
+        if (useTwoRegionCampaign || useRecommendedWaves)
+        {
+            WaveTuning tuning = Tuning(currentWave - 1);
             float healthScale = kind == 'F' ? 0.75f : kind == 'H' ? 2f : kind == 'E' ? 4f : 1f;
-            int health = kind == 'B' ? finalBossHealth : Mathf.CeilToInt(tuning.normalHealth * healthScale);
-            int reward = kind == 'B' ? 20 : kind == 'E' ? 8 : kind == 'H' ? 3 : kind == 'F' ? 2 : 1;
+            int health = kind == 'B' ? (regionIndex == 0 ? finalBossHealth : finalBossHealth * 3) : kind == 'M' ? (regionIndex == 0 ? 100 : 260) : Mathf.CeilToInt(tuning.normalHealth * healthScale);
+            int reward = kind == 'B' ? 30 : kind == 'M' ? 18 : kind == 'E' ? 8 : kind == 'H' ? 3 : kind == 'F' ? 2 : 1;
             enemy.ApplyWaveStats(health, kind == 'B' ? 1f : tuning.speedMultiplier, reward);
         }
         if (kind == 'H' || kind == 'E')
@@ -479,6 +530,17 @@ public class WaveSpawner : MonoBehaviour
                 if (patternMotor == null) patternMotor = enemy.gameObject.AddComponent<EnemyCombatPattern>();
                 patternMotor.Configure(kind == 'H' ? EnemyCombatPattern.Role.Heavy : EnemyCombatPattern.Role.Elite);
             }
+        }
+        if(useTwoRegionCampaign)
+        {
+            ExpeditionArt.Enemy(enemy,regionIndex,kind);
+            if(regionIndex==1 || kind=='M')
+            {
+                var motor=enemy.GetComponent<ExpeditionEnemyMotor>();
+                if(motor==null)motor=enemy.gameObject.AddComponent<ExpeditionEnemyMotor>();
+                motor.Configure(kind);
+            }
+            if(enemy.GetComponent<TerrainMotionGuard>()==null)enemy.gameObject.AddComponent<TerrainMotionGuard>();
         }
 		aliveEnemies.Add(enemy);
 		return true;
@@ -504,8 +566,8 @@ public class WaveSpawner : MonoBehaviour
 			float high = vertical ? top : right;
 			if (world != null)
 			{
-				Vector2 min = world.Min + Vector2.one * 0.5f;
-				Vector2 max = world.Max - Vector2.one * 0.5f;
+				Vector2 min = world.Min + Vector2.one * 1.15f;
+				Vector2 max = world.Max - Vector2.one * 1.15f;
 				float fixedMin = vertical ? min.x : min.y;
 				float fixedMax = vertical ? max.x : max.y;
 				if (fixedValue < fixedMin || fixedValue > fixedMax) continue;
@@ -513,9 +575,13 @@ public class WaveSpawner : MonoBehaviour
 				high = Mathf.Min(high, vertical ? max.y : max.x);
 			}
 			if (low > high) continue;
-			float other = Random.Range(low, high);
-			position = vertical ? new Vector3(fixedValue, other, player.position.z) : new Vector3(other, fixedValue, player.position.z);
-			return true;
+            int firstSample=Random.Range(0,16);
+            for(int sample=0;sample<16;sample++)
+            {
+                float other = Mathf.Lerp(low,high,((sample+firstSample)%16+.5f)/16f);
+                position = vertical ? new Vector3(fixedValue, other, player.position.z) : new Vector3(other, fixedValue, player.position.z);
+                if(TerrainCollision.IsFree(position,1.1f))return true;
+            }
 		}
 		position = player.position;
 		return false;

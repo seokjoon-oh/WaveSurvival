@@ -10,6 +10,8 @@ public class PlayerHealth : MonoBehaviour
 
 	private float nextDamageTime;
     private PlayerVitalsFeedback feedback;
+    private PlayerHitAudio hitAudio;
+    private ExpeditionHUD expeditionHUD;
 
 	// Called only when choosing the starting class, before combat begins.
 	public void SetStartingHealth(int value)
@@ -22,6 +24,8 @@ public class PlayerHealth : MonoBehaviour
 
 	private void Awake()
 	{
+        hitAudio=GetComponent<PlayerHitAudio>();if(hitAudio==null)hitAudio=gameObject.AddComponent<PlayerHitAudio>();
+        expeditionHUD=GetComponent<ExpeditionHUD>();if(expeditionHUD==null)expeditionHUD=gameObject.AddComponent<ExpeditionHUD>();
         feedback = GetComponent<PlayerVitalsFeedback>();
         if (feedback == null) feedback = gameObject.AddComponent<PlayerVitalsFeedback>();
 		CurrentHealth = maxHealth;
@@ -51,6 +55,7 @@ public class PlayerHealth : MonoBehaviour
 		CurrentHealth -= lost;
 		GateFeedback.Hurt(transform.position, lost);
         if (feedback != null) feedback.NotifyChange(true);
+        if(hitAudio!=null)hitAudio.Play();if(expeditionHUD!=null)expeditionHUD.Hit();
 
 		nextDamageTime = Time.time + invincibleDuration;
 

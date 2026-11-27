@@ -79,7 +79,7 @@ public class ClassSelectionController : MonoBehaviour
             return;
         }
         classLabel.gameObject.SetActive(hasSelected && !gm.IsPaused && !gm.IsChoosingUpgrade);
-        if (hasSelected) classLabel.text = selectedClass + " · 무기 " + attack.WeaponCount + "/2";
+        if (hasSelected) classLabel.text = selectedClass + " · 무기 " + attack.WeaponCount + "/4";
         if (hasSelected || !gm.IsChoosingClass || gm.IsPaused || (frontEnd != null && frontEnd.IsTitleOpen)) return;
         if (SurvivorInput.GetKeyDown(KeyCode.Alpha1)) SelectClass(0);
         else if (SurvivorInput.GetKeyDown(KeyCode.Alpha2)) SelectClass(1);
@@ -177,8 +177,8 @@ public class ClassSelectionController : MonoBehaviour
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1280f, 720f);
         scaler.matchWidthOrHeight = 0.5f;
-        classLabel = Label(Rect("Selected Class", canvasRoot.transform, new Vector2(0.76f, 0.9f),
-            new Vector2(0.98f, 0.98f)), "", 25);
+        classLabel = Label(Rect("Selected Class", canvasRoot.transform, new Vector2(0.72f, 0.92f),
+            new Vector2(0.86f, 0.98f)), "", 25);
         classLabel.gameObject.SetActive(false);
 
         var panel = Rect("Choose Class", canvasRoot.transform, Vector2.zero, Vector2.one);
@@ -206,7 +206,7 @@ public class ClassSelectionController : MonoBehaviour
             button.onClick.AddListener(() => SelectClass(captured));
             var icon = Rect("Weapon Icon", card, new Vector2(0.025f, 0.29f), new Vector2(0.25f, 0.77f));
             var iconImage = icon.gameObject.AddComponent<Image>();
-            iconImage.sprite = SurvivorSprites.Weapon(kind);
+            iconImage.sprite = ExpeditionArt.Cell("PlayerAtlas",2,2,i%2,i/2,1.65f);
             iconImage.preserveAspect = true;
             iconImage.raycastTarget = false;
             Label(Rect("Description", card, new Vector2(0.28f, 0.05f), new Vector2(0.97f, 0.95f)),

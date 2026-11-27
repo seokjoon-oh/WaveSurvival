@@ -30,16 +30,20 @@ public class SurvivorFrontEnd : MonoBehaviour
 
         weaponHUD = Rect("Weapon HUD", root.transform, Vector2.zero, Vector2.one).gameObject;
         weaponText = Label("Weapon State", weaponHUD.transform, new Vector2(0.25f, 0.08f), new Vector2(0.75f, 0.13f), "", 21);
-        Button("일시정지", weaponHUD.transform, new Vector2(0.86f, 0.77f), new Vector2(0.98f, 0.88f),
+        Button("일시정지", weaponHUD.transform, new Vector2(0.87f, 0.88f), new Vector2(0.98f, 0.96f),
             () => { if (GameManager.Instance != null) GameManager.Instance.PauseGame(); });
 
         titlePanel = Panel("Title");
+        var titleFloor=Image(Rect("Stone Texture",titlePanel.transform,Vector2.zero,Vector2.one),new Color(.32f,.34f,.36f),false);
+        titleFloor.sprite=ExpeditionArt.Cell("TerrainAtlas",2,2,0,0,6);titleFloor.type=UnityEngine.UI.Image.Type.Tiled;
+        AddPortrait(titlePanel.transform,0,new Vector2(.015f,.18f),new Vector2(.28f,.60f));
+        AddPortrait(titlePanel.transform,3,new Vector2(.72f,.18f),new Vector2(.985f,.60f));
         Label("Title", titlePanel.transform, new Vector2(0.08f, 0.63f), new Vector2(0.92f, 0.85f), gameTitle, 64);
         Label("Subtitle", titlePanel.transform, new Vector2(0.08f, 0.51f), new Vector2(0.92f, 0.63f), subtitle, 24);
         Button("게임 시작", titlePanel.transform, new Vector2(0.35f, 0.34f), new Vector2(0.65f, 0.44f), StartGame);
         Button("설정", titlePanel.transform, new Vector2(0.35f, 0.21f), new Vector2(0.49f, 0.30f), ShowSettings);
         Button("조작법", titlePanel.transform, new Vector2(0.51f, 0.21f), new Vector2(0.65f, 0.30f), ShowControls);
-        Label("Version", titlePanel.transform, new Vector2(0.12f, 0.06f), new Vector2(0.88f, 0.13f), "WaveSurvival · 테스트 버전", 18);
+        Label("Version", titlePanel.transform, new Vector2(0.12f, 0.06f), new Vector2(0.88f, 0.13f), "이끼 낀 성채 → 잿불 지하성 · 두 지역 원정", 18);
 
         pausePanel = Panel("Pause");
         Label("Title", pausePanel.transform, new Vector2(0.1f, 0.73f), new Vector2(0.9f, 0.87f), "일시정지", 44);
@@ -55,7 +59,7 @@ public class SurvivorFrontEnd : MonoBehaviour
         if (GameManager.Instance != null) GameManager.Instance.ConfigurePausePanel(pausePanel);
         // Hide only old buttons explicitly wired to this manager's PauseGame.
         // The newly created button uses a runtime listener and is not matched.
-        foreach (var button in Object.FindObjectsByType<UnityEngine.UI.Button>())
+        foreach (var button in Object.FindObjectsByType<UnityEngine.UI.Button>(FindObjectsSortMode.None))
             for (int i = 0; i < button.onClick.GetPersistentEventCount(); i++)
                 if (button.onClick.GetPersistentTarget(i) == GameManager.Instance &&
                     button.onClick.GetPersistentMethodName(i) == "PauseGame")
@@ -81,7 +85,7 @@ public class SurvivorFrontEnd : MonoBehaviour
         if (!initialized || GameManager.Instance == null) return;
         var gm = GameManager.Instance;
         weaponHUD.SetActive(!IsTitleOpen && !gm.IsGameplayBlocked && attack != null && attack.IsConfigured);
-        if (weaponHUD.activeSelf) weaponText.text = attack.WeaponStatus;
+        if (weaponHUD.activeSelf) weaponText.text = ""; // Dedicated four-slot ExpeditionHUD owns this row.
         if (!IsTitleOpen && !gm.IsPaused) CloseDetails();
     }
     private void CloseDetails()
@@ -123,8 +127,16 @@ public class SurvivorFrontEnd : MonoBehaviour
             PlayerPrefs.SetFloat(VolumeKey, value);
             valueLabel.text = "전체 음량 " + Mathf.RoundToInt(value * 100f) + "%";
         });
-        Label("Settings Hint", detailsPanel.transform, new Vector2(0.1f, 0.29f), new Vector2(0.9f, 0.39f),
-            "음량은 다음 실행에도 유지됩니다.", 20);
+        Button("조이스틱: " + (MobileJoystick.FixedMode ? "고정형" : "자유형"), detailsPanel.transform,
+            new Vector2(.24f,.29f),new Vector2(.76f,.39f), () =>
+            { MobileJoystick.SetFixedMode(!MobileJoystick.FixedMode); ShowSettings(); });
+        Label("Settings Hint",detailsPanel.transform,new Vector2(.1f,.235f),new Vector2(.9f,.28f),
+            "모바일 조작 · 음량과 조이스틱 방식은 다음 실행에도 유지됩니다.",18);
+    }
+    private void AddPortrait(Transform parent,int index,Vector2 min,Vector2 max)
+    {
+        var picture=Image(Rect("Adventurer",parent,min,max),new Color(.8f,.8f,.8f),false);
+        picture.sprite=ExpeditionArt.Cell("PlayerAtlas",2,2,index%2,index/2,1.65f);picture.preserveAspect=true;
     }
     private GameObject Panel(string name)
     {
@@ -152,7 +164,8 @@ public class SurvivorFrontEnd : MonoBehaviour
     private void Button(string text, Transform parent, Vector2 min, Vector2 max, UnityEngine.Events.UnityAction action)
     {
         var rect = Rect(text, parent, min, max);
-        var image = Image(rect, new Color(0.12f, 0.28f, 0.34f), true);
+        var image = Image(rect, new Color(.14f,.16f,.19f), true);
+        var outline=rect.gameObject.AddComponent<Outline>();outline.effectColor=new Color(.56f,.47f,.28f,.8f);outline.effectDistance=new Vector2(1,-1);
         var button = rect.gameObject.AddComponent<Button>(); button.targetGraphic = image; button.onClick.AddListener(action);
         // Mouse clicks shouldn't leave a button selected for the next Space key press.
         var navigation = button.navigation; navigation.mode = Navigation.Mode.None; button.navigation = navigation;

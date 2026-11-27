@@ -59,7 +59,7 @@ public class ClassSkillController : MonoBehaviour
     }
     public void RecordMeleeHit()
     {
-        if (Alive && Unblocked && IsCombatActive && attack.CurrentClass == SurvivorClassKind.Knight) AddCharge(10f / Mathf.Max(1, attack.WeaponCount));
+        if (Alive && Unblocked && IsCombatActive && attack.CurrentClass == SurvivorClassKind.Knight) AddCharge(10f / Mathf.Max(1, attack.CompatibleWeaponCount));
     }
     public void CollectArrow()
     {
@@ -79,7 +79,7 @@ public class ClassSkillController : MonoBehaviour
     {
         if (IsUsingSkill || (attack.CurrentClass != SurvivorClassKind.Gunner && attack.CurrentClass != SurvivorClassKind.Archer)) return null;
         float rate = attack.CurrentClass == SurvivorClassKind.Gunner ? 12f : 3f;
-        float budget = Mathf.Min(15f, Mathf.Max(0f, interval) * rate) / Mathf.Max(1, attack.WeaponCount);
+        float budget = Mathf.Min(15f, Mathf.Max(0f, interval) * rate) / Mathf.Max(1, attack.CompatibleWeaponCount);
         return new HitWindow(this, budget, budget / Mathf.Max(1, projectiles));
     }
     public sealed class HitWindow

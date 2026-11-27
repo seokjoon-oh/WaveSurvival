@@ -19,7 +19,7 @@ public class EnemyChase : MonoBehaviour
     public float MoveSpeed => moveSpeed;
     public void EnablePatternMotor(EnemyCombatPattern motor) { patternMotor = motor; specialMotor = true; }
 	public float CrowdRadius => isBoss ? Mathf.Max(0.9f, crowdRadius) : Mathf.Max(0.1f, crowdRadius);
-	public bool CanReceiveSeparation => IsAlive && !isBoss &&
+	public bool CanReceiveSeparation => IsAlive && (expeditionMotor == null ? !isBoss : !expeditionMotor.IsWinding) &&
 		(batMotor == null || !batMotor.enabled || batMotor.CanReceiveSeparation) &&
         (patternMotor == null || !patternMotor.enabled || patternMotor.CanReceiveSeparation);
 
@@ -56,6 +56,12 @@ public class EnemyChase : MonoBehaviour
 	void LateUpdate() { if (body && body.sharedMaterial == flash && Time.time >= flashUntil) body.sharedMaterial = original; }
 
 	private bool specialMotor;
+    private ExpeditionEnemyMotor expeditionMotor;
+    public void UseExpeditionMotor(bool boss)
+    {
+        specialMotor=true; isBoss=boss; expeditionMotor=GetComponent<ExpeditionEnemyMotor>();
+        if(boss)BossHealthHUD.Register(this);
+    }
 	private void Awake()
 	{
 		batMotor = GetComponent<BatLunge>();

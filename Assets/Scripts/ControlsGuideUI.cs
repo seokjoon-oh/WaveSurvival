@@ -24,7 +24,7 @@ public static class ControlsGuideUI
             Action(actions, font, "ESC", "일시정지 / 계속하기", .28f);
             Action(actions, font, "1~4", "직업 선택 1~4\n강화 선택 1~3 · 클릭 가능", .04f);
         }
-        Text(parent, font, "장착한 두 무기는 각각 자동 공격합니다. 강화 선택을 마치면 바로 재개됩니다.",
+        Text(parent, font, "최대 네 무기 자동 공격 · 직업 혼합 가능 · 기본 무기는 계속 보유합니다.",
             new Vector2(.07f,.257f), new Vector2(.93f,.307f), 20);
     }
     private static void KeyboardMovement(RectTransform parent, TMP_FontAsset font)
@@ -55,7 +55,7 @@ public static class ControlsGuideUI
         var knob = Rect("Thumb Position", pad, new Vector2(.43f,.43f), new Vector2(.88f,.88f));
         var disc = knob.gameObject.AddComponent<ControlsGuideGlyph>(); disc.Configure(ControlsGuideGlyph.Shape.Disc);
         disc.color = new Color(.4f,.9f,1f);
-        Text(parent, font, "왼쪽 빈 곳을 터치한 뒤 끌어 이동", new Vector2(.05f,.04f), new Vector2(.95f,.20f), 22);
+        Text(parent, font, MobileJoystick.FixedMode ? "왼쪽 고정 패드를 끌어 이동" : "왼쪽 빈 곳을 터치한 뒤 끌어 이동", new Vector2(.05f,.04f), new Vector2(.95f,.20f), 22);
     }
     private static void Action(RectTransform parent, TMP_FontAsset font, string key, string label, float bottom)
     {

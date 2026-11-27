@@ -12,6 +12,9 @@ public class MobileJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler,
     private Vector2 origin, direction;
     private int pointerId;
     private bool held, floating;
+    private bool configuredFloating, lastFixed;
+    public static bool FixedMode => PlayerPrefs.GetInt("WaveSurvival.FixedJoystick",0)==1;
+    public static void SetFixedMode(bool value) {PlayerPrefs.SetInt("WaveSurvival.FixedJoystick",value?1:0);PlayerPrefs.Save();}
     private int heldScreenWidth, heldScreenHeight;
     private Rect heldSafeArea, heldHostRect;
     private float requestedSize;
@@ -35,10 +38,17 @@ public class MobileJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler,
     public void ConfigureFloating(RectTransform padRect, RectTransform knobRect, GameObject hint)
     {
         pad = padRect; knob = knobRect; host = pad.parent as RectTransform;
-        floating = true; idleHint = hint; requestedSize = pad.sizeDelta.x;
+        floating = true; configuredFloating = true; lastFixed = FixedMode; idleHint = hint; requestedSize = pad.sizeDelta.x;
         padVisibility = pad.GetComponent<CanvasGroup>();
         if (padVisibility == null) padVisibility = pad.gameObject.AddComponent<CanvasGroup>();
         padVisibility.interactable = false; padVisibility.blocksRaycasts = false;
+        ApplyPreference();
+    }
+    private void ApplyPreference()
+    {
+        lastFixed=FixedMode;floating=!lastFixed;
+        if(!floating && host!=null && pad!=null)
+        {pad.localPosition=new Vector3(host.rect.xMin+requestedSize*.5f+48f,host.rect.yMin+requestedSize*.5f+48f,0);pad.sizeDelta=Vector2.one*requestedSize;knob.sizeDelta=Vector2.one*requestedSize*.38f;}
         ResetInput();
     }
     public void OnInitializePotentialDrag(PointerEventData data) { data.useDragThreshold = false; }
@@ -46,6 +56,7 @@ public class MobileJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler,
     {
         if (held || !CanMove || pad == null || knob == null ||
             data.button != PointerEventData.InputButton.Left) return;
+        if(configuredFloating && !floating && !RectTransformUtility.RectangleContainsScreenPoint(pad,data.position,data.pressEventCamera))return;
         if (floating)
         {
             if (host == null || !IsRaycastLocationValid(data.position, data.pressEventCamera)) return;
@@ -105,7 +116,7 @@ public class MobileJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler,
     public bool IsRaycastLocationValid(Vector2 screenPoint, Camera eventCamera)
     {
         if (!isActiveAndEnabled || !CanMove) return false;
-        if (!floating) return true;
+        if (!floating) return pad != null && RectTransformUtility.RectangleContainsScreenPoint(pad,screenPoint,eventCamera);
         // Let existing Start Wave / menu buttons receive the original pointer event.
         // Do not raycast the EventSystem recursively from inside its raycast filter.
         int needed = Selectable.allSelectableCount;
@@ -129,10 +140,15 @@ public class MobileJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler,
     {
         held = false; pointerId = int.MinValue; direction = Vector2.zero;
         if (knob != null) knob.anchoredPosition = Vector2.zero;
-        if (padVisibility != null) padVisibility.alpha = 0f;
-        if (idleHint != null) idleHint.SetActive(true);
+        if (padVisibility != null) padVisibility.alpha = configuredFloating && !floating ? 1f : 0f;
+        if (idleHint != null) idleHint.SetActive(!configuredFloating || floating);
     }
-    private void Update() { if (held && (!CanMove || !LayoutUnchanged)) ResetInput(); }
+    private void Update()
+    {
+        if(configuredFloating && (lastFixed!=FixedMode || (!held && (heldScreenWidth!=Screen.width||heldScreenHeight!=Screen.height))))
+        {ApplyPreference();heldScreenWidth=Screen.width;heldScreenHeight=Screen.height;}
+        if(held && (!CanMove || !LayoutUnchanged))ResetInput();
+    }
     private void OnDisable() { ResetInput(); }
     private void OnApplicationFocus(bool focused) { if (!focused) ResetInput(); }
     private void OnApplicationPause(bool paused) { if (paused) ResetInput(); }

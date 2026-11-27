@@ -39,7 +39,7 @@ public class PlayerMovement : MonoBehaviour
         Vector3 next = transform.position + (Vector3)(direction * moveSpeed * Time.deltaTime);
         if (limitToWorldBounds && worldBounds != null)
             next = worldBounds.Clamp(next, edgePadding);
-        transform.position = next;
+        transform.position = TerrainCollision.Move(transform.position, next, Mathf.Max(.3f,edgePadding));
     }
 
     public void IncreaseMoveSpeed(float amount)

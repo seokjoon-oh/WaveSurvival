@@ -62,7 +62,7 @@ public class PlayerVitalsFeedback : MonoBehaviour
         float ratio = (float)health.CurrentHealth / Mathf.Max(1, health.MaxHealth);
         bar.SetColor(ratio <= .3f ? new Color(1f,.4f,.25f) : new Color(.3f,.95f,.6f));
         bar.SetRatio(ratio, blocked ? 0f : Time.deltaTime);
-        bar.Place(viewCamera, point, visible && visibleRemaining > 0f && health.CurrentHealth > 0);
+        bar.Place(viewCamera, point, visible && (visibleRemaining > 0f || ratio <= .5f) && health.CurrentHealth > 0);
     }
     private void OnDisable()
     {

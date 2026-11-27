@@ -11,8 +11,9 @@ public class ClassWeaponVisual : MonoBehaviour
         public SpriteRenderer Art;
         public float Aim, Pulse, Size = 1f;
         public int Choice, SwordStyle;
+        public SurvivorClassKind Kind;
     }
-    private readonly SlotArt[] slots = new SlotArt[2];
+    private readonly SlotArt[] slots = new SlotArt[PlayerAutoAttack.MaxWeapons];
     private SurvivorClassKind kind;
     private bool configured;
     public void Configure(SurvivorClassKind selected)
@@ -32,9 +33,11 @@ public class ClassWeaponVisual : MonoBehaviour
             if (slots[i] != null) Destroy(slots[i].Pivot.gameObject);
             slots[i] = null;
         }
+        ExpeditionArt.Player(transform, selected);
         configured = true; SetSlot(0, 0, 0, 1f);
     }
-    public void SetSlot(int index, int choice, int style, float size)
+    public void SetSlot(int index, int choice, int style, float size) => SetSlot(index, kind, choice, style, size);
+    public void SetSlot(int index, SurvivorClassKind slotKind, int choice, int style, float size)
     {
         if (!configured || index < 0 || index >= slots.Length) return;
         if (slots[index] == null)
@@ -43,12 +46,12 @@ public class ClassWeaponVisual : MonoBehaviour
             entry.Pivot = new GameObject("Equipped Weapon " + (index + 1)).transform;
             entry.Pivot.SetParent(transform, false);
             var child = new GameObject("Weapon Art"); child.transform.SetParent(entry.Pivot, false);
-            entry.Art = child.AddComponent<SpriteRenderer>(); entry.Art.sprite = SurvivorSprites.Weapon(kind);
+            entry.Art = child.AddComponent<SpriteRenderer>(); entry.Art.sprite = SurvivorSprites.Weapon(slotKind);
             if (bodyRenderer != null) entry.Art.sortingLayerID = bodyRenderer.sortingLayerID;
             entry.Art.sortingOrder = (bodyRenderer != null ? bodyRenderer.sortingOrder : 10) + 5 + index;
             slots[index] = entry;
         }
-        var slot = slots[index]; slot.Choice = choice; slot.SwordStyle = style; slot.Size = Mathf.Max(1f, size);
+        var slot = slots[index]; slot.Kind = slotKind; slot.Art.sprite = SurvivorSprites.Weapon(slotKind); slot.Choice = choice; slot.SwordStyle = style; slot.Size = Mathf.Max(1f, size);
         for (int i = 0; i < slots.Length; i++) if (slots[i] != null) ApplyPose(i);
     }
     public void SetBuild(int choice) { if (slots[0] != null) SetSlot(0, choice, slots[0].SwordStyle, slots[0].Size); }
@@ -72,8 +75,8 @@ public class ClassWeaponVisual : MonoBehaviour
     }
     private void ApplyPose(int index)
     {
-        var s = slots[index];
-        s.Pivot.localPosition = slots[1] != null ? new Vector3(0, index == 0 ? .20f : -.20f, 0) : Vector3.zero;
+        var s = slots[index]; var kind = s.Kind;
+        s.Pivot.localPosition = slots[1] != null ? new Vector3(index >= 2 ? -.30f : .08f, (index % 2 == 0 ? .24f : -.24f), 0) : Vector3.zero;
         float tilt = kind == SurvivorClassKind.Knight && s.Pulse > 0 ? Mathf.Lerp(55f, -55f, s.Pulse) : kind == SurvivorClassKind.Mage ? s.Pulse * 16f : 0;
         s.Pivot.localRotation = Quaternion.Euler(0, 0, s.Aim + tilt);
         s.Art.transform.localPosition = new Vector3(kind == SurvivorClassKind.Knight ? .8f * s.Size : .45f - s.Pulse * .12f, -.04f, 0);

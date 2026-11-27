@@ -1,0 +1,47 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+public static class ExpeditionArt
+{
+    private static readonly Dictionary<string, Sprite> cache = new Dictionary<string, Sprite>();
+    public static Sprite Cell(string atlas, int columns, int rows, int column, int topRow, float worldSize)
+    {
+        string key = atlas + column + ":" + topRow + ":" + worldSize;
+        if (cache.TryGetValue(key, out var sprite) && sprite != null) return sprite;
+        var texture = Resources.Load<Texture2D>("Expedition/" + atlas);
+        if (texture == null) { Debug.LogError("Missing Expedition/" + atlas); return null; }
+        texture.filterMode = FilterMode.Point; texture.wrapMode = TextureWrapMode.Clamp;
+        // Odd atlas dimensions are handled with integer boundaries, without sampling the adjacent cell.
+        int x0 = column * texture.width / columns, x1 = (column + 1) * texture.width / columns;
+        int y0 = (rows - 1 - topRow) * texture.height / rows, y1 = (rows - topRow) * texture.height / rows;
+        sprite = Sprite.Create(texture, new Rect(x0, y0, x1-x0, y1-y0), Vector2.one*.5f,
+            (y1-y0) / worldSize, 0, SpriteMeshType.FullRect);
+        sprite.name = key; cache[key] = sprite; return sprite;
+    }
+    public static void Enemy(EnemyChase enemy, int region, char role)
+    {
+        var bodyTransform = enemy.transform.Find("Visual/Body");
+        var body = bodyTransform != null ? bodyTransform.GetComponent<SpriteRenderer>() : enemy.GetComponent<SpriteRenderer>();
+        if (body == null) return;
+        int col = role == 'B' ? 3 : role == 'M' || role == 'H' ? 2 : role == 'F' || role == 'E' ? 1 : 0;
+        if (region == 1 && role == 'F') col = 0;
+        if (region == 1 && role == 'N') col = 1;
+        float size = role == 'B' ? 3.0f : role == 'M' ? 2.3f : role == 'H' ? 1.7f : 1.35f;
+        body.sprite = Cell("EnemyAtlas",4,2,col,region,size);
+        var parentScale = body.transform.parent != null ? body.transform.parent.lossyScale : Vector3.one;
+        body.transform.localScale = new Vector3(1f/Mathf.Max(.001f,Mathf.Abs(parentScale.x)),1f/Mathf.Max(.001f,Mathf.Abs(parentScale.y)),1f);
+        body.color = Color.white; body.sortingOrder = 12;
+        var animator = body.GetComponent<Animator>(); if (animator != null) animator.enabled = false;
+        foreach (var sr in enemy.GetComponentsInChildren<SpriteRenderer>()) if (sr != body) sr.enabled = false;
+    }
+    public static void Player(Transform owner, SurvivorClassKind kind)
+    {
+        var t = owner.Find("Visual/Body");
+        var body = t != null ? t.GetComponent<SpriteRenderer>() : owner.GetComponent<SpriteRenderer>();
+        if (body == null) return;
+        body.sprite = Cell("PlayerAtlas",2,2,(int)kind%2,(int)kind/2,1.65f); body.color = Color.white;
+        var parentScale = body.transform.parent != null ? body.transform.parent.lossyScale : Vector3.one;
+        body.transform.localScale = new Vector3(1f/Mathf.Max(.001f,Mathf.Abs(parentScale.x)),1f/Mathf.Max(.001f,Mathf.Abs(parentScale.y)),1f);
+        body.sortingOrder = 15;
+    }
+}
