@@ -7,6 +7,20 @@ public class PlayerHealth : MonoBehaviour
 
 	public int CurrentHealth { get; private set; }
 	public int MaxHealth => maxHealth;
+    public int ShieldCapacity { get; private set; }
+    public int CurrentShield { get; private set; }
+    public int DamageSequence { get; private set; }
+    private float shieldRechargeAt,shieldTick;
+    public void IncreaseShield(int amount) { if(amount<=0)return;ShieldCapacity+=amount;CurrentShield+=amount; }
+    private void Update()
+    {
+        if(CurrentHealth<=0 || CurrentShield>=ShieldCapacity || Time.time<shieldRechargeAt ||
+            (GameManager.Instance!=null&&GameManager.Instance.IsGameplayBlocked))return;
+        shieldTick+=Time.deltaTime;
+        while(shieldTick>=1f&&CurrentShield<ShieldCapacity){shieldTick-=1f;CurrentShield++;}
+    }
+    public float InvincibleRemaining => Mathf.Max(0f,nextDamageTime-Time.time);
+    public float InvincibleDuration => Mathf.Max(0f,invincibleDuration);
 
 	private float nextDamageTime;
     private PlayerVitalsFeedback feedback;
@@ -17,6 +31,7 @@ public class PlayerHealth : MonoBehaviour
 	public void SetStartingHealth(int value)
 	{
 		maxHealth = Mathf.Max(1, value);
+        ShieldCapacity=CurrentShield=DamageSequence=0;shieldTick=0;shieldRechargeAt=0;
 		CurrentHealth = maxHealth;
 		nextDamageTime = 0f;
 		if (GameManager.Instance != null) GameManager.Instance.RefreshHealthUI();
@@ -24,6 +39,7 @@ public class PlayerHealth : MonoBehaviour
 
 	private void Awake()
 	{
+        if(GetComponent<FieldRecovery>()==null)gameObject.AddComponent<FieldRecovery>();
         hitAudio=GetComponent<PlayerHitAudio>();if(hitAudio==null)hitAudio=gameObject.AddComponent<PlayerHitAudio>();
         expeditionHUD=GetComponent<ExpeditionHUD>();if(expeditionHUD==null)expeditionHUD=gameObject.AddComponent<ExpeditionHUD>();
         feedback = GetComponent<PlayerVitalsFeedback>();
@@ -51,9 +67,12 @@ public class PlayerHealth : MonoBehaviour
 			return;
 		}
 
-		int lost = Mathf.Min(CurrentHealth, damage);
+		DamageSequence++;shieldRechargeAt=Time.time+6f;shieldTick=0;
+        int absorbed=Mathf.Min(CurrentShield,damage);CurrentShield-=absorbed;
+        int lost = Mathf.Min(CurrentHealth, damage-absorbed);
 		CurrentHealth -= lost;
-		GateFeedback.Hurt(transform.position, lost);
+		if(lost>0)GateFeedback.Hurt(transform.position, lost);
+        else KnightRecoveryEffect.Show(transform,absorbed,"방어");
         if (feedback != null) feedback.NotifyChange(true);
         if(hitAudio!=null)hitAudio.Play();if(expeditionHUD!=null)expeditionHUD.Hit();
 

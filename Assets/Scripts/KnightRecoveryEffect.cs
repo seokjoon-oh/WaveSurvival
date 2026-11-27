@@ -7,7 +7,7 @@ public class KnightRecoveryEffect : MonoBehaviour
     private TMP_Text caption;
     private SpriteRenderer ring;
     private float age;
-    public static void Show(Transform player, int amount)
+    public static void Show(Transform player, int amount, string label = "흡혈")
     {
         var obj = new GameObject("Knight Life Steal");
         var effect = obj.AddComponent<KnightRecoveryEffect>();
@@ -20,7 +20,7 @@ public class KnightRecoveryEffect : MonoBehaviour
         text.font = SurvivorUIFont.Resolve(null); text.fontSize = 3f;
         text.alignment = TextAlignmentOptions.Center;
         text.rectTransform.sizeDelta = new Vector2(4f, 0.7f);
-        text.text = "흡혈 +" + amount;
+        text.text = label + (label=="방어"?" ":" +") + amount;
         text.GetComponent<MeshRenderer>().sortingOrder = 40;
         effect.Draw();
     }

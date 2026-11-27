@@ -6,14 +6,16 @@ public class ExpeditionEvents : MonoBehaviour
 {
     private WaveSpawner wave;
     private PlayerHealth hero;
+    private CombatTrialDirector trials;
     private float next=9f,remaining;
     private readonly List<CombatTelegraph> tells=new List<CombatTelegraph>();
     private readonly List<Vector2> points=new List<Vector2>();
-    private void Start(){wave=GetComponent<WaveSpawner>();var p=GameObject.FindGameObjectWithTag("Player");if(p!=null)hero=p.GetComponent<PlayerHealth>();}
+    private void Start(){wave=GetComponent<WaveSpawner>();trials=GetComponent<CombatTrialDirector>();var p=GameObject.FindGameObjectWithTag("Player");if(p!=null)hero=p.GetComponent<PlayerHealth>();}
     private void Update()
     {
         if(wave==null||hero==null)return;
-        if(!wave.CampaignEnabled||!wave.IsCombatActive||wave.LocalWave==3||wave.LocalWave==6){Clear();next=9f;return;}
+        if(trials!=null&&trials.IsActive){Clear();next=9f;return;}
+        if(!wave.CampaignEnabled||!wave.IsCombatActive||wave.LocalWave==WaveSpawner.CampaignMidbossWave||wave.LocalWave==WaveSpawner.CampaignWaveCount){Clear();next=9f;return;}
         if(GameManager.Instance!=null&&GameManager.Instance.IsGameplayBlocked)return;
         if(tells.Count>0)
         {

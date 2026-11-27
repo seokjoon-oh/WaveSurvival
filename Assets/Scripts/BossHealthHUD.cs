@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Keeps the existing EnemyChase Register/Unregister API; replaces the large top HUD.
+// Shared health-bar canvas: bosses always visible, normal enemies only after damage.
 [DefaultExecutionOrder(200)]
 public class BossHealthHUD : MonoBehaviour
 {
@@ -23,7 +23,7 @@ public class BossHealthHUD : MonoBehaviour
         var bodyTransform = boss.transform.Find("Visual/Body");
         var body = bodyTransform != null ? bodyTransform.GetComponent<SpriteRenderer>() : boss.GetComponent<SpriteRenderer>();
         instance.entries.Add(new Entry { boss = boss, body = body,
-            bar = new CombatHealthBar(instance.canvasRoot.transform, 108, 10, new Color(.95f,.24f,.3f)) });
+            bar = new CombatHealthBar(instance.canvasRoot.transform, 82, 7, new Color(.95f,.24f,.3f)) });
     }
     public static void Unregister(EnemyChase boss)
     {
@@ -49,7 +49,7 @@ public class BossHealthHUD : MonoBehaviour
             Vector3 feet = entry.boss.transform.position;
             feet.y = entry.body != null && entry.body.enabled ? entry.body.bounds.min.y - .18f : feet.y - entry.boss.CrowdRadius - .2f;
             entry.bar.SetRatio(entry.boss.HealthRatio, gm != null && gm.IsGameplayBlocked ? 0f : Time.deltaTime);
-            entry.bar.Place(viewCamera, feet, visible);
+            entry.bar.Place(viewCamera, feet, visible && (entry.boss.IsBoss || entry.boss.HealthRatio < .999f));
         }
     }
     private void OnDisable() { if (canvasRoot != null) canvasRoot.SetActive(false); }

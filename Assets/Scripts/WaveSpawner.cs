@@ -77,24 +77,36 @@ public class WaveSpawner : MonoBehaviour
     public int LocalWave => currentWave;
     private WaveTuning[] campaign;
     private WaveTuning Tuning(int i) => useTwoRegionCampaign ? campaign[i] : recommendedWaves[i];
+    public const int CampaignWaveCount = 8;
+    public const int CampaignMidbossWave = 4;
+    public const int BossHealthMultiplier = 4;
+    public static int CampaignBossHealth(char kind,int region,int baseBossHealth)
+    {
+        int baseline=kind=='M'?(region==0?100:260):(region==0?baseBossHealth:baseBossHealth*3);
+        return baseline*BossHealthMultiplier;
+    }
     private static WaveTuning[] Campaign(int region)
     {
         if(region==0)return new[]{
-            new WaveTuning("NNNNNNNN",.65f,3,1f),
-            new WaveTuning(Repeat("NNNF",4)+"NN",.60f,5,1f),
-            new WaveTuning(Repeat("NNFH",5)+"M",.55f,8,1.03f),
-            new WaveTuning(Repeat("NNFHF",7)+"EE",.48f,12,1.06f),
-            new WaveTuning(Repeat("NNFHF",9)+"EEE",.44f,16,1.08f),
-            new WaveTuning("B"+Repeat("NNFH",7)+"EE",.6f,20,1.1f)};
+            new WaveTuning(Repeat("NNNF",3),.60f,3,1f),
+            new WaveTuning(Repeat("NNFD",6),.55f,5,1f),
+            new WaveTuning(Repeat("NNFDH",6),.50f,7,1.02f),
+            new WaveTuning("M"+Repeat("NNFD",7),.50f,8,1.03f),
+            new WaveTuning(Repeat("NNFDH",9)+"EE",.43f,12,1.06f),
+            new WaveTuning(Repeat("NFDFH",12)+"EEE",.40f,16,1.08f),
+            new WaveTuning(Repeat("NNFDE",13),.38f,18,1.09f),
+            new WaveTuning("B"+Repeat("NNFD",10)+"EE",.52f,20,1.10f)};
         return new[]{
-            new WaveTuning(Repeat("NNFFH",7),.50f,23,1.08f),
-            new WaveTuning(Repeat("NFFHE",8),.48f,26,1.10f),
-            new WaveTuning(Repeat("NFHE",8)+"M",.55f,30,1.10f),
-            new WaveTuning(Repeat("NFFHE",10),.46f,34,1.12f),
-            new WaveTuning(Repeat("NFHHE",11),.44f,38,1.12f),
-            new WaveTuning("B"+Repeat("NFHE",9),.65f,42,1.12f)};
+            new WaveTuning(Repeat("NFDFH",9),.46f,23,1.08f),
+            new WaveTuning(Repeat("NFDHE",11),.44f,26,1.10f),
+            new WaveTuning(Repeat("NFDEH",12),.42f,28,1.10f),
+            new WaveTuning("M"+Repeat("NFDE",11),.50f,30,1.10f),
+            new WaveTuning(Repeat("NFDHE",13),.40f,34,1.12f),
+            new WaveTuning(Repeat("DFHNE",15),.38f,38,1.12f),
+            new WaveTuning(Repeat("DNFHE",16),.36f,40,1.12f),
+            new WaveTuning("B"+Repeat("NFDE",12),.56f,42,1.12f)};
     }
-    private int totalWaves => useTwoRegionCampaign ? 6 : useRecommendedWaves
+    private int totalWaves => useTwoRegionCampaign ? CampaignWaveCount : useRecommendedWaves
         ? (recommendedWaves == null ? 0 : recommendedWaves.Length)
         : (wavePatterns == null ? 0 : wavePatterns.Length);
     private string Pattern(int index) => useTwoRegionCampaign ? campaign[index].pattern : useRecommendedWaves
@@ -103,6 +115,8 @@ public class WaveSpawner : MonoBehaviour
     private void Awake()
     {
         campaign = Campaign(0);
+        if(GetComponent<CombatTrialDirector>()==null)gameObject.AddComponent<CombatTrialDirector>();
+        if(GetComponent<RegionMusic>()==null)gameObject.AddComponent<RegionMusic>();
         if(GetComponent<ExpeditionEvents>()==null)gameObject.AddComponent<ExpeditionEvents>();
         if (GetComponent<EnemyCrowdSeparation>() == null)
             gameObject.AddComponent<EnemyCrowdSeparation>();
@@ -393,7 +407,7 @@ public class WaveSpawner : MonoBehaviour
 
 			aliveEnemies.RemoveAll(enemy => enemy == null);
 
-			if (aliveEnemies.Count == 0)
+			if (aliveEnemies.Count == 0 && (GetComponent<CombatTrialDirector>()==null || !GetComponent<CombatTrialDirector>().IsActive))
 			{
 				break;
 			}
@@ -452,6 +466,7 @@ public class WaveSpawner : MonoBehaviour
 		{
 			case 'N': return enemyPrefab;
 			case 'F': return fastEnemyPrefab;
+            case 'D': return fastEnemyPrefab!=null?fastEnemyPrefab:enemyPrefab;
 			case 'H': return heavyEnemyPrefab;
 			case 'E': return eliteEnemyPrefab;
 			case 'B': return bossPrefab;
@@ -485,7 +500,7 @@ public class WaveSpawner : MonoBehaviour
 		return true;
 	}
 
-	private bool SpawnEnemy(EnemyChase prefab, char kind)
+	private EnemyChase SpawnEnemy(EnemyChase prefab, char kind)
 	{
 		Vector3 spawnPosition;
 		if (spawnOutsideCamera && viewCamera != null && viewCamera.orthographic)
@@ -493,7 +508,7 @@ public class WaveSpawner : MonoBehaviour
 			if (!TryOffscreenSpawn(out spawnPosition))
 			{
 				Debug.LogError("WaveSpawner: 화면 밖 생성 공간이 없습니다. World Bounds의 Size를 키우거나 Camera Size를 줄여 주세요.", this);
-				return false;
+				return null;
 			}
 		}
 		else
@@ -510,15 +525,16 @@ public class WaveSpawner : MonoBehaviour
                 var candidate=player.position+new Vector3(Mathf.Cos(angle),Mathf.Sin(angle),0)*spawnRadius;
                 if(TerrainCollision.IsFree(candidate,1.1f)){spawnPosition=candidate;found=true;break;}
             }
-            if(!found)return false;
+            if(!found)return null;
         }
         EnemyChase enemy = Instantiate(prefab, spawnPosition, Quaternion.identity);
+        enemy.ConfigureEncounter(kind,regionIndex,useTwoRegionCampaign);
         if (useTwoRegionCampaign || useRecommendedWaves)
         {
             WaveTuning tuning = Tuning(currentWave - 1);
-            float healthScale = kind == 'F' ? 0.75f : kind == 'H' ? 2f : kind == 'E' ? 4f : 1f;
-            int health = kind == 'B' ? (regionIndex == 0 ? finalBossHealth : finalBossHealth * 3) : kind == 'M' ? (regionIndex == 0 ? 100 : 260) : Mathf.CeilToInt(tuning.normalHealth * healthScale);
-            int reward = kind == 'B' ? 30 : kind == 'M' ? 18 : kind == 'E' ? 8 : kind == 'H' ? 3 : kind == 'F' ? 2 : 1;
+            float healthScale = kind == 'D' ? 1.1f : kind == 'F' ? 0.75f : kind == 'H' ? 2f : kind == 'E' ? 4f : 1f;
+            int health = kind == 'B' ? CampaignBossHealth('B',regionIndex,finalBossHealth) : kind == 'M' ? CampaignBossHealth('M',regionIndex,finalBossHealth) : Mathf.CeilToInt(tuning.normalHealth * healthScale);
+            int reward = kind == 'B' ? 30 : kind == 'M' ? 18 : kind == 'E' ? 8 : kind == 'H' ? 3 : kind == 'D' ? 3 : kind == 'F' ? 2 : 1;
             enemy.ApplyWaveStats(health, kind == 'B' ? 1f : tuning.speedMultiplier, reward);
         }
         if (kind == 'H' || kind == 'E')
@@ -534,18 +550,25 @@ public class WaveSpawner : MonoBehaviour
         if(useTwoRegionCampaign)
         {
             ExpeditionArt.Enemy(enemy,regionIndex,kind);
-            if(regionIndex==1 || kind=='M')
+            if(useTwoRegionCampaign)
             {
                 var motor=enemy.GetComponent<ExpeditionEnemyMotor>();
                 if(motor==null)motor=enemy.gameObject.AddComponent<ExpeditionEnemyMotor>();
-                motor.Configure(kind);
+                motor.Configure(kind,regionIndex);
             }
             if(enemy.GetComponent<TerrainMotionGuard>()==null)enemy.gameObject.AddComponent<TerrainMotionGuard>();
         }
 		aliveEnemies.Add(enemy);
-		return true;
+		return enemy;
 	}
 
+    public EnemyChase SpawnTrialEnemy()
+    {
+        if(!IsCombatActive)return null;
+        var e=SpawnEnemy(PrefabFor('D'),'D');
+        if(e!=null)e.ConfigureEncounter('D',regionIndex,false);
+        return e;
+    }
 	private bool TryOffscreenSpawn(out Vector3 position)
 	{
 		float halfH = viewCamera.orthographicSize;

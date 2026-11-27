@@ -6,13 +6,15 @@ public class Bullet : MonoBehaviour
     [SerializeField] private float speed = 9f;
     [SerializeField] private int damage = 1;
     private EnemyChase target;
+    private int criticalTier;
+    public void SetCriticalTier(int tier) { criticalTier=Mathf.Max(0,tier); }
     private ClassSkillController.HitWindow chargeWindow;
     public void SetChargeWindow(ClassSkillController.HitWindow window) { chargeWindow = window; }
     private void DealDamage(EnemyChase enemy)
     {
         if (enemy == null || !enemy.IsAlive) return;
         int before = enemy.CurrentHealth;
-        enemy.TakeDamage(damage);
+        enemy.TakeDamage(damage,criticalTier);
         if (enemy.CurrentHealth < before && chargeWindow != null) chargeWindow.Record(enemy, !enemy.IsAlive);
     }
     private float hitRadius = 0.2f;

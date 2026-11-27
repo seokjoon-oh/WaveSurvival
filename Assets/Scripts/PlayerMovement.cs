@@ -1,5 +1,6 @@
 using UnityEngine;
 
+[DefaultExecutionOrder(-10)]
 public class PlayerMovement : MonoBehaviour
 {
     [SerializeField] private float moveSpeed = 5f;
@@ -8,6 +9,7 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField, Min(0f)] private float edgePadding = 0.5f;
     [SerializeField] private bool limitToWorldBounds = true;
     [SerializeField] private WorldBounds2D worldBounds;
+    private PlayerFacing facing;
     public float MoveSpeed => moveSpeed;
 
     public void SetStartingMoveSpeed(float value)
@@ -17,6 +19,7 @@ public class PlayerMovement : MonoBehaviour
 
     private void Awake()
     {
+        facing=GetComponent<PlayerFacing>(); if(facing==null)facing=gameObject.AddComponent<PlayerFacing>();
         if (GetComponent<MobileGameControls>() == null) gameObject.AddComponent<MobileGameControls>();
     }
 
@@ -36,6 +39,7 @@ public class PlayerMovement : MonoBehaviour
         Vector2 direction = SurvivorInput.KeyboardMovement;
         if (direction.sqrMagnitude < 0.001f) direction = MobileGameControls.Movement;
         direction = Vector2.ClampMagnitude(direction, 1f);
+        facing.SetMovement(direction);
         Vector3 next = transform.position + (Vector3)(direction * moveSpeed * Time.deltaTime);
         if (limitToWorldBounds && worldBounds != null)
             next = worldBounds.Clamp(next, edgePadding);

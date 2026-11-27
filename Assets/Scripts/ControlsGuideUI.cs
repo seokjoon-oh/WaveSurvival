@@ -24,7 +24,7 @@ public static class ControlsGuideUI
             Action(actions, font, "ESC", "일시정지 / 계속하기", .28f);
             Action(actions, font, "1~4", "직업 선택 1~4\n강화 선택 1~3 · 클릭 가능", .04f);
         }
-        Text(parent, font, "최대 네 무기 자동 공격 · 직업 혼합 가능 · 기본 무기는 계속 보유합니다.",
+        Text(parent, font, "가까운 적 자동 조준 · 대표 무기가 공격 방향 표시 · 무기 4개·직업 혼합",
             new Vector2(.07f,.257f), new Vector2(.93f,.307f), 20);
     }
     private static void KeyboardMovement(RectTransform parent, TMP_FontAsset font)

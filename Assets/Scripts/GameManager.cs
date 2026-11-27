@@ -169,7 +169,7 @@ public class GameManager : MonoBehaviour
 		if (waveText != null)
 		{
             LayoutWaveLabel();
-            waveText.text = RegionTitle + $"\nWAVE {currentWave} / {totalWaves}" + (currentWave==3?" · 중간보스":currentWave==6?" · 보스":"");
+            waveText.text = RegionTitle + $"\nWAVE {currentWave} / {totalWaves}" + (currentWave==totalWaves/2?" · 중간보스":currentWave==totalWaves?" · 보스":"");
 		}
 	}
 

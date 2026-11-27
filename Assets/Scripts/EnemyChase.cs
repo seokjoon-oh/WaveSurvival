@@ -2,6 +2,12 @@ using UnityEngine;
 
 public class EnemyChase : MonoBehaviour
 {
+    public static event System.Action<EnemyChase> Killed;
+    public char EncounterRole { get; private set; } = 'N';
+    public int EncounterRegion { get; private set; }
+    private bool grantsEncounterReward;
+    public void ConfigureEncounter(char role,int region,bool reward=true)
+    {EncounterRole=role;EncounterRegion=region;grantsEncounterReward=reward;}
 	[SerializeField] private float moveSpeed = 2f;
 	[SerializeField] private int maxHealth = 10;
 
@@ -15,6 +21,7 @@ public class EnemyChase : MonoBehaviour
 	[SerializeField, Min(0.1f)] private float crowdRadius = 0.38f;
 	private BatLunge batMotor;
 	private bool isBoss;
+    public bool IsBoss => isBoss;
     private EnemyCombatPattern patternMotor;
     public float MoveSpeed => moveSpeed;
     public void EnablePatternMotor(EnemyCombatPattern motor) { patternMotor = motor; specialMotor = true; }
@@ -47,8 +54,8 @@ public class EnemyChase : MonoBehaviour
 		? Mathf.Clamp01((float)currentHealth / maxHealth)
 		: 0f;
 	internal static readonly System.Collections.Generic.List<EnemyChase> Live = new System.Collections.Generic.List<EnemyChase>();
-	void OnEnable() { if (!Live.Contains(this)) Live.Add(this); if (isBoss) BossHealthHUD.Register(this); }
-	void OnDisable() { Live.Remove(this); if (isBoss) BossHealthHUD.Unregister(this); }
+	void OnEnable() { if (!Live.Contains(this)) Live.Add(this); BossHealthHUD.Register(this); }
+	void OnDisable() { Live.Remove(this); BossHealthHUD.Unregister(this); }
 	private SpriteRenderer body;
 	private Material original;
 	private static Material flash;
@@ -130,7 +137,7 @@ public class EnemyChase : MonoBehaviour
 		}
 	}
 
-	public void TakeDamage(int damage)
+	public void TakeDamage(int damage, int criticalTier = 0)
 	{
 		if (isDead || currentHealth <= 0 || damage <= 0)
 		{
@@ -143,7 +150,8 @@ public class EnemyChase : MonoBehaviour
 			return;
 		}
 
-		GateFeedback.Hit(transform.position, Mathf.Min(currentHealth, damage));
+		if(criticalTier>0)CriticalHitEffect.Show(this,Mathf.Min(currentHealth,damage),criticalTier);
+        else GateFeedback.Hit(transform.position, Mathf.Min(currentHealth, damage));
 		currentHealth -= damage;
 		if (body && flash) { body.sharedMaterial = flash; flashUntil = Time.time + .075f; }
 
@@ -162,6 +170,10 @@ public class EnemyChase : MonoBehaviour
 
 		// 보상 지급 전에 사망 상태로 바꿔 중복 처리를 막는다.
 		isDead = true;
+        FieldRecovery.TryDrop(transform.position);
+        Killed?.Invoke(this);
+        if(grantsEncounterReward && PlayerExperience.Active!=null && (EncounterRole=='M'||EncounterRole=='B'))
+            PlayerExperience.Active.GrantReward(EncounterRole=='B'?"보스 처치":"중간보스 처치",EncounterRole=='B'?2:1);
 
 		if (PlayerExperience.Active != null)
 		{

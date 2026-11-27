@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 [DisallowMultipleComponent]
@@ -18,7 +19,14 @@ public class PlayerExperience : MonoBehaviour
     public int CurrentExperience => (int)(experienceHundredths / 100L);
     public double CurrentExperienceExact => experienceHundredths / 100.0;
     public int ExperienceBonusPercent => bonusPercent;
-    public int PendingUpgrades { get; private set; }
+    private readonly Queue<UpgradeReward> rewards=new Queue<UpgradeReward>();
+    public int PendingUpgrades => rewards.Count;
+    public UpgradeReward CurrentReward => rewards.Count>0?rewards.Peek():new UpgradeReward("레벨업",1);
+    public void GrantReward(string source,int strength=1)
+    {
+        if(GameManager.Instance!=null && GameManager.Instance.IsGameOver)return;
+        rewards.Enqueue(new UpgradeReward(source,strength));Changed?.Invoke();
+    }
     public bool IsCollectingWaveExperience { get; private set; }
     public void SetWaveCollection(bool active) { IsCollectingWaveExperience = active; Changed?.Invoke(); }
     public float PickupRadius => Mathf.Max(.3f, pickupRadius * Mathf.Clamp(basePickupRadiusScale, .3f, 1f))
@@ -47,11 +55,11 @@ public class PlayerExperience : MonoBehaviour
         while (experienceHundredths >= (long)RequiredExperience * 100L)
         {
             experienceHundredths -= (long)RequiredExperience * 100L;
-            Level++; PendingUpgrades++;
+            Level++; rewards.Enqueue(new UpgradeReward("레벨업",1));
         }
         Changed?.Invoke();
     }
-    public bool ConsumeUpgrade() { if (PendingUpgrades <= 0) return false; PendingUpgrades--; return true; }
+    public bool ConsumeUpgrade() { if (rewards.Count == 0) return false; rewards.Dequeue(); return true; }
     public void IncreasePickupRadius(float amount) { pickupRadiusBonus += Mathf.Max(0f, amount); }
     public void IncreaseExperienceBonus(int percent) { bonusPercent += Mathf.Max(0, percent); Changed?.Invoke(); }
 #if UNITY_EDITOR

@@ -10,7 +10,8 @@ public class SurvivorFrontEnd : MonoBehaviour
     [SerializeField] private string subtitle = "직업을 고르고, 무작위 강화로 성장하며 몰려오는 적을 버텨내세요.";
     private const string VolumeKey = "WaveSurvival.MasterVolume";
     private GameObject root, titlePanel, pausePanel, detailsPanel, weaponHUD;
-    private TMP_Text weaponText;
+    private TMP_Text weaponText, pauseStats;
+    private WeaponStatsGrid pauseWeapons;
     private TMP_FontAsset font;
     private PlayerAutoAttack attack;
     private bool initialized;
@@ -46,15 +47,18 @@ public class SurvivorFrontEnd : MonoBehaviour
         Label("Version", titlePanel.transform, new Vector2(0.12f, 0.06f), new Vector2(0.88f, 0.13f), "이끼 낀 성채 → 잿불 지하성 · 두 지역 원정", 18);
 
         pausePanel = Panel("Pause");
-        Label("Title", pausePanel.transform, new Vector2(0.1f, 0.73f), new Vector2(0.9f, 0.87f), "일시정지", 44);
-        Button("계속하기", pausePanel.transform, new Vector2(0.35f, 0.57f), new Vector2(0.65f, 0.67f),
-            () => { if (GameManager.Instance != null) GameManager.Instance.ResumeGame(); });
-        Button("설정", pausePanel.transform, new Vector2(0.35f, 0.44f), new Vector2(0.65f, 0.54f), ShowSettings);
-        Button("조작법", pausePanel.transform, new Vector2(0.35f, 0.31f), new Vector2(0.65f, 0.41f), ShowControls);
-        Button("처음 화면으로", pausePanel.transform, new Vector2(0.35f, 0.18f), new Vector2(0.65f, 0.28f),
-            () => { if (GameManager.Instance != null) GameManager.Instance.RestartGame(); });
-        Label("Hint", pausePanel.transform, new Vector2(0.1f, 0.07f), new Vector2(0.9f, 0.15f),
-            "처음 화면으로 돌아가면 이번 전투의 진행 상황은 초기화됩니다.", 20);
+        Label("Title",pausePanel.transform,new Vector2(.03f,.88f),new Vector2(.97f,.97f),"일시정지 · 현재 성장",36);
+        pauseStats=Label("Character Stats",pausePanel.transform,new Vector2(.03f,.12f),new Vector2(.29f,.85f),"",20);
+        pauseStats.alignment=TextAlignmentOptions.TopLeft;
+        pauseWeapons=new WeaponStatsGrid(pausePanel.transform,font,new Vector2(.315f,.26f),new Vector2(.98f,.85f));
+        Button("계속하기",pausePanel.transform,new Vector2(.315f,.12f),new Vector2(.475f,.21f),
+            ()=>{if(GameManager.Instance!=null)GameManager.Instance.ResumeGame();});
+        Button("설정",pausePanel.transform,new Vector2(.483f,.12f),new Vector2(.643f,.21f),ShowSettings);
+        Button("조작법",pausePanel.transform,new Vector2(.651f,.12f),new Vector2(.811f,.21f),ShowControls);
+        Button("처음 화면으로",pausePanel.transform,new Vector2(.819f,.12f),new Vector2(.979f,.21f),
+            ()=>{if(GameManager.Instance!=null)GameManager.Instance.RestartGame();});
+        Label("Hint",pausePanel.transform,new Vector2(.1f,.025f),new Vector2(.9f,.085f),
+            "처음 화면으로 돌아가면 이번 전투의 진행 상황은 초기화됩니다.",18);
         pausePanel.SetActive(false);
         if (GameManager.Instance != null) GameManager.Instance.ConfigurePausePanel(pausePanel);
         // Hide only old buttons explicitly wired to this manager's PauseGame.
@@ -86,6 +90,11 @@ public class SurvivorFrontEnd : MonoBehaviour
         var gm = GameManager.Instance;
         weaponHUD.SetActive(!IsTitleOpen && !gm.IsGameplayBlocked && attack != null && attack.IsConfigured);
         if (weaponHUD.activeSelf) weaponText.text = ""; // Dedicated four-slot ExpeditionHUD owns this row.
+        if(pausePanel.activeSelf)
+        {
+            pauseStats.text=CombatStatsSummary.Character(gameObject);
+            pauseWeapons.Refresh(attack);
+        }
         if (!IsTitleOpen && !gm.IsPaused) CloseDetails();
     }
     private void CloseDetails()

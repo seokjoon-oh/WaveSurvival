@@ -19,7 +19,7 @@ public class PlayerVitalsFeedback : MonoBehaviour
             body = visual != null ? visual.GetComponent<SpriteRenderer>() : GetComponent<SpriteRenderer>();
         }
         if (body != null && flashRemaining <= 0f) originalColor = body.color;
-        flashRemaining = Mathf.Max(.1f,hitFlashSeconds);
+        flashRemaining = health != null ? Mathf.Max(.1f,health.InvincibleDuration) : hitFlashSeconds;
     }
     private void LateUpdate()
     {
@@ -37,7 +37,7 @@ public class PlayerVitalsFeedback : MonoBehaviour
                     else
                     {
                         Color flash = Color.Lerp(originalColor, Color.white, .85f);
-                        flash.a = originalColor.a * (Mathf.FloorToInt(flashRemaining / .09f) % 2 == 0 ? .45f : 1f);
+                        flash.a = originalColor.a * (Mathf.FloorToInt(flashRemaining / .09f) % 2 == 0 ? .18f : 1f);
                         body.color = flash;
                     }
                 }

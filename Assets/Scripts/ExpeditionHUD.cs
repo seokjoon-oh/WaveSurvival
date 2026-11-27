@@ -27,7 +27,7 @@ public class ExpeditionHUD : MonoBehaviour
         var scaler=root.GetComponent<CanvasScaler>(); scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution=new Vector2(1280,720); scaler.matchWidthOrHeight=.5f;
         content=Rect("Vitals and Loadout",root.transform,Vector2.zero,Vector2.one).gameObject;
-        var panel=Rect("Character Vitals",content.transform,new Vector2(.022f,.777f),new Vector2(.305f,.98f));
+        var panel=Rect("Character Vitals",content.transform,new Vector2(.018f,.835f),new Vector2(.235f,.98f));
         Paint(panel,new Color(.025f,.032f,.04f,.84f));
         title=Label("Character",panel,new Vector2(.045f,.80f),new Vector2(.96f,.98f),20,TextAlignmentOptions.MidlineLeft);
         hpFill=Bar(panel,"Health",.57f,.77f,new Color(.69f,.12f,.15f),out hpImage,out hpLabel);
@@ -38,17 +38,17 @@ public class ExpeditionHUD : MonoBehaviour
         xpFill=Bar(panel,"Experience",.07f,.25f,new Color(.65f,.53f,.26f),out unused,out xpLabel);
         for(int i=0;i<4;i++)
         {
-            float left=.29f+i*.105f;
-            var box=Rect("Weapon "+(i+1),content.transform,new Vector2(left,.025f),new Vector2(left+.10f,.115f));
+            float left=.23f+i*.14f;
+            var box=Rect("Weapon "+(i+1),content.transform,new Vector2(left,.025f),new Vector2(left+.132f,.115f));
             Paint(box,new Color(.035f,.043f,.052f,.94f));
             weaponColors[i]=Paint(Rect("Rule",box,new Vector2(0,.96f),Vector2.one),Gold);
-            var iconRect=Rect("Icon",box,new Vector2(.04f,.27f),new Vector2(.38f,.92f));
+            var iconRect=Rect("Icon",box,new Vector2(.04f,.27f),new Vector2(.30f,.92f));
             weaponIcons[i]=Paint(iconRect,Color.white); weaponIcons[i].preserveAspect=true;
-            weaponLabels[i]=Label("Name",box,new Vector2(.40f,.12f),new Vector2(.97f,.91f),16,TextAlignmentOptions.MidlineLeft);
+            weaponLabels[i]=Label("Name",box,new Vector2(.33f,.12f),new Vector2(.97f,.91f),16,TextAlignmentOptions.MidlineLeft);
         }
         regionBanner=Label("Region Banner",content.transform,new Vector2(.22f,.72f),new Vector2(.78f,.84f),28,TextAlignmentOptions.Center);
         var shadow=regionBanner.gameObject.AddComponent<Shadow>();shadow.effectColor=Color.black;shadow.effectDistance=new Vector2(2,-2);
-        flash=Paint(Rect("Damage Edge",root.transform,Vector2.zero,new Vector2(1,.012f)),Color.clear);
+        flash=Paint(Rect("Damage Edge",root.transform,Vector2.zero,Vector2.one),Color.clear);
         MobileSafeArea.Attach(canvas);
     }
     public void Hit(){flashTime=.45f;}
@@ -64,7 +64,7 @@ public class ExpeditionHUD : MonoBehaviour
         else if(flashTime<=.15f)trailRatio=Mathf.MoveTowards(trailRatio,ratio,Time.deltaTime*.65f);
         Fill(hpFill,ratio);Fill(damageTrail,trailRatio);
         hpImage.color=ratio<=.3f?new Color(.85f,.16f,.15f):new Color(.69f,.12f,.15f);
-        hpLabel.text="HP   "+health.CurrentHealth+" / "+health.MaxHealth;
+        hpLabel.text="HP "+health.CurrentHealth+" / "+health.MaxHealth+(health.ShieldCapacity>0?"  보호막 "+health.CurrentShield+"/"+health.ShieldCapacity:"");
         title.text=SurvivorClassDefinition.ClassName(attack.CurrentClass)+(experience!=null?"   Lv. "+experience.Level:"");
         var skill=attack.Skills;
         Fill(skillFill,skill!=null?(skill.IsUsingSkill?skill.ActiveFraction:skill.Gauge/100f):0);
@@ -80,15 +80,15 @@ public class ExpeditionHUD : MonoBehaviour
             var w=attack.WeaponAt(i); int key=w==null?-1:(int)w.Kind*4+w.Choice;
             if(key!=iconKeys[i]){iconKeys[i]=key;weaponIcons[i].sprite=w==null?null:ExpeditionArt.Cell("WeaponAtlas",4,4,w.Choice,(int)w.Kind,1);}
             weaponIcons[i].enabled=w!=null;
-            weaponLabels[i].text=w==null?"빈 슬롯":w.Name+"\n<size=12>"+(w.Evolved?"진화 · ":"")+"Lv."+w.Rank+"</size>";
-            weaponColors[i].color=w!=null&&w.Evolved?new Color(.4f,.82f,.83f):Gold;
+            weaponLabels[i].text=w==null?"":w.Name+"\n<size=12>"+(w.Evolved?"진화 · ":"")+"Lv."+w.Rank+"</size>";
+            weaponColors[i].color=w!=null&&i==attack.RepresentativeSlot?Gold:new Color(.23f,.29f,.31f);
         }
         var arena=ArenaFloorVisual.Active;
         if(arena!=null&&lastRegion!=arena.Region)
         {lastRegion=arena.Region;bannerTime=3.5f;regionBanner.text=(lastRegion+1)+"지역 · "+arena.RegionName;}
         if(show){bannerTime=Mathf.Max(0,bannerTime-Time.deltaTime);flashTime=Mathf.Max(0,flashTime-Time.deltaTime);}
         regionBanner.color=new Color(1,.88f,.65f,Mathf.Clamp01(bannerTime));
-        flash.color=new Color(1,.2f,.22f,show?flashTime/.45f*.8f:0);
+        flash.color=new Color(1,.2f,.22f,show?flashTime/.45f*.12f:0);
     }
     private static void Fill(RectTransform fill,float ratio){fill.anchorMax=new Vector2(Mathf.Clamp01(ratio),1);}
     private static RectTransform Bar(Transform parent,string name,float bottom,float top,Color color,out Image image,out TMP_Text label)

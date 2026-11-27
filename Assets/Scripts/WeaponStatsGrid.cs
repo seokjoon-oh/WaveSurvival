@@ -1,0 +1,75 @@
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+// The same four fixed horizontal slots in ESC and the level-up screen.
+public sealed class WeaponStatsGrid
+{
+    private readonly TMP_Text[] names=new TMP_Text[PlayerAutoAttack.MaxWeapons];
+    private readonly TMP_Text[] details=new TMP_Text[PlayerAutoAttack.MaxWeapons];
+    private readonly Image[] icons=new Image[PlayerAutoAttack.MaxWeapons];
+    private readonly Image[] accents=new Image[PlayerAutoAttack.MaxWeapons];
+    private readonly EquippedWeapon[] shown=new EquippedWeapon[PlayerAutoAttack.MaxWeapons];
+    private readonly string[] oldNames=new string[PlayerAutoAttack.MaxWeapons];
+    private readonly string[] oldDetails=new string[PlayerAutoAttack.MaxWeapons];
+    public WeaponStatsGrid(Transform parent,TMP_FontAsset font,Vector2 min,Vector2 max)
+    {
+        var area=Rect("Four Weapon Stats",parent,min,max);
+        var heading=Text("Heading",area,font,new Vector2(0,.89f),Vector2.one,17);
+        heading.text="장착 무기 · 공통 강화 포함 / 금색: 대표 무기";
+        for(int i=0;i<PlayerAutoAttack.MaxWeapons;i++)
+        {
+            float left=i*.253f;
+            var card=Rect("Weapon Slot "+(i+1),area,new Vector2(left,0),new Vector2(left+.241f,.86f));
+            var background=card.gameObject.AddComponent<Image>();background.color=new Color(.065f,.085f,.10f);background.raycastTarget=false;
+            accents[i]=Rect("Accent",card,new Vector2(0,.985f),Vector2.one).gameObject.AddComponent<Image>();
+            accents[i].raycastTarget=false;
+            icons[i]=Rect("Icon",card,new Vector2(.06f,.74f),new Vector2(.28f,.96f)).gameObject.AddComponent<Image>();
+            icons[i].preserveAspect=true;icons[i].raycastTarget=false;
+            names[i]=Text("Name",card,font,new Vector2(.32f,.73f),new Vector2(.96f,.96f),18);
+            details[i]=Text("Stats",card,font,new Vector2(.07f,.035f),new Vector2(.95f,.71f),17);
+        }
+    }
+    public void Refresh(PlayerAutoAttack attack)
+    {
+        for(int i=0;i<PlayerAutoAttack.MaxWeapons;i++)
+        {
+            var w=attack!=null?attack.WeaponAt(i):null;
+            bool representative=w!=null&&i==attack.RepresentativeSlot;
+            accents[i].color=representative?new Color(.85f,.69f,.36f):new Color(.23f,.29f,.31f);
+            icons[i].enabled=w!=null;
+            if(shown[i]!=w)
+            {
+                shown[i]=w;
+                icons[i].sprite=w!=null?ExpeditionArt.Cell("WeaponAtlas",4,4,w.Choice,(int)w.Kind,1):null;
+            }
+            string title=w==null?"":w.Name+"\n<size=85%>Lv."+w.Rank+(w.Evolved?" · 진화":"")+"</size>";
+            string body=w==null?"":Stats(w,attack.IntervalFor(w),attack.TravelSpeed(w));
+            if(oldNames[i]!=title){names[i].text=title;oldNames[i]=title;}
+            if(oldDetails[i]!=body){details[i].text=body;oldDetails[i]=body;}
+        }
+    }
+    public static string Stats(EquippedWeapon w,float interval,float speed)
+    {
+        string trait=w.Kind==SurvivorClassKind.Knight?(w.Choice==3?"3타 직선 찌르기":w.Choice==2?"넓은 회전 베기":"3타 회전 베기"):
+            w.Kind==SurvivorClassKind.Archer?"다수 적 관통":w.Kind==SurvivorClassKind.Mage?"명중 지점 폭발":w.Choice==1?"근접 부채꼴 사격":w.Choice==2?"고위력 단일 사격":"단일 대상 연사";
+        string body="<color=#B9C7C5>"+trait+"</color>\n피해  "+w.Damage+"\n간격  "+interval.ToString("0.000")+"초"+
+            "\n치명타  "+(w.CriticalChance*100).ToString("0.#")+"% / "+w.CriticalMultiplier.ToString("0.##")+"배";
+        if(w.Kind==SurvivorClassKind.Knight)
+            return body+"\n도달  "+w.MeleeReach.ToString("0.0")+"\n연속 베기  "+(1+w.Spread)+"회\n공격 크기  "+(w.Size*100).ToString("0")+"%";
+        body+="\n사거리  "+w.Range.ToString("0.0")+"\n발사  "+w.Projectiles+"발 · 탄속 "+speed.ToString("0.0");
+        return body+(w.Kind==SurvivorClassKind.Archer?"\n관통  "+w.Piercing+"명":w.Kind==SurvivorClassKind.Mage?"\n폭발 반경  "+w.Blast.ToString("0.0"):"\n탄두 강화  +"+w.Caliber);
+    }
+    private static RectTransform Rect(string name,Transform parent,Vector2 min,Vector2 max)
+    {
+        var go=new GameObject(name,typeof(RectTransform));go.transform.SetParent(parent,false);
+        var r=(RectTransform)go.transform;r.anchorMin=min;r.anchorMax=max;r.offsetMin=r.offsetMax=Vector2.zero;return r;
+    }
+    private static TMP_Text Text(string name,Transform parent,TMP_FontAsset font,Vector2 min,Vector2 max,int size)
+    {
+        var t=Rect(name,parent,min,max).gameObject.AddComponent<TextMeshProUGUI>();
+        t.font=font;t.fontSize=size;t.color=new Color(.93f,.91f,.84f);t.alignment=TextAlignmentOptions.TopLeft;
+        t.raycastTarget=false;t.enableAutoSizing=true;t.fontSizeMin=12;t.fontSizeMax=size;
+        return t;
+    }
+}

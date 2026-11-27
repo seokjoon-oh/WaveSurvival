@@ -8,7 +8,8 @@ using UnityEngine.UI;
 public class ClassSelectionController : MonoBehaviour
 {
     [SerializeField] private TMP_FontAsset uiFont;
-    [Header("Starting stats (test values)")]
+    [SerializeField] private bool useCurrentBalancePreset = true;
+    [Header("Starting stats (used when current balance preset is disabled)")]
     [SerializeField] private SurvivorClassDefinition gunner = SurvivorClassDefinition.GunnerDefaults();
     [SerializeField] private SurvivorClassDefinition archer = SurvivorClassDefinition.ArcherDefaults();
     [SerializeField] private SurvivorClassDefinition mage = SurvivorClassDefinition.MageDefaults();
@@ -61,6 +62,11 @@ public class ClassSelectionController : MonoBehaviour
 
     private void ValidateDefinitions()
     {
+        if (useCurrentBalancePreset)
+        {
+            gunner=SurvivorClassDefinition.GunnerDefaults(); archer=SurvivorClassDefinition.ArcherDefaults();
+            mage=SurvivorClassDefinition.MageDefaults(); knight=SurvivorClassDefinition.KnightDefaults();
+        }
         if (gunner == null) gunner = SurvivorClassDefinition.GunnerDefaults();
         if (archer == null) archer = SurvivorClassDefinition.ArcherDefaults();
         if (mage == null) mage = SurvivorClassDefinition.MageDefaults();
@@ -106,6 +112,8 @@ public class ClassSelectionController : MonoBehaviour
         attack.ConfigureClass(kind, definition);
         health.SetStartingHealth(definition.maxHealth);
         movement.SetStartingMoveSpeed(definition.moveSpeed);
+        var xp = GetComponent<PlayerExperience>();
+        if (xp != null && kind == SurvivorClassKind.Mage) xp.IncreaseExperienceBonus(25);
         if (legacyWeaponVisual != null)
         {
             // Never disable this controller or the newly created weapon through an ancestor.
@@ -135,7 +143,7 @@ public class ClassSelectionController : MonoBehaviour
     {
         var value = Definition(kind);
         string ability = kind == SurvivorClassKind.Knight ? KnightAbility() : kind == SurvivorClassKind.Archer ? "화살 1발: 최대 2명 명중" :
-            kind == SurvivorClassKind.Mage ? "명중 시 반경 1.2 범위 공격" : "빠른 단발 사격";
+            kind == SurvivorClassKind.Mage ? "경험치 +25% · 낮은 시작 체력" : "균형 잡힌 기본 능력치";
         return "<b>" + ((int)kind + 1) + ". " + SurvivorClassDefinition.ClassName(kind) + "</b>\n" +
             SurvivorClassDefinition.WeaponName(kind) + " · " + ability + "\n\n" +
             "체력 " + value.maxHealth + "  |  이동 " + value.moveSpeed.ToString("0.0") + "\n" +

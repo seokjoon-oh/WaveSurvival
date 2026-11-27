@@ -6,7 +6,7 @@ public class KnightSustain : MonoBehaviour
 {
     [SerializeField, Range(0f, 1f)] private float lifeStealChance = 0.15f;
     [SerializeField, Min(1)] private int healAmount = 1;
-    [SerializeField, Min(0.1f)] private float recoveryCooldown = 2f;
+    [SerializeField, Min(0.1f)] private float recoveryCooldown = 4f;
     private PlayerHealth health;
     private PlayerAutoAttack attack;
     private float nextRecoveryTime;
@@ -20,7 +20,7 @@ public class KnightSustain : MonoBehaviour
         }
     }
     public int HealAmount => Mathf.Max(1, healAmount);
-    public float Cooldown => Mathf.Max(0.1f, recoveryCooldown);
+    public float Cooldown => Mathf.Max(4f, recoveryCooldown);
     private void Awake()
     {
         health = GetComponent<PlayerHealth>(); attack = GetComponent<PlayerAutoAttack>();

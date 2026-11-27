@@ -27,7 +27,7 @@ public static class ExpeditionArt
         if (region == 1 && role == 'F') col = 0;
         if (region == 1 && role == 'N') col = 1;
         float size = role == 'B' ? 3.0f : role == 'M' ? 2.3f : role == 'H' ? 1.7f : 1.35f;
-        body.sprite = Cell("EnemyAtlas",4,2,col,region,size);
+        body.sprite = role=='D'||role=='E'?Cell("PatternEnemyAtlas",2,2,region,role=='D'?0:1,1.65f):Cell("EnemyAtlas",4,2,col,region,size);
         var parentScale = body.transform.parent != null ? body.transform.parent.lossyScale : Vector3.one;
         body.transform.localScale = new Vector3(1f/Mathf.Max(.001f,Mathf.Abs(parentScale.x)),1f/Mathf.Max(.001f,Mathf.Abs(parentScale.y)),1f);
         body.color = Color.white; body.sortingOrder = 12;
@@ -39,9 +39,19 @@ public static class ExpeditionArt
         var t = owner.Find("Visual/Body");
         var body = t != null ? t.GetComponent<SpriteRenderer>() : owner.GetComponent<SpriteRenderer>();
         if (body == null) return;
-        body.sprite = Cell("PlayerAtlas",2,2,(int)kind%2,(int)kind/2,1.65f); body.color = Color.white;
+        body.sprite = Cell("PlayerUnarmedAtlas",2,2,(int)kind%2,(int)kind/2,1.65f); body.color = Color.white;
         var parentScale = body.transform.parent != null ? body.transform.parent.lossyScale : Vector3.one;
         body.transform.localScale = new Vector3(1f/Mathf.Max(.001f,Mathf.Abs(parentScale.x)),1f/Mathf.Max(.001f,Mathf.Abs(parentScale.y)),1f);
         body.sortingOrder = 15;
+        var rootAnimator=owner.GetComponent<Animator>(); if(rootAnimator!=null)rootAnimator.enabled=false;
+        var visualRoot = owner.Find("Visual");
+        if (visualRoot != null)
+        {
+            foreach(var old in visualRoot.GetComponentsInChildren<SpriteRenderer>(true))
+                if(old != body) old.enabled = false;
+            foreach(var animator in visualRoot.GetComponentsInChildren<Animator>(true)) animator.enabled = false;
+            var rootRenderer=owner.GetComponent<SpriteRenderer>();
+            if(rootRenderer!=null && rootRenderer!=body) rootRenderer.enabled=false;
+        }
     }
 }

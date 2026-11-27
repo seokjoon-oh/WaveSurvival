@@ -26,18 +26,18 @@ public class SurvivorClassDefinition
     public static SurvivorClassDefinition GunnerDefaults() => new SurvivorClassDefinition();
     public static SurvivorClassDefinition ArcherDefaults() => new SurvivorClassDefinition
     {
-        maxHealth = 4, moveSpeed = 5.5f, damage = 2,
+        maxHealth = 4, moveSpeed = 6.25f, damage = 2,
         attackInterval = 0.55f, attackRange = 8.5f, projectileSpeed = 14f
     };
     public static SurvivorClassDefinition MageDefaults() => new SurvivorClassDefinition
     {
-        maxHealth = 4, moveSpeed = 4.6f, damage = 3,
+        maxHealth = 3, moveSpeed = 4.75f, damage = 3,
         attackInterval = 0.85f, attackRange = 7f, projectileSpeed = 8f
     };
 
     public static SurvivorClassDefinition KnightDefaults() => new SurvivorClassDefinition
     {
-        maxHealth = 7, moveSpeed = 4.8f, damage = 3,
+        maxHealth = 7, moveSpeed = 4f, damage = 3,
         attackInterval = 0.8f, attackRange = 1.8f, projectileSpeed = 9f
     };
 
