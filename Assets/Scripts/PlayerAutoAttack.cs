@@ -20,287 +20,256 @@ public class PlayerAutoAttack : MonoBehaviour
     [HideInInspector, SerializeField, Min(0.1f)] private float mageRechargeSeconds = 1.2f;
     [Header("Player projectile travel speed (does not change fire rate)")]
     [SerializeField, Range(0.25f, 1.5f)] private float projectileSpeedMultiplier = 0.85f;
+    public const int MaxWeapons = 2;
+    private readonly List<EquippedWeapon> weapons = new List<EquippedWeapon>(MaxWeapons);
+    private readonly List<EnemyChase> targets = new List<EnemyChase>();
     private KnightSustain sustain;
-    private KnightSustain.HitWindow sustainWindow;
-    public float ProjectileTravelSpeed => Mathf.Max(0.1f,
-        projectileSpeed * (Build != null ? Build.speed : 1f) * Mathf.Clamp(projectileSpeedMultiplier, 0.25f, 1.5f));
-    private float attackTimer;
     private ClassSkillController skills;
+    private ClassWeaponVisual weaponVisual;
+    private AudioSource audioOut;
+    private float projectileSpeed = 9f;
+    private bool classConfigured;
+    public int WeaponCount => weapons.Count;
+    public EquippedWeapon WeaponAt(int slot) => slot >= 0 && slot < weapons.Count ? weapons[slot] : null;
+    private EquippedWeapon First => WeaponAt(0);
     public ClassSkillController Skills => skills;
-    private int attackSequence;
-    public int SwordStyle { get; private set; } // 0 standard, 1 katana, 2 greatsword
-    public int ThrustLevel { get; private set; }
-    public int BuildChoice { get; private set; }
-    public WeaponBuild Build => WeaponBuild.Get(CurrentClass, BuildChoice);
-    public int ProjectileCount => (Build != null ? Build.pellets : 1) + Spread;
-    public string BuildName => Build != null ? Build.name : SurvivorClassDefinition.WeaponName(CurrentClass);
-    public void ChooseBuild(int choice)
+    public SecondaryWeaponController Secondary => GetComponent<SecondaryWeaponController>(); // Retired scene compatibility.
+    public SurvivorClassKind CurrentClass { get; private set; } = SurvivorClassKind.Gunner;
+    public bool IsConfigured => classConfigured;
+    public bool HasBulletPrefab => bulletPrefab != null;
+    public string LoadoutName => weapons.Count > 1 ? weapons[0].Name + " + " + weapons[1].Name : BuildName;
+    public string WeaponStatus => weapons.Count > 1 ? weapons[0].Name + " Lv." + weapons[0].Rank + "  |  " + weapons[1].Name + " Lv." + weapons[1].Rank :
+        BuildName + " Lv." + (First != null ? First.Rank : 1) + "  |  빈 무기 슬롯";
+    public bool CanAcquire(int choice)
     {
-        if (!classConfigured || BuildChoice != 0 || choice < 1 || choice > 3) return;
-        BuildChoice = choice;
-        if (CurrentClass == SurvivorClassKind.Knight)
-        {
-            if (choice <= 2) ChooseSwordStyle(choice);
-            else ThrustLevel = Mathf.Max(1, ThrustLevel);
-        }
-        // Keep the existing attack cooldown and skill charge when choosing a build.
-        if (weaponVisual != null) weaponVisual.SetBuild(choice);
+        if (!classConfigured || choice < 1 || choice > 3) return false;
+        foreach (var weapon in weapons) if (weapon.Choice == choice) return false;
+        return First.Choice == 0 || weapons.Count < MaxWeapons;
     }
-    // Compatibility adapters for old scene UnityEvents. Ammunition no longer gates attacks.
+    public bool AcquireWeapon(int choice)
+    {
+        if (!CanAcquire(choice)) return false;
+        if (First.Choice == 0) First.Specialize(choice); // Preserve all starter upgrades.
+        else
+        {
+            var weapon = new EquippedWeapon(CurrentClass, attackDamage, attackInterval, attackRange, projectileSpeed);
+            weapon.Specialize(choice); weapon.Timer = .18f;
+            weapons.Add(weapon);
+        }
+        RefreshWeaponVisuals();
+        return true;
+    }
+    public void RefreshWeaponVisuals()
+    {
+        if (weaponVisual == null) return;
+        for (int i = 0; i < weapons.Count; i++)
+            weaponVisual.SetSlot(i, weapons[i].Choice, weapons[i].SwordStyle, weapons[i].Size);
+    }
+    // Existing scene events and class UI address slot 1. Upgrade cards use an explicit slot.
+    public int SwordStyle => First != null ? First.SwordStyle : 0;
+    public int ThrustLevel => First != null ? First.ThrustLevel : 0;
+    public int BuildChoice => First != null ? First.Choice : 0;
+    public WeaponBuild Build => First != null ? First.Build : null;
+    public string BuildName => First != null ? First.Name : SurvivorClassDefinition.WeaponName(CurrentClass);
+    public int ProjectileCount => First != null ? First.Projectiles : 1;
+    public int Caliber => First != null ? First.Caliber : 0;
+    public int Spread => First != null ? First.Spread : 0;
+    public float AttackSize => First != null ? First.Size : 1f;
+    public float MeleeReach => First != null ? First.MeleeReach : attackRange;
+    public int AttackDamage => attackDamage + (First != null ? First.DamageLevel : 0);
+    public int EffectiveAttackDamage => First != null ? First.Damage : attackDamage;
+    public int DamageAfterUpgrade(int added) => EffectiveAttackDamage + added;
+    public float BaseAttackInterval => First != null ? First.Interval : attackInterval;
+    public float AttackInterval => Mathf.Max(.1f, BaseAttackInterval * (skills != null ? skills.AttackIntervalScale : 1f));
+    public float AttackRange => First != null ? First.Range : attackRange;
+    public int PiercingHits => First != null ? First.Piercing : 1;
+    public float ExplosionRadius => First != null ? First.Blast : 0f;
+    public bool IsMagicLance => First != null && First.IsLance;
+    public float ProjectileTravelSpeed => First != null ? TravelSpeed(First) : projectileSpeed;
+    public string ProjectileName => CurrentClass == SurvivorClassKind.Knight ? "검" : CurrentClass == SurvivorClassKind.Archer ? "화살" : CurrentClass == SurvivorClassKind.Mage ? "마법탄" : "총알";
+    public string CaliberUpgradeName => CurrentClass == SurvivorClassKind.Knight ? "검술 숙련" : CurrentClass == SurvivorClassKind.Archer ? "관통 화살" : CurrentClass == SurvivorClassKind.Mage ? "폭발 범위" : "탄두 강화";
+    public string SpreadUpgradeName => CurrentClass == SurvivorClassKind.Knight ? "연속 베기" : CurrentClass == SurvivorClassKind.Archer ? "다중 화살" : CurrentClass == SurvivorClassKind.Mage ? "다중 마법탄" : "분산 사격";
+    public string CaliberUpgradeDescription => "선택한 무기의 " + CaliberUpgradeName + " 강화";
+    public void ChooseBuild(int choice) { AcquireWeapon(choice); }
+    public void ChooseSwordStyle(int style) { if (CurrentClass == SurvivorClassKind.Knight) AcquireWeapon(style); }
+    public void ImproveThrust() { First?.AddThrust(); }
+    public void ImproveAttackSpeed(float fraction) { First?.ImproveSpeed(fraction); }
+    public void AddCaliber() { First?.AddCaliber(); }
+    public void AddSpread() { First?.AddSpread(); }
+    public void IncreaseAttackDamage(int amount) { First?.AddDamage(amount); }
+    public void IncreaseAttackSize() { First?.AddSize(); RefreshWeaponVisuals(); }
     public int Ammo => 0;
     public int Capacity => 0;
     public bool IsReloading => false;
     public float ReloadRemaining => 0f;
     public float ReloadDuration => 0f;
     public float ReloadAfterUpgrade(int added) => 0f;
-    public bool IsConfigured => classConfigured;
-    public string WeaponStatus => BuildName + " · 자동 공격" +
-        (CurrentClass == SurvivorClassKind.Knight ? " · 연계 " + (attackSequence % 3 + 1) + "/3" : "") +
-        (MobileGameControls.TouchUIActive ? " · 오른쪽 버튼: 스킬" : " · R: 스킬");
+    public void ImproveReload() { if (skills != null) skills.ImproveChargeRate(); }
+    public void BeginReload() { TryActivateSkill(); }
+    public bool TryActivateSkill() => skills != null && skills.TryActivate();
+    public void RefreshAttackTimer()
+    {
+        foreach (var weapon in weapons) weapon.Timer = Mathf.Min(weapon.Timer, IntervalFor(weapon));
+    }
     public float StartingInterval(SurvivorClassKind kind, SurvivorClassDefinition definition) =>
         kind == SurvivorClassKind.Gunner ? Mathf.Max(definition.attackInterval, gunnerMinimumInterval) * 1.4f :
         kind == SurvivorClassKind.Archer ? definition.attackInterval + .1f :
         kind == SurvivorClassKind.Mage ? definition.attackInterval * 1.15f : definition.attackInterval;
     public string PacingDescription(SurvivorClassKind kind)
     {
-        if (kind == SurvivorClassKind.Knight) return "3타 연계 · 스킬: 5초간 흡혈 확률 증가";
-        if (kind == SurvivorClassKind.Archer) return "회수 화살로 충전 · 스킬: 화살 폭풍";
+        if (kind == SurvivorClassKind.Knight) return "무기별 3타 연계 · 스킬: 5초간 흡혈 확률 증가";
+        if (kind == SurvivorClassKind.Archer) return "밀집 방향 자동 조준 · 스킬: 화살 폭풍";
         if (kind == SurvivorClassKind.Mage) return "경험치와 시간으로 충전 · 스킬: 범위 폭발";
         return "적중으로 충전 · 스킬: 4초간 빠른 연사";
     }
-    public void ImproveReload() { if (skills != null) skills.ImproveChargeRate(); }
-    public void ChooseSwordStyle(int style)
-    {
-        if (CurrentClass != SurvivorClassKind.Knight || SwordStyle != 0 || (style != 1 && style != 2)) return;
-        SwordStyle = style;
-        if (weaponVisual != null) { weaponVisual.SetSwordStyle(style); weaponVisual.SetSize(AttackSize); }
-    }
-    public void ImproveThrust() { if (CurrentClass == SurvivorClassKind.Knight) ThrustLevel++; }
-    public void BeginReload() { TryActivateSkill(); }
-    public bool TryActivateSkill() => skills != null && skills.TryActivate();
-    public void RefreshAttackTimer() { attackTimer = Mathf.Min(attackTimer, AttackInterval); }
-    private int attackUpgradeBonus;
-    private int sizeLevel;
-    private int comboLeft;
-    private float comboTimer;
-    private Vector2 comboDirection;
-    public float AttackSize => 1f + 0.15f * sizeLevel;
-    public float MeleeReach => attackRange * AttackSize * (SwordStyle == 2 ? 1.25f : 1f);
-    public void IncreaseAttackSize() { sizeLevel++; if (CurrentClass == SurvivorClassKind.Knight && weaponVisual != null) weaponVisual.SetSize(AttackSize); }
-    private AudioSource audioOut;
-    private ClassWeaponVisual weaponVisual;
-    private float projectileSpeed = 9f;
-    private bool classConfigured;
-    private readonly List<EnemyChase> targets = new List<EnemyChase>();
-
-    public SurvivorClassKind CurrentClass { get; private set; } = SurvivorClassKind.Gunner;
-    public bool HasBulletPrefab => bulletPrefab != null;
-    public int AttackDamage => attackDamage + attackUpgradeBonus;
-    public int EffectiveAttackDamage => DamageAfterUpgrade(0);
-    public int DamageAfterUpgrade(int added) => CurrentClass == SurvivorClassKind.Knight ?
-        attackDamage + attackUpgradeBonus + added + Caliber + (SwordStyle == 2 ? 1 : 0) :
-        Mathf.Max(1, Mathf.CeilToInt(attackDamage * (Build != null ? Build.damage : 1f))) + attackUpgradeBonus + added +
-        (CurrentClass == SurvivorClassKind.Gunner ? Caliber : 0);
-    public float BaseAttackInterval => Mathf.Max(0.1f, attackInterval * (Build != null ? Build.interval : 1f) * (SwordStyle == 1 ? 0.85f : SwordStyle == 2 ? 1.2f : 1f));
-    public float AttackInterval => Mathf.Max(.1f, BaseAttackInterval * (skills != null ? skills.AttackIntervalScale : 1f));
-    public float AttackRange => attackRange * (Build != null ? Build.range : 1f);
-    public int Caliber { get; private set; }
-    public int Spread { get; private set; }
-    public int PiercingHits => CurrentClass == SurvivorClassKind.Archer ? (Build != null ? Build.piercing : 2) + Caliber : 1;
-    public bool IsMagicLance => CurrentClass == SurvivorClassKind.Mage && BuildChoice == 2;
-    public float ExplosionRadius => CurrentClass == SurvivorClassKind.Mage ? ((Build != null ? Build.blast : 1.2f) + 0.35f * Caliber) * AttackSize : 0f;
-    public string ProjectileName => CurrentClass == SurvivorClassKind.Knight ? "검" : CurrentClass == SurvivorClassKind.Archer ? "화살" :
-        CurrentClass == SurvivorClassKind.Mage ? "마법탄" : "총알";
-    public string CaliberUpgradeName => CurrentClass == SurvivorClassKind.Knight ? "검술 숙련" : CurrentClass == SurvivorClassKind.Archer ? "관통 화살" :
-        CurrentClass == SurvivorClassKind.Mage ? "폭발 범위" : "탄두 강화";
-    public string SpreadUpgradeName => CurrentClass == SurvivorClassKind.Knight ? "연속 베기" : CurrentClass == SurvivorClassKind.Archer ? "다중 화살" :
-        CurrentClass == SurvivorClassKind.Mage ? "다중 마법탄" : "분산 사격";
-    public string CaliberUpgradeDescription
-    {
-        get
-        {
-            if (CurrentClass == SurvivorClassKind.Knight) return "베기 피해 +1 · 공격 각도 +10도";
-            if (CurrentClass == SurvivorClassKind.Mage)
-                return "폭발 반경 +" + (0.35f * AttackSize).ToString("0.00") + "\n" + ExplosionRadius.ToString("0.00") + " → " +
-                    (ExplosionRadius + 0.35f * AttackSize).ToString("0.00") + "\n범위 안 적에게 각각 1회 피해";
-            if (CurrentClass == SurvivorClassKind.Gunner) return "기본 타격 피해 +1\n" + EffectiveAttackDamage + " → " +
-                (EffectiveAttackDamage + 1) + "\n탄환 크기와 판정 범위 증가";
-            return "관통 가능한 적 +1\n총 명중 수 " + PiercingHits + " → " + (PiercingHits + 1);
-        }
-    }
-
     private void Awake()
     {
         sustain = GetComponent<KnightSustain>();
         if (sustain == null) sustain = gameObject.AddComponent<KnightSustain>();
         skills = GetComponent<ClassSkillController>();
         if (skills == null) skills = gameObject.AddComponent<ClassSkillController>();
+        var retired = GetComponent<SecondaryWeaponController>();
+        if (retired != null) retired.enabled = false;
         audioOut = gameObject.AddComponent<AudioSource>();
-        audioOut.playOnAwake = false;
-        audioOut.spatialBlend = 0f;
+        audioOut.playOnAwake = false; audioOut.spatialBlend = 0f;
     }
-
     public void ConfigureClass(SurvivorClassKind kind, SurvivorClassDefinition definition)
     {
-        definition.Validate();
-        CurrentClass = kind;
-        attackDamage = definition.damage;
-        attackUpgradeBonus = 0;
-        attackInterval = StartingInterval(kind, definition);
-        attackRange = definition.attackRange;
-        projectileSpeed = definition.projectileSpeed;
-        Caliber = 0; BuildChoice = 0; sustainWindow = null;
+        definition.Validate(); CurrentClass = kind;
+        attackDamage = definition.damage; attackInterval = StartingInterval(kind, definition);
+        attackRange = definition.attackRange; projectileSpeed = definition.projectileSpeed;
+        weapons.Clear(); weapons.Add(new EquippedWeapon(kind, attackDamage, attackInterval, attackRange, projectileSpeed));
         if (sustain != null) sustain.ResetForRun();
-        SwordStyle = 0; ThrustLevel = 0; attackSequence = 0;
         if (skills != null) skills.ResetForRun();
-        sizeLevel = 0; comboLeft = 0;
-        Spread = 0;
-        attackTimer = 0f;
         classConfigured = true;
         weaponVisual = GetComponent<ClassWeaponVisual>();
+        RefreshWeaponVisuals();
     }
-
-    public void ImproveAttackSpeed(float fraction)
+    private float TravelSpeed(EquippedWeapon w) => Mathf.Max(.1f, w.Speed * Mathf.Clamp(projectileSpeedMultiplier, .25f, 1.5f));
+    private float IntervalFor(EquippedWeapon w) => Mathf.Max(.1f, w.Interval * (skills != null ? skills.AttackIntervalScale : 1f));
+    private void SwingSword(EquippedWeapon w, int slot, Vector2 direction, bool finisher = false)
     {
-        float styleFactor = (Build != null ? Build.interval : 1f) * (SwordStyle == 1 ? 0.85f : SwordStyle == 2 ? 1.2f : 1f);
-        attackInterval = Mathf.Max(0.1f / styleFactor, attackInterval * (1f - Mathf.Clamp(fraction, 0f, 0.5f)));
-        attackTimer = Mathf.Min(attackTimer, AttackInterval);
-    }
-    public void AddCaliber() { Caliber++; }
-    public void AddSpread() { Spread++; }
-    public void IncreaseAttackDamage(int amount) { if (amount > 0) attackUpgradeBonus += amount; }
-
-    private void SwingSword(Vector2 direction, bool finisher = false)
-    {
-        if (weaponVisual != null) weaponVisual.Fire(direction);
-        if (finisher && ThrustLevel > 0)
+        if (weaponVisual != null) weaponVisual.FireSlot(slot, direction);
+        if (finisher && w.ThrustLevel > 0)
         {
-            PlayerMeleeSwing.SpawnThrust(transform, direction, MeleeReach * (1.6f + 0.2f * ThrustLevel),
-                0.35f * AttackSize, Mathf.CeilToInt(EffectiveAttackDamage * (1.5f + 0.25f * ThrustLevel)), sustainWindow);
+            PlayerMeleeSwing.SpawnThrust(transform, direction, w.MeleeReach * (1.6f + .2f * w.ThrustLevel),
+                .35f * w.Size, Mathf.CeilToInt(w.Damage * (1.5f + .25f * w.ThrustLevel)), w.SustainWindow);
             return;
         }
-        float arc = finisher ? 360f : (SwordStyle == 1 ? 90f : 110f) + Caliber * 10f;
-        PlayerMeleeSwing.Spawn(transform, direction, MeleeReach, arc,
-            finisher ? Mathf.CeilToInt(EffectiveAttackDamage * 1.5f) : EffectiveAttackDamage, sustainWindow);
+        float arc = finisher ? 360f : (w.SwordStyle == 1 ? 90f : 110f) + w.Caliber * 10f;
+        PlayerMeleeSwing.Spawn(transform, direction, w.MeleeReach, arc,
+            finisher ? Mathf.CeilToInt(w.Damage * 1.5f) : w.Damage, w.SustainWindow);
     }
-
     private void Update()
     {
         if (!classConfigured || (CurrentClass != SurvivorClassKind.Knight && !bulletPrefab) ||
             (GameManager.Instance && GameManager.Instance.IsGameplayBlocked)) return;
-        if (comboLeft > 0)
+        for (int slot = 0; slot < weapons.Count; slot++) TickWeapon(weapons[slot], slot);
+    }
+    private void TickWeapon(EquippedWeapon w, int slot)
+    {
+        // Timers and queued slashes belong to this slot; the other slot keeps ticking.
+        if (w.ComboLeft > 0)
         {
-            comboTimer -= Time.deltaTime;
-            if (comboTimer <= 0f) { SwingSword(comboDirection); comboLeft--; comboTimer = 0.20f; }
+            w.ComboTimer -= Time.deltaTime;
+            if (w.ComboTimer <= 0f) { SwingSword(w, slot, w.ComboDirection); w.ComboLeft--; w.ComboTimer = .20f; }
             return;
         }
-        attackTimer -= Time.deltaTime;
-        if (attackTimer > 0f) return;
-        targets.Clear();
-        float searchRange = CurrentClass == SurvivorClassKind.Knight ? MeleeReach : AttackRange;
-        if (CurrentClass == SurvivorClassKind.Knight && ThrustLevel > 0 && (attackSequence + 1) % 3 == 0)
-            searchRange *= 1.6f + 0.2f * ThrustLevel;
-        float rangeSquared = searchRange * searchRange;
-        foreach (var enemy in EnemyChase.Live)
-            if (enemy && enemy.IsAlive &&
-                ((Vector2)(enemy.transform.position - transform.position)).sqrMagnitude <= rangeSquared)
-                targets.Add(enemy);
-        if (targets.Count == 0) { attackTimer = 0.06f; return; }
-        targets.Sort((a, b) => (a.transform.position - transform.position).sqrMagnitude.CompareTo(
-            (b.transform.position - transform.position).sqrMagnitude));
+        w.Timer -= Time.deltaTime;
+        if (w.Timer > 0f) return;
+        float range = CurrentClass == SurvivorClassKind.Knight ? w.MeleeReach : w.Range;
+        if (CurrentClass == SurvivorClassKind.Knight && w.ThrustLevel > 0 && (w.Sequence + 1) % 3 == 0)
+            range *= 1.6f + .2f * w.ThrustLevel;
+        CollectTargets(range);
+        if (targets.Count == 0) { w.Timer = .06f; return; }
         Vector2 direction = targets[0].transform.position - transform.position;
-        if (direction.sqrMagnitude < 0.0001f) direction = Vector2.right;
-        direction.Normalize();
-
+        direction = direction.sqrMagnitude < .0001f ? Vector2.right : direction.normalized;
+        if (CurrentClass == SurvivorClassKind.Archer) direction = ArcherTargeting.Choose(transform.position, targets, w);
         if (CurrentClass == SurvivorClassKind.Knight)
         {
-            comboDirection = direction;
-            attackSequence++;
-            sustainWindow = sustain != null ? sustain.NewAttack() : null;
-            SwingSword(direction, attackSequence % 3 == 0);
-            comboLeft = Spread; comboTimer = 0.20f;
-            attackTimer = AttackInterval;
-            return;
-        }
-        if (weaponVisual != null) weaponVisual.Fire(direction);
-        int count = ProjectileCount;
-        var chargeWindow = skills != null ? skills.NewRangedAttack(BaseAttackInterval, count) : null;
-        for (int i = 0; i < count; i++)
-        {
-            int pair = (i + 1) / 2;
-            int maxPairs = Mathf.Max(1, Mathf.CeilToInt((count - 1) / 2f));
-            float angleStep = Mathf.Min(16f, 80f / maxPairs);
-            float offset = i == 0 ? 0f : pair * angleStep * (i % 2 == 1 ? 1f : -1f);
-            SpawnProjectile(Quaternion.Euler(0, 0, offset) * (Vector3)direction,
-                EffectiveAttackDamage, PiercingHits, chargeWindow);
-        }
-        AudioClip sound = CurrentClass == SurvivorClassKind.Archer ? bowShot :
-            CurrentClass == SurvivorClassKind.Mage ? magicShot : gunShot;
-        if (sound != null) audioOut.PlayOneShot(sound, 0.35f);
-        attackTimer = AttackInterval;
-    }
-    private void SpawnProjectile(Vector2 direction, int damage, int hits, ClassSkillController.HitWindow chargeWindow)
-    {
-        if (bulletPrefab == null) return;
-        var bullet = Instantiate(bulletPrefab, transform.position, Quaternion.identity);
-        bullet.SetDamage(damage);
-        bullet.ConfigureClass(CurrentClass, ProjectileTravelSpeed, ExplosionRadius,
-            (AttackRange + .5f) / ProjectileTravelSpeed);
-        bullet.SetMaxTravelDistance(AttackRange + .5f);
-        if (CurrentClass == SurvivorClassKind.Gunner)
-        {
-            bullet.transform.localScale *= (1f + .35f * Caliber) * AttackSize;
-            bullet.SetHitRadius((.22f + .09f * Caliber) * AttackSize);
+            w.ComboDirection = direction; w.Sequence++;
+            w.SustainWindow = sustain != null ? sustain.NewAttack() : null;
+            SwingSword(w, slot, direction, w.Sequence % 3 == 0);
+            w.ComboLeft = w.Spread; w.ComboTimer = .20f;
         }
         else
         {
-            bullet.transform.localScale *= AttackSize;
-            bullet.SetHitRadius((CurrentClass == SurvivorClassKind.Archer ? .24f : .30f) * AttackSize);
+            if (weaponVisual != null) weaponVisual.FireSlot(slot, direction);
+            var window = skills != null ? skills.NewRangedAttack(w.Interval, w.Projectiles) : null;
+            for (int i = 0; i < w.Projectiles; i++)
+                SpawnProjectile(w, Quaternion.Euler(0, 0, ArcherTargeting.FanOffset(i, w.Projectiles)) * (Vector3)direction,
+                    w.Damage, w.Piercing, window);
+            PlayShot(.35f);
         }
-        bullet.SetChargeWindow(chargeWindow);
-        bullet.Launch(direction, hits);
-        if (Build != null) bullet.SetBuildTint(Build.color, IsMagicLance);
+        w.Timer = IntervalFor(w);
+    }
+    private void CollectTargets(float range)
+    {
+        targets.Clear();
+        foreach (var enemy in EnemyChase.Live)
+            if (enemy != null && enemy.isActiveAndEnabled && enemy.IsAlive &&
+                ((Vector2)(enemy.transform.position - transform.position)).sqrMagnitude <= range * range) targets.Add(enemy);
+        targets.Sort((a, b) => (a.transform.position - transform.position).sqrMagnitude.CompareTo(
+            (b.transform.position - transform.position).sqrMagnitude));
+    }
+    private void SpawnProjectile(EquippedWeapon w, Vector2 direction, int damage, int hits, ClassSkillController.HitWindow window)
+    {
+        if (bulletPrefab == null) return;
+        var bullet = Instantiate(bulletPrefab, transform.position, Quaternion.identity);
+        float speed = TravelSpeed(w);
+        bullet.SetDamage(damage);
+        bullet.ConfigureClass(CurrentClass, speed, w.Blast, (w.Range + .5f) / speed);
+        bullet.SetMaxTravelDistance(w.Range + .5f);
+        if (CurrentClass == SurvivorClassKind.Gunner)
+        {
+            bullet.transform.localScale *= (1f + .35f * w.Caliber) * w.Size;
+            bullet.SetHitRadius((.22f + .09f * w.Caliber) * w.Size);
+        }
+        else
+        {
+            bullet.transform.localScale *= w.Size;
+            bullet.SetHitRadius((CurrentClass == SurvivorClassKind.Archer ? .24f : .30f) * w.Size);
+        }
+        bullet.SetChargeWindow(window); bullet.Launch(direction, hits);
+        if (w.Build != null) bullet.SetBuildTint(w.Build.color, w.IsLance);
+    }
+    private void PlayShot(float volume)
+    {
+        AudioClip clip = CurrentClass == SurvivorClassKind.Archer ? bowShot : CurrentClass == SurvivorClassKind.Mage ? magicShot : gunShot;
+        if (clip != null && audioOut != null) audioOut.PlayOneShot(clip, volume);
+    }
+    // One class skill activation uses the highest-damage equipped weapon, not two copies of the skill.
+    private EquippedWeapon SkillWeapon
+    {
+        get { var best = First; foreach (var w in weapons) if (best == null || w.Damage > best.Damage) best = w; return best; }
     }
     public EnemyChase FindNearestTarget()
     {
-        EnemyChase nearest = null; float best = AttackRange * AttackRange;
-        foreach (var enemy in EnemyChase.Live)
-        {
-            if (enemy == null || !enemy.IsAlive) continue;
-            float distance = ((Vector2)(enemy.transform.position - transform.position)).sqrMagnitude;
-            if (distance > best) continue;
-            nearest = enemy; best = distance;
-        }
-        return nearest;
+        var w = SkillWeapon; if (w == null) return null;
+        CollectTargets(w.Range); return targets.Count > 0 ? targets[0] : null;
     }
     public void FireArcherSkillVolley()
     {
         if (!classConfigured || CurrentClass != SurvivorClassKind.Archer ||
             (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked)) return;
-        var target = FindNearestTarget(); if (target == null) return;
+        var w = SkillWeapon; var target = FindNearestTarget(); if (target == null) return;
         Vector2 direction = target.transform.position - transform.position;
         direction = direction.sqrMagnitude < .0001f ? Vector2.right : direction.normalized;
-        if (weaponVisual != null) weaponVisual.Fire(direction);
-        for (int i = -2; i <= 2; i++)
-            SpawnProjectile(Quaternion.Euler(0,0,i * 12f) * (Vector3)direction,
-                EffectiveAttackDamage, Mathf.Max(3, PiercingHits), null);
-        if (bowShot != null && audioOut != null) audioOut.PlayOneShot(bowShot, .3f);
+        if (weaponVisual != null) weaponVisual.FireSlot(weapons.IndexOf(w), direction);
+        for (int i = -2; i <= 2; i++) SpawnProjectile(w, Quaternion.Euler(0, 0, i * 12f) * (Vector3)direction, w.Damage, Mathf.Max(3, w.Piercing), null);
+        PlayShot(.3f);
     }
     public void CastMageSkill()
     {
         if (!classConfigured || CurrentClass != SurvivorClassKind.Mage ||
             (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked)) return;
-        var target = FindNearestTarget(); if (target == null) return;
-        Vector3 center = target.transform.position;
-        float radius = 3.2f * AttackSize;
-        int damage = Mathf.CeilToInt(EffectiveAttackDamage * 5f);
+        var w = SkillWeapon; var target = FindNearestTarget(); if (target == null) return;
+        Vector3 center = target.transform.position; float radius = 3.2f * w.Size;
+        int damage = Mathf.CeilToInt(w.Damage * 5f);
         var snapshot = EnemyChase.Live.ToArray();
         foreach (var enemy in snapshot)
             if (enemy != null && enemy.IsAlive && ((Vector2)(enemy.transform.position - center)).sqrMagnitude <= radius * radius)
                 enemy.TakeDamage(damage);
-        ClassShotEffect.ShowExplosion(center, radius);
-        if (magicShot != null && audioOut != null) audioOut.PlayOneShot(magicShot, .5f);
+        ClassShotEffect.ShowExplosion(center, radius); PlayShot(.5f);
     }
-
 }
-

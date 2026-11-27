@@ -19,11 +19,12 @@ public static class ControlsGuideUI
         }
         else
         {
-            Action(actions, font, "R", "게이지 100%일 때\n직업 스킬 사용", .64f);
-            Action(actions, font, "ESC", "일시정지 / 계속하기", .36f);
-            Action(actions, font, "1~4", "직업 선택 1~4\n강화 선택 1~3 · 클릭 가능", .08f);
+            Action(actions, font, "Space", "준비 중 전투 시작", .76f);
+            Action(actions, font, "R", "게이지 100%일 때 직업 스킬", .52f);
+            Action(actions, font, "ESC", "일시정지 / 계속하기", .28f);
+            Action(actions, font, "1~4", "직업 선택 1~4\n강화 선택 1~3 · 클릭 가능", .04f);
         }
-        Text(parent, font, "기본 공격은 자동입니다. 캐릭터 아래 게이지가 차면 스킬을 사용하세요.",
+        Text(parent, font, "장착한 두 무기는 각각 자동 공격합니다. 강화 선택을 마치면 바로 재개됩니다.",
             new Vector2(.07f,.257f), new Vector2(.93f,.307f), 20);
     }
     private static void KeyboardMovement(RectTransform parent, TMP_FontAsset font)
@@ -58,8 +59,8 @@ public static class ControlsGuideUI
     }
     private static void Action(RectTransform parent, TMP_FontAsset font, string key, string label, float bottom)
     {
-        Key(parent, font, key, .04f, bottom, .26f, .23f, -1);
-        Text(parent, font, label, new Vector2(.33f,bottom), new Vector2(.97f,bottom+.23f), 20);
+        Key(parent, font, key, .04f, bottom, .26f, .19f, -1);
+        Text(parent, font, label, new Vector2(.33f,bottom), new Vector2(.97f,bottom+.19f), 20);
     }
     private static void Key(RectTransform parent, TMP_FontAsset font, string key, float x, float y, float w, float h, int arrow)
     {

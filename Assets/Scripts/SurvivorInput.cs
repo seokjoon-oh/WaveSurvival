@@ -57,6 +57,7 @@ public static class SurvivorInput
         {
             case KeyCode.Escape: return k.escapeKey;
             case KeyCode.R: return k.rKey;
+            case KeyCode.Space: return k.spaceKey;
             case KeyCode.Alpha1: return k.digit1Key;
             case KeyCode.Alpha2: return k.digit2Key;
             case KeyCode.Alpha3: return k.digit3Key;

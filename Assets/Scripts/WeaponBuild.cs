@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// One specialization per run. Generic upgrades remain available after the choice.
+// Existing weapon definitions; up to two different weapons of the selected class.
 public sealed class WeaponBuild
 {
     public readonly string name, description;
@@ -25,7 +25,7 @@ public sealed class WeaponBuild
     private static readonly WeaponBuild[] All = {
         new WeaponBuild("샷건", "4발 부채꼴 · 근접 집중 피해\n사거리 ×0.6 · 발사 간격 ×3.1\n적 한 마리당 탄환 소멸", 1,3.1f,.6f,.85f,0,0,4,1,0,new Color(1,.7f,.3f)),
         new WeaponBuild("저격총", "피해 ×3 · 고위력 단일 명중\n사거리 ×1.6 · 발사 간격 ×3\n관통 없이 첫 적에게 피해",3,3,1.6f,1.8f,0,0,1,1,0,new Color(.6f,.9f,1)),
-        new WeaponBuild("기관총", "빠른 단발 연사 · 간격 ×0.62\n사거리 ×0.9\n과충전으로 순간 연사 강화",1,.62f,.9f,1.15f,0,0,1,1,0,new Color(1,.9f,.5f)),
+        new WeaponBuild("기관총", "빠른 단발 연사 · 간격 ×0.75\n사거리 ×0.9\n과충전으로 순간 연사 강화",1,.75f,.9f,1.15f,0,0,1,1,0,new Color(1,.9f,.5f)),
         new WeaponBuild("산탄궁", "화살 3발 · 각각 최대 2명 명중\n사거리 ×0.8 · 발사 간격 ×1.65\n관통 강화로 명중 수 증가",1,1.65f,.8f,1,0,0,3,2,0,new Color(.7f,1,.4f)),
         new WeaponBuild("장궁", "피해 ×2 · 최대 4명 명중\n사거리 ×1.4 · 발사 간격 ×1.8\n직선상의 다수 적 공격",2,1.8f,1.4f,1.3f,0,0,1,4,0,new Color(.4f,1,.9f)),
         new WeaponBuild("속사궁", "발사 간격 ×0.62 · 최대 2명 명중\n사거리 ×0.85\n빠른 관통 화살 사격",1,.62f,.85f,1.1f,0,0,1,2,0,new Color(1,1,.5f)),

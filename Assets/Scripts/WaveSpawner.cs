@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
 public class WaveSpawner : MonoBehaviour
 {
@@ -87,6 +88,7 @@ public class WaveSpawner : MonoBehaviour
 	[SerializeField, Min(0.5f)] private float screenSpawnMargin = 2f;
 	[SerializeField] private bool showTurretHints = false;
 	private Camera viewCamera;
+    private TMP_Text startWaveLabel;
 
 	[SerializeField] private Button startWaveButton;
 	[SerializeField] private TMP_Text buildHintText;
@@ -111,6 +113,10 @@ public class WaveSpawner : MonoBehaviour
 
 	private void Start()
 	{
+        var arenaBounds = WorldBounds2D.Active != null ? WorldBounds2D.Active : Object.FindAnyObjectByType<WorldBounds2D>();
+        if (arenaBounds != null && arenaBounds.GetComponent<ArenaFloorVisual>() == null)
+            arenaBounds.gameObject.AddComponent<ArenaFloorVisual>();
+
 		if (enemyPrefab == null ||
 			player == null ||
 			GameManager.Instance == null ||
@@ -161,6 +167,13 @@ public class WaveSpawner : MonoBehaviour
 	private void Update()
 	{
         if (isInitialized) RefreshPreparationUI();
+        var gm = GameManager.Instance;
+        if (IsPreparing && gm != null && !gm.IsGameplayBlocked &&
+            gm.LastUpgradeSelectionFrame != Time.frameCount && SurvivorInput.GetKeyDown(KeyCode.Space))
+        {
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+            StartNextWave();
+        }
 		if (!isInitialized || !IsFinished || finishUIHandled)
 		{
 			return;
@@ -183,6 +196,9 @@ public class WaveSpawner : MonoBehaviour
 
     private void LayoutPreparationUI()
     {
+        startWaveLabel = startWaveButton.GetComponentInChildren<TMP_Text>(true);
+        var navigation = startWaveButton.navigation;
+        navigation.mode = Navigation.Mode.None; startWaveButton.navigation = navigation;
         if (!tidyPreparationUI) return;
         var rect = startWaveButton.transform as RectTransform;
         if (rect != null)
@@ -210,6 +226,8 @@ public class WaveSpawner : MonoBehaviour
         if (startWaveButton.gameObject.activeSelf != visible)
             startWaveButton.gameObject.SetActive(visible);
         startWaveButton.interactable = visible;
+        if (startWaveLabel != null)
+            startWaveLabel.text = MobileGameControls.TouchUIActive ? "전투 시작" : "전투 시작 [Space]";
         if (buildHintText != null && buildHintText.gameObject != startWaveButton.gameObject)
             buildHintText.gameObject.SetActive(visible && showTurretHints);
     }
@@ -273,7 +291,8 @@ public class WaveSpawner : MonoBehaviour
 			return;
 		}
 
-		if (!IsPreparing || currentWave >= totalWaves)
+		if (!IsPreparing || currentWave >= totalWaves ||
+            (GameManager.Instance != null && GameManager.Instance.LastUpgradeSelectionFrame == Time.frameCount))
 		{
 			return;
 		}

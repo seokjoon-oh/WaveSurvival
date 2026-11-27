@@ -79,7 +79,7 @@ public class ClassSelectionController : MonoBehaviour
             return;
         }
         classLabel.gameObject.SetActive(hasSelected && !gm.IsPaused && !gm.IsChoosingUpgrade);
-        if (hasSelected) classLabel.text = selectedClass + " · " + attack.BuildName;
+        if (hasSelected) classLabel.text = selectedClass + " · 무기 " + attack.WeaponCount + "/2";
         if (hasSelected || !gm.IsChoosingClass || gm.IsPaused || (frontEnd != null && frontEnd.IsTitleOpen)) return;
         if (SurvivorInput.GetKeyDown(KeyCode.Alpha1)) SelectClass(0);
         else if (SurvivorInput.GetKeyDown(KeyCode.Alpha2)) SelectClass(1);

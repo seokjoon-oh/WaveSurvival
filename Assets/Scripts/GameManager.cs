@@ -22,42 +22,23 @@ public class GameManager : MonoBehaviour
 
 	public bool IsChoosingUpgrade { get; private set; }
 	public bool IsChoosingClass { get; private set; }
-	[SerializeField, Range(0f, 2f)] private float upgradeResumeSeconds = 0.7f;
-    private float resumeRemaining;
-    private WaveSpawner resumeSpawner;
-    private CombatResumeHUD resumeHUD;
-    public bool IsResumingCombat => resumeRemaining > 0f;
-    public float ResumeRemaining => resumeRemaining;
-    public bool IsGameplayBlocked => IsGameOver || IsPaused || IsChoosingUpgrade || IsChoosingClass || IsResumingCombat;
-
-    public void BeginUpgradeResume()
-    {
-        if (IsGameOver || IsChoosingUpgrade || IsChoosingClass || upgradeResumeSeconds <= 0f) return;
-        if (resumeSpawner == null) resumeSpawner = Object.FindAnyObjectByType<WaveSpawner>();
-        if (resumeSpawner == null || !resumeSpawner.IsCombatActive) return;
-        resumeRemaining = Mathf.Clamp(upgradeResumeSeconds, 0f, 2f);
-        if (resumeHUD == null) resumeHUD = gameObject.AddComponent<CombatResumeHUD>();
-        Time.timeScale = 0f;
-    }
-
-    private void TickUpgradeResume()
-    {
-        if (!IsResumingCombat || IsPaused || IsChoosingUpgrade || IsChoosingClass || IsGameOver) return;
-        resumeRemaining = Mathf.Max(0f, resumeRemaining - Time.unscaledDeltaTime);
-        if (!IsResumingCombat) Time.timeScale = IsGameplayBlocked ? 0f : 1f;
-    }
+    // Kept as an API adapter for existing scripts; selection now resumes immediately.
+    public bool IsResumingCombat => false;
+    public float ResumeRemaining => 0f;
+    public int LastUpgradeSelectionFrame { get; private set; } = -1;
+    public bool IsGameplayBlocked => IsGameOver || IsPaused || IsChoosingUpgrade || IsChoosingClass;
+    public void BeginUpgradeResume() { Time.timeScale = IsGameplayBlocked ? 0f : 1f; }
 	public TMP_Text HealthLabel => healthText;
 
 	public void SetClassSelection(bool active)
 	{
-		if (active) resumeRemaining = 0f;
         IsChoosingClass = active && !IsGameOver;
 		Time.timeScale = IsGameplayBlocked ? 0f : 1f;
 	}
 
 	public void SetUpgradeSelection(bool active)
 	{
-		if (active) resumeRemaining = 0f;
+        LastUpgradeSelectionFrame = Time.frameCount;
         IsChoosingUpgrade = active && !IsGameOver;
 		Time.timeScale = IsGameplayBlocked ? 0f : 1f;
 	}
@@ -106,7 +87,6 @@ public class GameManager : MonoBehaviour
 
 	private void Update()
 	{
-        TickUpgradeResume();
 		if (IsGameOver || IsChoosingUpgrade || IsChoosingClass)
 		{
 			return;
@@ -202,7 +182,6 @@ public class GameManager : MonoBehaviour
 		}
 
 		IsGameOver = true;
-        resumeRemaining = 0f;
 		IsPaused = false;
 		IsChoosingUpgrade = false;
 		IsChoosingClass = false;

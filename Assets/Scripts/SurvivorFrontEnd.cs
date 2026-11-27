@@ -29,7 +29,7 @@ public class SurvivorFrontEnd : MonoBehaviour
         scaler.referenceResolution = new Vector2(1280, 720); scaler.matchWidthOrHeight = 0.5f;
 
         weaponHUD = Rect("Weapon HUD", root.transform, Vector2.zero, Vector2.one).gameObject;
-        weaponText = Label("Weapon State", weaponHUD.transform, new Vector2(0.25f, 0.08f), new Vector2(0.75f, 0.13f), "", 24);
+        weaponText = Label("Weapon State", weaponHUD.transform, new Vector2(0.25f, 0.08f), new Vector2(0.75f, 0.13f), "", 21);
         Button("일시정지", weaponHUD.transform, new Vector2(0.86f, 0.77f), new Vector2(0.98f, 0.88f),
             () => { if (GameManager.Instance != null) GameManager.Instance.PauseGame(); });
 

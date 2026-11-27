@@ -4,90 +4,93 @@ using UnityEngine;
 public class ClassWeaponVisual : MonoBehaviour
 {
     [SerializeField] private SpriteRenderer bodyRenderer;
-    [SerializeField, Min(0.1f)] private float weaponScale = 0.8f;
-    private Transform pivot;
-    private SpriteRenderer art;
+    [SerializeField, Min(.1f)] private float weaponScale = .8f;
+    private sealed class SlotArt
+    {
+        public Transform Pivot;
+        public SpriteRenderer Art;
+        public float Aim, Pulse, Size = 1f;
+        public int Choice, SwordStyle;
+    }
+    private readonly SlotArt[] slots = new SlotArt[2];
     private SurvivorClassKind kind;
-    private float aim;
-    private float pulse;
     private bool configured;
-    private float sizeMultiplier = 1f;
-    private int swordStyle;
-    private int buildChoice;
-    public void SetBuild(int choice) { buildChoice = choice; if (configured) ApplyPose(); }
-    public void SetSwordStyle(int style) { swordStyle = style; if (configured) ApplyPose(); }
-    public void SetSize(float value) { sizeMultiplier = Mathf.Max(1f, value); if (configured) ApplyPose(); }
-
     public void Configure(SurvivorClassKind selected)
     {
-        kind = selected; swordStyle = 0; buildChoice = 0; sizeMultiplier = 1f;
+        kind = selected;
         if (bodyRenderer == null)
         {
             var body = transform.Find("Visual/Body");
             if (body != null) bodyRenderer = body.GetComponent<SpriteRenderer>();
         }
-        if (pivot == null)
-        {
-            pivot = new GameObject("Class Weapon Pivot").transform;
-            pivot.SetParent(transform, false);
-            var visual = new GameObject("Weapon Art");
-            visual.transform.SetParent(pivot, false);
-            art = visual.AddComponent<SpriteRenderer>();
-        }
-        art.sprite = SurvivorSprites.Weapon(kind);
         if (bodyRenderer != null)
+            bodyRenderer.color = kind == SurvivorClassKind.Knight ? new Color(.8f,.7f,.38f) :
+                kind == SurvivorClassKind.Archer ? new Color(.35f,.75f,.4f) :
+                kind == SurvivorClassKind.Mage ? new Color(.65f,.4f,.9f) : new Color(.2f,.65f,.7f);
+        for (int i = 0; i < slots.Length; i++)
         {
-            art.sortingLayerID = bodyRenderer.sortingLayerID;
-            art.sortingOrder = bodyRenderer.sortingOrder + 5;
-            bodyRenderer.color = kind == SurvivorClassKind.Knight ? new Color(0.8f, 0.7f, 0.38f) : kind == SurvivorClassKind.Archer ? new Color(0.35f, 0.75f, 0.4f) :
-                kind == SurvivorClassKind.Mage ? new Color(0.65f, 0.4f, 0.9f) : new Color(0.2f, 0.65f, 0.7f);
+            if (slots[i] != null) Destroy(slots[i].Pivot.gameObject);
+            slots[i] = null;
         }
-        else art.sortingOrder = 15;
-        aim = 0f;
-        pulse = 0f;
-        configured = true;
-        ApplyPose();
+        configured = true; SetSlot(0, 0, 0, 1f);
     }
-
-    public void Fire(Vector2 direction)
+    public void SetSlot(int index, int choice, int style, float size)
     {
-        if (!configured) return;
-        aim = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
-        pulse = 1f;
-        ApplyPose();
+        if (!configured || index < 0 || index >= slots.Length) return;
+        if (slots[index] == null)
+        {
+            var entry = new SlotArt();
+            entry.Pivot = new GameObject("Equipped Weapon " + (index + 1)).transform;
+            entry.Pivot.SetParent(transform, false);
+            var child = new GameObject("Weapon Art"); child.transform.SetParent(entry.Pivot, false);
+            entry.Art = child.AddComponent<SpriteRenderer>(); entry.Art.sprite = SurvivorSprites.Weapon(kind);
+            if (bodyRenderer != null) entry.Art.sortingLayerID = bodyRenderer.sortingLayerID;
+            entry.Art.sortingOrder = (bodyRenderer != null ? bodyRenderer.sortingOrder : 10) + 5 + index;
+            slots[index] = entry;
+        }
+        var slot = slots[index]; slot.Choice = choice; slot.SwordStyle = style; slot.Size = Mathf.Max(1f, size);
+        for (int i = 0; i < slots.Length; i++) if (slots[i] != null) ApplyPose(i);
     }
-
+    public void SetBuild(int choice) { if (slots[0] != null) SetSlot(0, choice, slots[0].SwordStyle, slots[0].Size); }
+    public void SetSwordStyle(int style) { if (slots[0] != null) SetSlot(0, slots[0].Choice, style, slots[0].Size); }
+    public void SetSize(float size) { if (slots[0] != null) SetSlot(0, slots[0].Choice, slots[0].SwordStyle, size); }
+    public void Fire(Vector2 direction) { FireSlot(0, direction); }
+    public void FireSlot(int index, Vector2 direction)
+    {
+        if (!configured || index < 0 || index >= slots.Length || slots[index] == null) return;
+        var slot = slots[index]; slot.Aim = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
+        slot.Pulse = 1f; ApplyPose(index);
+    }
     private void LateUpdate()
     {
         if (!configured || (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked)) return;
-        pulse = Mathf.MoveTowards(pulse, 0f, Time.deltaTime / 0.18f);
-        ApplyPose();
-    }
-
-    private void ApplyPose()
-    {
-        float tilt = kind == SurvivorClassKind.Knight && pulse > 0f ? Mathf.Lerp(55f, -55f, pulse) :
-            kind == SurvivorClassKind.Mage ? pulse * 16f : 0f;
-        pivot.localRotation = Quaternion.Euler(0f, 0f, aim + tilt);
-        art.transform.localPosition = new Vector3(kind == SurvivorClassKind.Knight ? 0.8f * sizeMultiplier : 0.45f - pulse * 0.12f, -0.04f, 0f);
-        float squeeze = kind == SurvivorClassKind.Archer ? 1f - 0.18f * pulse : 1f;
-        float facing = Mathf.Cos(aim * Mathf.Deg2Rad) < 0f ? -1f : 1f;
-        float scale = weaponScale * sizeMultiplier * (kind == SurvivorClassKind.Knight ? 2.5f : 1f);
-        float length = kind == SurvivorClassKind.Knight && swordStyle == 2 ? 1.25f : 1f;
-        float width = kind == SurvivorClassKind.Knight ? (swordStyle == 1 ? 0.65f : swordStyle == 2 ? 1.3f : 1f) : 1f;
-        art.color = kind == SurvivorClassKind.Knight && swordStyle == 1 ? new Color(0.7f, 0.9f, 1f) :
-            kind == SurvivorClassKind.Knight && swordStyle == 2 ? new Color(1f, 0.8f, 0.5f) : Color.white;
-        if (kind != SurvivorClassKind.Knight && buildChoice != 0)
+        for (int i = 0; i < slots.Length; i++)
         {
-            art.color = WeaponBuild.Get(kind, buildChoice).color;
-            length *= buildChoice == 2 ? 1.6f : buildChoice == 1 ? 1.15f : 1.2f;
-            width *= buildChoice == 1 ? 1.35f : buildChoice == 2 ? 0.7f : 1.1f;
+            if (slots[i] == null) continue;
+            slots[i].Pulse = Mathf.MoveTowards(slots[i].Pulse, 0f, Time.deltaTime / .18f); ApplyPose(i);
         }
-        art.transform.localScale = new Vector3(scale * squeeze * length, scale * facing * width, 1f);
     }
-
-    private void OnDisable() { if (pivot != null) pivot.gameObject.SetActive(false); }
-    private void OnEnable() { if (pivot != null) pivot.gameObject.SetActive(true); }
-    private void OnDestroy() { if (pivot != null) Destroy(pivot.gameObject); }
+    private void ApplyPose(int index)
+    {
+        var s = slots[index];
+        s.Pivot.localPosition = slots[1] != null ? new Vector3(0, index == 0 ? .20f : -.20f, 0) : Vector3.zero;
+        float tilt = kind == SurvivorClassKind.Knight && s.Pulse > 0 ? Mathf.Lerp(55f, -55f, s.Pulse) : kind == SurvivorClassKind.Mage ? s.Pulse * 16f : 0;
+        s.Pivot.localRotation = Quaternion.Euler(0, 0, s.Aim + tilt);
+        s.Art.transform.localPosition = new Vector3(kind == SurvivorClassKind.Knight ? .8f * s.Size : .45f - s.Pulse * .12f, -.04f, 0);
+        float squeeze = kind == SurvivorClassKind.Archer ? 1f - .18f * s.Pulse : 1f;
+        float facing = Mathf.Cos(s.Aim * Mathf.Deg2Rad) < 0 ? -1 : 1;
+        float scale = weaponScale * s.Size * (kind == SurvivorClassKind.Knight ? 2.5f : 1);
+        float length = kind == SurvivorClassKind.Knight && s.SwordStyle == 2 ? 1.25f : 1;
+        float width = kind == SurvivorClassKind.Knight ? (s.SwordStyle == 1 ? .65f : s.SwordStyle == 2 ? 1.3f : 1) : 1;
+        var build = WeaponBuild.Get(kind, s.Choice); s.Art.color = build != null ? build.color : Color.white;
+        if (kind != SurvivorClassKind.Knight && build != null)
+        {
+            length *= s.Choice == 2 ? 1.6f : s.Choice == 1 ? 1.15f : 1.2f;
+            width *= s.Choice == 1 ? 1.35f : s.Choice == 2 ? .7f : 1.1f;
+        }
+        s.Art.transform.localScale = new Vector3(scale * squeeze * length, scale * facing * width, 1);
+    }
+    private void OnDisable() { foreach (var s in slots) if (s != null) s.Pivot.gameObject.SetActive(false); }
+    private void OnEnable() { foreach (var s in slots) if (s != null) s.Pivot.gameObject.SetActive(true); }
+    private void OnDestroy() { foreach (var s in slots) if (s != null) Destroy(s.Pivot.gameObject); }
 }
-
