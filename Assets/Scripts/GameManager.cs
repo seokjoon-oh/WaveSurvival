@@ -159,8 +159,8 @@ public class GameManager : MonoBehaviour
     private string RegionTitle => ArenaFloorVisual.Active != null ? ArenaFloorVisual.Active.RegionName : "이끼 낀 성채";
     private void LayoutWaveLabel()
     {
-        var r=waveText.rectTransform;r.anchorMin=new Vector2(.025f,.90f);r.anchorMax=new Vector2(.25f,.98f);
-        r.offsetMin=r.offsetMax=Vector2.zero;waveText.alignment=TextAlignmentOptions.MidlineLeft;
+        var r=waveText.rectTransform;r.anchorMin=new Vector2(.34f,.90f);r.anchorMax=new Vector2(.66f,.98f);
+        r.offsetMin=r.offsetMax=Vector2.zero;waveText.alignment=TextAlignmentOptions.Center;
         waveText.enableAutoSizing=true;waveText.fontSizeMin=16;waveText.fontSizeMax=24;
     }
 

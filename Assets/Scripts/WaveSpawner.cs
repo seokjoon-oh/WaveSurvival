@@ -566,8 +566,8 @@ public class WaveSpawner : MonoBehaviour
 			float high = vertical ? top : right;
 			if (world != null)
 			{
-				Vector2 min = world.Min + Vector2.one * 1.15f;
-				Vector2 max = world.Max - Vector2.one * 1.15f;
+				Vector2 min = (ArenaFloorVisual.Active != null ? ArenaFloorVisual.Active.WalkMin : world.Min) + Vector2.one * 1.15f;
+				Vector2 max = (ArenaFloorVisual.Active != null ? ArenaFloorVisual.Active.WalkMax : world.Max) - Vector2.one * 1.15f;
 				float fixedMin = vertical ? min.x : min.y;
 				float fixedMax = vertical ? max.x : max.y;
 				if (fixedValue < fixedMin || fixedValue > fixedMax) continue;

@@ -17,7 +17,8 @@ public static class ArcherTargeting
         Vector2 best = fallback.normalized;
         float bestScore = -1f;
         int limit = Mathf.Min(48, nearestFirst.Count);
-        int rays = weapon.Projectiles;
+        // Aim samples are bounded; actual projectile count is never truncated.
+        int rays = Mathf.Min(17, weapon.Projectiles);
         int[] rayHits = new int[rays];
         Vector2[] directions = new Vector2[rays];
         Vector2[] offsets = new Vector2[limit];
@@ -30,7 +31,7 @@ public static class ArcherTargeting
             aim = aim.sqrMagnitude < .0001f ? Vector2.right : aim.normalized;
             if (rotation > 0) aim = Quaternion.Euler(0, 0, rotation == 1 ? 8f : -8f) * (Vector3)aim;
             System.Array.Clear(rayHits, 0, rayHits.Length);
-            for (int i = 0; i < rays; i++) directions[i] = Quaternion.Euler(0, 0, FanOffset(i, rays)) * (Vector3)aim;
+            for (int i = 0; i < rays; i++) directions[i] = Quaternion.Euler(0, 0, FanOffset(rays == 1 ? 0 : Mathf.RoundToInt(i * (weapon.Projectiles - 1f) / (rays - 1)), weapon.Projectiles)) * (Vector3)aim;
             float score = 0f;
             for (int target = 0; target < limit; target++)
             {

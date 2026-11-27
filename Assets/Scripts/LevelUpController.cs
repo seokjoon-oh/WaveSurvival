@@ -15,17 +15,6 @@ public class LevelUpController : MonoBehaviour
     [SerializeField] private GameObject legacyShopPanel;
     [SerializeField] private GameObject legacyGoldText;
 
-    [Header("Upgrade limits (test values)")]
-    [SerializeField, Min(1)] private int attackMaxLevel = 5;
-    [SerializeField, Min(1)] private int attackSpeedMaxLevel = 5;
-    [SerializeField, Min(1)] private int caliberMaxLevel = 3;
-    [SerializeField, Min(1)] private int spreadMaxLevel = 3;
-    [SerializeField, Min(1)] private int healthMaxLevel = 5;
-    [SerializeField, Min(1)] private int moveMaxLevel = 5;
-    [SerializeField, Min(1)] private int pickupMaxLevel = 4;
-
-    [SerializeField, Min(1)] private int sizeMaxLevel = 5;
-    [SerializeField, Min(1)] private int experienceBonusMaxLevel = 5;
     private enum Upgrade { Attack, AttackSpeed, Caliber, Spread, Size, Thrust, Rank, Acquire, Health, Heal, Move, Pickup, ExperienceBonus, SkillCharge, Continue, Evolve }
     private struct Choice
     {
@@ -34,7 +23,7 @@ public class LevelUpController : MonoBehaviour
         public SurvivorClassKind WeaponKind;
         public Choice(Upgrade kind, int slot = -1, int build = 0, SurvivorClassKind weaponKind = SurvivorClassKind.Gunner) { Kind = kind; Slot = slot; Build = build; WeaponKind = weaponKind; }
     }
-    private readonly int[] levels = new int[18]; // Player upgrades only; weapon levels belong to each slot.
+    private readonly int[] levels = new int[18]; // Selection counts; weapon upgrades share one run profile.
     private readonly List<Choice> choices = new List<Choice>(3);
     private readonly List<Choice> eligible = new List<Choice>();
     private PlayerExperience experience;
@@ -43,11 +32,8 @@ public class LevelUpController : MonoBehaviour
     private PlayerMovement movement;
     private GameObject canvasRoot;
     private GameObject modal;
-    private GameObject hud;
-    private TMP_Text levelLabel;
     private TMP_Text heading;
     private TMP_Text ownedLabel;
-    private RectTransform experienceFill;
     private readonly Button[] buttons = new Button[3];
     private readonly TMP_Text[] cardLabels = new TMP_Text[3];
     private bool initialized;
@@ -111,13 +97,6 @@ public class LevelUpController : MonoBehaviour
         else if (SurvivorInput.GetKeyDown(KeyCode.Alpha3)) Choose(2);
     }
 
-    private void LateUpdate()
-    {
-        if (!initialized || hud == null) return;
-        var gm = GameManager.Instance;
-        hud.SetActive(gm != null && !gm.IsGameplayBlocked);
-    }
-
     private void OnExperienceChanged()
     {
         if (!initialized) return;
@@ -136,59 +115,23 @@ public class LevelUpController : MonoBehaviour
         modal.SetActive(true);
     }
 
-    private int MaxLevel(Upgrade item)
-    {
-        switch (item)
-        {
-            case Upgrade.Attack: return Mathf.Max(1, attackMaxLevel);
-            case Upgrade.AttackSpeed: return Mathf.Max(1, attackSpeedMaxLevel);
-            case Upgrade.Caliber: return Mathf.Max(1, caliberMaxLevel);
-            case Upgrade.Spread: return Mathf.Max(1, spreadMaxLevel);
-            case Upgrade.Size: return Mathf.Max(1, sizeMaxLevel);
-            case Upgrade.Thrust: return 3;
-            case Upgrade.Rank: return 5;
-            case Upgrade.Health: return Mathf.Max(1, healthMaxLevel);
-            case Upgrade.Move: return Mathf.Max(1, moveMaxLevel);
-            case Upgrade.Pickup: return Mathf.Max(1, pickupMaxLevel);
-            case Upgrade.ExperienceBonus: return Mathf.Max(1, experienceBonusMaxLevel);
-            case Upgrade.SkillCharge: return 3;
-            default: return 0;
-        }
-    }
-    private int CurrentLevel(Choice choice)
-    {
-        var w = attack.WeaponAt(choice.Slot);
-        if (w == null) return levels[(int)choice.Kind];
-        switch (choice.Kind)
-        {
-            case Upgrade.Attack: return w.DamageLevel;
-            case Upgrade.AttackSpeed: return w.SpeedLevel;
-            case Upgrade.Caliber: return w.Caliber;
-            case Upgrade.Spread: return w.Spread;
-            case Upgrade.Size: return w.SizeLevel;
-            case Upgrade.Thrust: return w.ThrustLevel;
-            case Upgrade.Rank: return w.Rank;
-            default: return 0;
-        }
-    }
-    private void AddWeaponChoice(Upgrade kind, int slot)
-    {
-        var item = new Choice(kind, slot);
-        if (CurrentLevel(item) < MaxLevel(kind)) eligible.Add(item);
-    }
+    private int CurrentLevel(Choice choice) => choice.Kind == Upgrade.Rank && attack.WeaponAt(0) != null ? attack.WeaponAt(0).Rank : levels[(int)choice.Kind];
     private void RollChoices()
     {
         choices.Clear(); eligible.Clear();
-        for (int slot = 0; slot < attack.WeaponCount; slot++)
+        // Exactly one card for each shared upgrade, regardless of weapon count.
+        for (int i = (int)Upgrade.Attack; i <= (int)Upgrade.Rank; i++)
         {
-            var w = attack.WeaponAt(slot);
-            AddWeaponChoice(Upgrade.Attack, slot);
-            if (w.Interval > .1001f) AddWeaponChoice(Upgrade.AttackSpeed, slot);
-            AddWeaponChoice(Upgrade.Caliber, slot); AddWeaponChoice(Upgrade.Spread, slot); AddWeaponChoice(Upgrade.Size, slot);
-            AddWeaponChoice(Upgrade.Rank, slot);
-            if (attack.EvolutionFor(slot) != null) eligible.Add(new Choice(Upgrade.Evolve, slot));
-            if (w.Kind == SurvivorClassKind.Knight && w.Choice == 3) AddWeaponChoice(Upgrade.Thrust, slot);
+            if ((Upgrade)i == Upgrade.Thrust)
+            {
+                bool knight = false;
+                for (int j = 0; j < attack.WeaponCount; j++) knight |= attack.WeaponAt(j).Kind == SurvivorClassKind.Knight;
+                if (!knight) continue;
+            }
+            eligible.Add(new Choice((Upgrade)i));
         }
+        for (int slot = 0; slot < attack.WeaponCount; slot++)
+            if (attack.EvolutionFor(slot) != null) eligible.Add(new Choice(Upgrade.Evolve, slot));
         if (experience.Level >= 3)
             for (int kind = 0; kind < 4; kind++)
             for (int build = 1; build <= 3; build++)
@@ -199,20 +142,20 @@ public class LevelUpController : MonoBehaviour
             var kind = (Upgrade)index;
             if (kind == Upgrade.Heal)
             { if (health.CurrentHealth < health.MaxHealth) eligible.Add(new Choice(kind)); }
-            else if (levels[index] < MaxLevel(kind) && (kind != Upgrade.SkillCharge || attack.Skills != null))
+            else if ((kind != Upgrade.SkillCharge || attack.Skills != null))
                 eligible.Add(new Choice(kind));
         }
         // Keep access to a second weapon reliable; it is still the player's choice to take it.
         var evolutions = eligible.FindAll(c => c.Kind == Upgrade.Evolve);
-        if (evolutions.Count > 0) { var e = evolutions[Random.Range(0,evolutions.Count)]; choices.Add(e); eligible.Remove(e); }
+        if (evolutions.Count > 0) { var e = evolutions[Random.Range(0,evolutions.Count)]; choices.Add(e); eligible.RemoveAll(c => c.Kind == Upgrade.Evolve); }
         var acquisitions = eligible.FindAll(c => c.Kind == Upgrade.Acquire);
         if (acquisitions.Count > 0)
         {
-            var offer = acquisitions[Random.Range(0, acquisitions.Count)]; choices.Add(offer); eligible.Remove(offer);
+            var offer = acquisitions[Random.Range(0, acquisitions.Count)]; choices.Add(offer); eligible.RemoveAll(c => c.Kind == Upgrade.Acquire);
         }
-        if (choices.Count == 0)
+        if (choices.Count < 3)
         {
-            var weaponChoices = eligible.FindAll(c => c.Slot >= 0);
+            var weaponChoices = eligible.FindAll(c => c.Kind <= Upgrade.Rank);
             if (weaponChoices.Count > 0)
             {
                 var offer = weaponChoices[Random.Range(0, weaponChoices.Count)]; choices.Add(offer); eligible.Remove(offer);
@@ -246,7 +189,7 @@ public class LevelUpController : MonoBehaviour
             case Upgrade.Attack: return "공격력";
             case Upgrade.AttackSpeed: return "공격 속도";
             case Upgrade.Caliber: return "무기 특성";
-            case Upgrade.Spread: return "다중 공격";
+            case Upgrade.Spread: return "분산 사격 · 연속 베기";
             case Upgrade.Size: return "공격 크기";
             case Upgrade.Thrust: return "직선 찌르기";
             case Upgrade.Rank: return "무기 숙련";
@@ -264,30 +207,26 @@ public class LevelUpController : MonoBehaviour
         var w = attack.WeaponAt(item.Slot);
         if (item.Kind == Upgrade.Evolve)
             return "<b>" + number + ". " + attack.EvolutionFor(item.Slot) + "</b>\n[연계 합성·진화]\n" + w.Name +
-                " 숙련 MAX + 다른 직업 무기 Lv.3\n\n피해 +3 · 간격 18% 감소\n크기 +30%p · 추가 발사 +1\n검은 피격 지점에 룬 충격파\n두 재료 무기·기존 강화 모두 유지";
+                " 숙련 Lv.5 이상 + 다른 직업 무기 Lv.3\n\n피해 +3 · 간격 18% 감소\n크기 +30%p · 추가 발사 +1\n검은 피격 지점에 룬 충격파\n두 재료 무기·기존 강화 모두 유지";
         if (item.Kind == Upgrade.Acquire)
         {
             var build = WeaponBuild.Get(item.WeaponKind, item.Build);
             return "<b>" + number + ". " + build.name + "</b>\n[" + SurvivorClassDefinition.ClassName(item.WeaponKind) +
                 "] " + (attack.WeaponCount + 1) + "번째 무기\n\n" + build.description +
-                "\n\n기존 무기·강화 유지 / 독립 자동 공격";
+                "\n\n기존 무기 유지 · 공통 강화 전부 계승";
         }
         int level = CurrentLevel(item);
-        string stage = item.Kind == Upgrade.Heal ? "반복 선택 가능" : item.Kind == Upgrade.Continue ? "모든 강화 완료" :
-            level + "/" + MaxLevel(item.Kind) + " → " + (level + 1) + "/" + MaxLevel(item.Kind);
+        string stage = item.Kind == Upgrade.Heal ? "반복 선택 가능" : "Lv." + level + " → Lv." + (level + 1) + " · 상한 없음";
         string effect;
         switch (item.Kind)
         {
-            case Upgrade.Attack: effect = "기본 타격 피해 +1\n" + w.Damage + " → " + (w.Damage + 1); break;
-            case Upgrade.AttackSpeed: effect = "공격 간격 15% 감소\n" + w.Interval.ToString("0.00") + "초 → " + Mathf.Max(.1f, w.Interval * .85f).ToString("0.00") + "초"; break;
-            case Upgrade.Caliber:
-                effect = w.Kind == SurvivorClassKind.Archer ? "관통 명중 수 +1\n" + w.Piercing + " → " + (w.Piercing + 1) :
-                    w.Kind == SurvivorClassKind.Mage ? "폭발 반경\n" + w.Blast.ToString("0.00") + " → " + (w.Blast + .35f * w.Size).ToString("0.00") :
-                    "기본 타격 피해 " + w.Damage + " → " + (w.Damage + 1) + (w.Kind == SurvivorClassKind.Knight ? "\n베기 각도 +10도" : "\n탄환 크기와 판정 범위 증가"); break;
-            case Upgrade.Spread: effect = w.Kind == SurvivorClassKind.Knight ? "한 공격의 베기 횟수\n" + (1 + w.Spread) + " → " + (2 + w.Spread) : "동시 발사 수\n" + w.Projectiles + " → " + (w.Projectiles + 1); break;
-            case Upgrade.Size: effect = "공격 크기 +15%p\n" + (w.Size * 100).ToString("0") + "% → " + ((w.Size + .15f) * 100).ToString("0") + "%\n그림과 실제 판정 함께 증가"; break;
-            case Upgrade.Thrust: effect = "3타 찌르기 강화\n사거리 배율 " + (1.6f + .2f * w.ThrustLevel).ToString("0.0") + " → " + (1.8f + .2f * w.ThrustLevel).ToString("0.0") + "\n피해 배율 " + (1.5f + .25f * w.ThrustLevel).ToString("0.00") + " → " + (1.75f + .25f * w.ThrustLevel).ToString("0.00"); break;
-            case Upgrade.Rank: effect = "피해 " + w.Damage + " → " + (w.Damage + 1) + "\n공격 간격 " + w.Interval.ToString("0.00") + "초 → " + Mathf.Max(.1f, w.Interval * .96f).ToString("0.00") + "초"; break;
+            case Upgrade.Attack: effect = "모든 무기의 기본 타격 피해 +1"; break;
+            case Upgrade.AttackSpeed: effect = "모든 무기의 공격 간격 감소\n누적 강화가 높을수록 증가 폭 완만"; break;
+            case Upgrade.Caliber: effect = "총·검: 피해 +1\n활: 관통 +1\n마법: 기본 폭발 반경 +0.35"; break;
+            case Upgrade.Spread: effect = "모든 원거리 무기: 발사 수 +1\n모든 검: 연속 베기 +1"; break;
+            case Upgrade.Size: effect = "모든 무기의 공격 크기 +15%p\n공격 효과와 실제 판정 함께 증가"; break;
+            case Upgrade.Thrust: effect = "모든 검의 3타 찌르기 활성화·강화\n기본 사거리 배율 +0.2 · 피해 배율 +0.25"; break;
+            case Upgrade.Rank: effect = "모든 무기 숙련 +1\n피해 +1 · 공격 간격 감소\n숙련 Lv.5부터 다른 직업 무기와 진화"; break;
             case Upgrade.Health: effect = "최대 체력과 현재 체력 +1\n최대 " + health.MaxHealth + " → " + (health.MaxHealth + 1); break;
             case Upgrade.Heal: effect = "현재 체력 최대 2 회복\n" + health.CurrentHealth + " → " + Mathf.Min(health.MaxHealth, health.CurrentHealth + 2); break;
             case Upgrade.Move: effect = "이동 속도 +0.35\n" + movement.MoveSpeed.ToString("0.00") + " → " + (movement.MoveSpeed + .35f).ToString("0.00"); break;
@@ -296,7 +235,7 @@ public class LevelUpController : MonoBehaviour
             case Upgrade.SkillCharge: effect = "게이지 획득량 +15%p\n" + (attack.Skills.ChargeMultiplier * 100).ToString("0") + "% → " + (attack.Skills.ChargeMultiplierAfterUpgrade * 100).ToString("0") + "%"; break;
             default: effect = "지금 선택할 강화가 없습니다.\n전투를 계속합니다."; break;
         }
-        string scope = w != null ? "[" + (item.Slot + 1) + ": " + w.Name + "]" : item.Kind == Upgrade.SkillCharge ? "[직업 스킬]" : "[공통]";
+        string scope = item.Kind <= Upgrade.Rank ? "[모든 장착 무기 · 이후 획득 무기]" : item.Kind == Upgrade.SkillCharge ? "[직업 스킬]" : "[캐릭터 공통]";
         return "<b>" + number + ". " + NameOf(item.Kind) + "</b>\n" + scope + "\n" + stage + "\n\n" + effect;
     }
     private void Choose(int index)
@@ -312,13 +251,13 @@ public class LevelUpController : MonoBehaviour
         if (item.Kind == Upgrade.Evolve && !attack.EvolveWeapon(item.Slot)) { RollChoices(); selecting = false; return; }
         switch (item.Kind)
         {
-            case Upgrade.Attack: w.AddDamage(1); break;
-            case Upgrade.AttackSpeed: w.ImproveSpeed(.15f); break;
-            case Upgrade.Caliber: w.AddCaliber(); break;
-            case Upgrade.Spread: w.AddSpread(); break;
-            case Upgrade.Size: w.AddSize(); break;
-            case Upgrade.Thrust: w.AddThrust(); break;
-            case Upgrade.Rank: w.UpgradeRank(); break;
+            case Upgrade.Attack: attack.IncreaseAttackDamage(1); break;
+            case Upgrade.AttackSpeed: attack.ImproveAttackSpeed(.15f); break;
+            case Upgrade.Caliber: attack.AddCaliber(); break;
+            case Upgrade.Spread: attack.AddSpread(); break;
+            case Upgrade.Size: attack.IncreaseAttackSize(); break;
+            case Upgrade.Thrust: attack.ImproveThrust(); break;
+            case Upgrade.Rank: attack.ImproveMastery(); break;
             case Upgrade.Health: health.IncreaseMaxHealth(1); break;
             case Upgrade.Heal: health.Heal(2); break;
             case Upgrade.Move: movement.IncreaseMoveSpeed(.35f); break;
@@ -338,14 +277,7 @@ public class LevelUpController : MonoBehaviour
         selecting = false;
     }
 
-    private void RefreshExperienceUI()
-    {
-        levelLabel.text = "Lv. " + experience.Level + "     EXP " +
-            experience.CurrentExperienceExact.ToString("0.##") + " / " + experience.RequiredExperience +
-            "   (획득 +" + experience.ExperienceBonusPercent + "%)";
-        experienceFill.anchorMax = new Vector2(
-            Mathf.Clamp01((float)experience.CurrentExperienceExact / experience.RequiredExperience), 1f);
-    }
+    private void RefreshExperienceUI() { }
 
     private void RefreshOwnedLabel()
     {
@@ -358,7 +290,7 @@ public class LevelUpController : MonoBehaviour
         if (attack.WeaponCount < PlayerAutoAttack.MaxWeapons) lines.Add("빈 슬롯 " + (PlayerAutoAttack.MaxWeapons - attack.WeaponCount) + "개 · Lv.3부터 직업 혼합 가능");
         var common = new List<string>();
         for (int i = (int)Upgrade.Health; i < (int)Upgrade.Continue; i++)
-            if ((Upgrade)i != Upgrade.Heal && levels[i] > 0) common.Add(NameOf((Upgrade)i) + " " + levels[i] + "/" + MaxLevel((Upgrade)i));
+            if ((Upgrade)i != Upgrade.Heal && levels[i] > 0) common.Add(NameOf((Upgrade)i) + " " + levels[i]);
         if (common.Count > 0) lines.Add(string.Join(" · ", common));
         ownedLabel.text = string.Join("\n", lines);
     }
@@ -400,17 +332,6 @@ public class LevelUpController : MonoBehaviour
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1280f, 720f);
         scaler.matchWidthOrHeight = 0.5f;
-
-        var hudRect = MakeRect("Progression HUD", canvasRoot.transform, Vector2.zero, Vector2.one);
-        hud = hudRect.gameObject;
-        var labelRect = MakeRect("Level and Experience", hudRect,
-            new Vector2(0.25f, 0.035f), new Vector2(0.75f, 0.075f));
-        levelLabel = MakeText(labelRect, 22, TextAlignmentOptions.Center);
-        var bar = MakeRect("Experience Bar", hudRect,
-            new Vector2(0.25f, 0.015f), new Vector2(0.75f, 0.03f));
-        MakeImage(bar, new Color(0.04f, 0.08f, 0.12f, 0.95f));
-        experienceFill = MakeRect("Fill", bar, Vector2.zero, Vector2.one);
-        MakeImage(experienceFill, new Color(0.25f, 0.85f, 0.95f));
 
         var overlay = MakeRect("Level Up Panel", canvasRoot.transform, Vector2.zero, Vector2.one);
         modal = overlay.gameObject;

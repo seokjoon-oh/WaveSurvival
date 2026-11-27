@@ -16,6 +16,8 @@ public class ClassSkillController : MonoBehaviour
     private bool wasInCombat;
     public float Gauge => gauge;
     public float ChargeMultiplier => 1f + .15f * chargeLevel;
+    public float ActiveFraction => activeRemaining > 0f ? Mathf.Clamp01(activeRemaining /
+        (attack != null && attack.CurrentClass == SurvivorClassKind.Knight ? knightDuration : gunnerDuration)) : volleysLeft / 3f;
     public float ActiveRemaining => activeRemaining;
     public bool IsCombatActive => wave != null && wave.IsCombatActive;
     private bool Alive => isActiveAndEnabled && attack != null && attack.IsConfigured && health != null && health.CurrentHealth > 0;
@@ -50,8 +52,8 @@ public class ClassSkillController : MonoBehaviour
         chargeLevel = volleysLeft = 0; wasInCombat = false;
         RecoverableArrow.ClearFor(this);
     }
-    public void ImproveChargeRate() { chargeLevel = Mathf.Min(3, chargeLevel + 1); }
-    public float ChargeMultiplierAfterUpgrade => 1f + .15f * Mathf.Min(3, chargeLevel + 1);
+    public void ImproveChargeRate() { chargeLevel++; }
+    public float ChargeMultiplierAfterUpgrade => 1f + .15f * (chargeLevel + 1);
     private void AddCharge(float amount)
     {
         if (!Alive || IsUsingSkill || amount <= 0f) return;

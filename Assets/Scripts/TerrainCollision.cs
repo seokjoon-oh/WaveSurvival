@@ -8,7 +8,12 @@ public static class TerrainCollision
     public static bool IsFree(Vector2 point,float radius)
     {
         var b=WorldBounds2D.Active;
-        if(b!=null && (point.x<b.Min.x+radius || point.x>b.Max.x-radius || point.y<b.Min.y+radius || point.y>b.Max.y-radius)) return false;
+        if(b!=null)
+        {
+            var arena=ArenaFloorVisual.Active;
+            Vector2 min=arena!=null?arena.WalkMin:b.Min,max=arena!=null?arena.WalkMax:b.Max;
+            if(point.x<min.x+radius||point.x>max.x-radius||point.y<min.y+radius||point.y>max.y-radius)return false;
+        }
         if(ArenaFloorVisual.Active!=null) foreach(var r in ArenaFloorVisual.Active.Obstacles) if(Expanded(r,radius).Contains(point)) return false;
         return true;
     }

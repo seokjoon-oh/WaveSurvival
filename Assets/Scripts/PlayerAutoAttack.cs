@@ -21,6 +21,7 @@ public class PlayerAutoAttack : MonoBehaviour
     [Header("Player projectile travel speed (does not change fire rate)")]
     [SerializeField, Range(0.25f, 1.5f)] private float projectileSpeedMultiplier = 0.85f;
     public const int MaxWeapons = 4;
+    private WeaponUpgradeProfile sharedUpgrades = new WeaponUpgradeProfile();
     private readonly List<EquippedWeapon> weapons = new List<EquippedWeapon>(MaxWeapons);
     private readonly List<EnemyChase> targets = new List<EnemyChase>();
     private KnightSustain sustain;
@@ -54,7 +55,7 @@ public class PlayerAutoAttack : MonoBehaviour
             kind == SurvivorClassKind.Archer ? SurvivorClassDefinition.ArcherDefaults() :
             kind == SurvivorClassKind.Mage ? SurvivorClassDefinition.MageDefaults() : SurvivorClassDefinition.GunnerDefaults();
         // Never replace slot zero: its identity and every upgrade survive acquisition.
-        var weapon = new EquippedWeapon(kind, d.damage, StartingInterval(kind, d), d.attackRange, d.projectileSpeed);
+        var weapon = new EquippedWeapon(kind, d.damage, StartingInterval(kind, d), d.attackRange, d.projectileSpeed, sharedUpgrades);
         weapon.Specialize(choice); weapon.Timer = .18f; weapons.Add(weapon);
         RefreshWeaponVisuals(); return true;
     }
@@ -84,7 +85,7 @@ public class PlayerAutoAttack : MonoBehaviour
         for (int i = 0; i < weapons.Count; i++)
             weaponVisual.SetSlot(i, weapons[i].Kind, weapons[i].Choice, weapons[i].SwordStyle, weapons[i].Size);
     }
-    // Existing scene events and class UI address slot 1. Upgrade cards use an explicit slot.
+    // Upgrade entry points mutate the shared profile once, including future acquisitions.
     public int SwordStyle => First != null ? First.SwordStyle : 0;
     public int ThrustLevel => First != null ? First.ThrustLevel : 0;
     public int BuildChoice => First != null ? First.Choice : 0;
@@ -99,7 +100,7 @@ public class PlayerAutoAttack : MonoBehaviour
     public int EffectiveAttackDamage => First != null ? First.Damage : attackDamage;
     public int DamageAfterUpgrade(int added) => EffectiveAttackDamage + added;
     public float BaseAttackInterval => First != null ? First.Interval : attackInterval;
-    public float AttackInterval => Mathf.Max(.1f, BaseAttackInterval * (skills != null ? skills.AttackIntervalScale : 1f));
+    public float AttackInterval => BaseAttackInterval * (skills != null ? skills.AttackIntervalScale : 1f);
     public float AttackRange => First != null ? First.Range : attackRange;
     public int PiercingHits => First != null ? First.Piercing : 1;
     public float ExplosionRadius => First != null ? First.Blast : 0f;
@@ -108,11 +109,12 @@ public class PlayerAutoAttack : MonoBehaviour
     public string ProjectileName => CurrentClass == SurvivorClassKind.Knight ? "검" : CurrentClass == SurvivorClassKind.Archer ? "화살" : CurrentClass == SurvivorClassKind.Mage ? "마법탄" : "총알";
     public string CaliberUpgradeName => CurrentClass == SurvivorClassKind.Knight ? "검술 숙련" : CurrentClass == SurvivorClassKind.Archer ? "관통 화살" : CurrentClass == SurvivorClassKind.Mage ? "폭발 범위" : "탄두 강화";
     public string SpreadUpgradeName => CurrentClass == SurvivorClassKind.Knight ? "연속 베기" : CurrentClass == SurvivorClassKind.Archer ? "다중 화살" : CurrentClass == SurvivorClassKind.Mage ? "다중 마법탄" : "분산 사격";
-    public string CaliberUpgradeDescription => "선택한 무기의 " + CaliberUpgradeName + " 강화";
+    public string CaliberUpgradeDescription => "모든 무기의 계열별 특성 강화";
     public void ChooseBuild(int choice) { AcquireWeapon(choice); }
     public void ChooseSwordStyle(int style) { if (CurrentClass == SurvivorClassKind.Knight) AcquireWeapon(style); }
+    public void ImproveMastery() { First?.UpgradeRank(); RefreshAttackTimer(); }
     public void ImproveThrust() { First?.AddThrust(); }
-    public void ImproveAttackSpeed(float fraction) { First?.ImproveSpeed(fraction); }
+    public void ImproveAttackSpeed(float fraction) { First?.ImproveSpeed(fraction); RefreshAttackTimer(); }
     public void AddCaliber() { First?.AddCaliber(); }
     public void AddSpread() { First?.AddSpread(); }
     public void IncreaseAttackDamage(int amount) { First?.AddDamage(amount); }
@@ -157,7 +159,8 @@ public class PlayerAutoAttack : MonoBehaviour
         definition.Validate(); CurrentClass = kind;
         attackDamage = definition.damage; attackInterval = StartingInterval(kind, definition);
         attackRange = definition.attackRange; projectileSpeed = definition.projectileSpeed;
-        weapons.Clear(); weapons.Add(new EquippedWeapon(kind, attackDamage, attackInterval, attackRange, projectileSpeed));
+        sharedUpgrades = new WeaponUpgradeProfile();
+        weapons.Clear(); weapons.Add(new EquippedWeapon(kind, attackDamage, attackInterval, attackRange, projectileSpeed, sharedUpgrades));
         if (sustain != null) sustain.ResetForRun();
         if (skills != null) skills.ResetForRun();
         classConfigured = true;
@@ -165,7 +168,7 @@ public class PlayerAutoAttack : MonoBehaviour
         RefreshWeaponVisuals();
     }
     private float TravelSpeed(EquippedWeapon w) => Mathf.Max(.1f, w.Speed * Mathf.Clamp(projectileSpeedMultiplier, .25f, 1.5f));
-    private float IntervalFor(EquippedWeapon w) => Mathf.Max(.1f, w.Interval * (skills != null && w.Kind == CurrentClass ? skills.AttackIntervalScale : 1f));
+    private float IntervalFor(EquippedWeapon w) => w.Interval * (skills != null && w.Kind == CurrentClass ? skills.AttackIntervalScale : 1f);
     private void SwingSword(EquippedWeapon w, int slot, Vector2 direction, bool finisher = false)
     {
         if (weaponVisual != null) weaponVisual.FireSlot(slot, direction);
@@ -194,14 +197,20 @@ public class PlayerAutoAttack : MonoBehaviour
     }
     private void TickWeapon(EquippedWeapon w, int slot)
     {
-        // Timers and queued slashes belong to this slot; the other slot keeps ticking.
+        // Keep extra slashes within the same attack period. A per-frame budget
+        // carries excess work forward instead of discarding high-level upgrades.
+        w.Timer -= Time.deltaTime;
         if (w.ComboLeft > 0)
         {
             w.ComboTimer -= Time.deltaTime;
-            if (w.ComboTimer <= 0f) { SwingSword(w, slot, w.ComboDirection); w.ComboLeft--; w.ComboTimer = .20f; }
-            return;
+            int budget = 8;
+            while (w.ComboTimer <= 0f && w.ComboLeft > 0 && budget-- > 0)
+            {
+                SwingSword(w, slot, w.ComboDirection); w.ComboLeft--;
+                w.ComboTimer += Mathf.Min(.12f, IntervalFor(w) * .35f / Mathf.Max(1,w.Spread));
+            }
+            if (w.ComboLeft > 0) return;
         }
-        w.Timer -= Time.deltaTime;
         if (w.Timer > 0f) return;
         float range = w.Kind == SurvivorClassKind.Knight ? w.MeleeReach : w.Range;
         if (w.Kind == SurvivorClassKind.Knight && w.ThrustLevel > 0 && (w.Sequence + 1) % 3 == 0)
@@ -216,7 +225,7 @@ public class PlayerAutoAttack : MonoBehaviour
             w.ComboDirection = direction; w.Sequence++;
             w.SustainWindow = sustain != null && CurrentClass == SurvivorClassKind.Knight ? sustain.NewAttack() : null;
             SwingSword(w, slot, direction, w.Sequence % 3 == 0);
-            w.ComboLeft = w.Spread; w.ComboTimer = .20f;
+            w.ComboLeft = w.Spread; w.ComboTimer = Mathf.Min(.12f, IntervalFor(w) * .35f / Mathf.Max(1,w.Spread));
         }
         else
         {

@@ -1,93 +1,112 @@
-using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
+[DisallowMultipleComponent]
 public class ExpeditionHUD : MonoBehaviour
 {
     private PlayerHealth health;
     private PlayerAutoAttack attack;
+    private PlayerExperience experience;
     private GameObject root, content;
-    private RectTransform hearts;
-    private Image flash;
-    private TMP_Text regionBanner;
-    private int lastRegion=-1;
-    private float bannerTime;
-    private float flashTime;
-    private readonly List<HeartGlyph> cells=new List<HeartGlyph>();
-    private readonly TMP_Text[] weaponLabels=new TMP_Text[4];
-    private readonly Image[] weaponColors=new Image[4];
-    private static readonly Color[] colors={new Color(.95f,.75f,.4f),new Color(.55f,.85f,.42f),new Color(.72f,.58f,.96f),new Color(.5f,.8f,.95f)};
+    private RectTransform hpFill, damageTrail, skillFill, xpFill;
+    private Image hpImage, skillImage, flash;
+    private TMP_Text title, hpLabel, skillLabel, xpLabel, regionBanner;
+    private readonly TMP_Text[] weaponLabels = new TMP_Text[4];
+    private readonly Image[] weaponIcons = new Image[4];
+    private readonly Image[] weaponColors = new Image[4];
+    private readonly int[] iconKeys = {-1,-1,-1,-1};
+    private int lastRegion = -1;
+    private float bannerTime, flashTime, trailRatio = 1f;
+    private static readonly Color Gold = new Color(.62f,.51f,.30f);
     private void Start()
     {
-        health=GetComponent<PlayerHealth>();attack=GetComponent<PlayerAutoAttack>();
+        health=GetComponent<PlayerHealth>(); attack=GetComponent<PlayerAutoAttack>(); experience=GetComponent<PlayerExperience>();
         root=new GameObject("Expedition HUD",typeof(RectTransform),typeof(Canvas),typeof(CanvasScaler));
-        var c=root.GetComponent<Canvas>();c.renderMode=RenderMode.ScreenSpaceOverlay;c.sortingOrder=55;
-        var scaler=root.GetComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution=new Vector2(1280,720);scaler.matchWidthOrHeight=.5f;
+        var canvas=root.GetComponent<Canvas>(); canvas.renderMode=RenderMode.ScreenSpaceOverlay; canvas.sortingOrder=45;
+        var scaler=root.GetComponent<CanvasScaler>(); scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution=new Vector2(1280,720); scaler.matchWidthOrHeight=.5f;
         content=Rect("Vitals and Loadout",root.transform,Vector2.zero,Vector2.one).gameObject;
-        hearts=Rect("Hearts",content.transform,new Vector2(.29f,.915f),new Vector2(.71f,.983f));
+        var panel=Rect("Character Vitals",content.transform,new Vector2(.022f,.777f),new Vector2(.305f,.98f));
+        Paint(panel,new Color(.025f,.032f,.04f,.84f));
+        title=Label("Character",panel,new Vector2(.045f,.80f),new Vector2(.96f,.98f),20,TextAlignmentOptions.MidlineLeft);
+        hpFill=Bar(panel,"Health",.57f,.77f,new Color(.69f,.12f,.15f),out hpImage,out hpLabel);
+        damageTrail=Rect("Recent Damage",hpFill.parent,Vector2.zero,Vector2.one); Paint(damageTrail,new Color(.94f,.68f,.35f));
+        damageTrail.SetSiblingIndex(0); // Behind current HP, visible only over the recently lost portion.
+        skillFill=Bar(panel,"Skill",.32f,.50f,new Color(.19f,.48f,.72f),out skillImage,out skillLabel);
+        Image unused;
+        xpFill=Bar(panel,"Experience",.07f,.25f,new Color(.65f,.53f,.26f),out unused,out xpLabel);
         for(int i=0;i<4;i++)
         {
-            float x=.23f+i*.135f;
-            var box=Rect("Weapon "+i,content.transform,new Vector2(x,.082f),new Vector2(x+.13f,.145f));
-            var bg=box.gameObject.AddComponent<Image>();bg.color=new Color(.045f,.055f,.075f,.94f);bg.raycastTarget=false;
-            weaponColors[i]=Rect("Accent",box,Vector2.zero,new Vector2(.025f,1)).gameObject.AddComponent<Image>();weaponColors[i].raycastTarget=false;
-            weaponLabels[i]=Rect("Label",box,new Vector2(.05f,.06f),new Vector2(.97f,.94f)).gameObject.AddComponent<TextMeshProUGUI>();
-            var label=weaponLabels[i];label.font=SurvivorUIFont.Resolve(TMP_Settings.defaultFontAsset);label.fontSize=18;label.enableAutoSizing=true;label.fontSizeMin=13;label.fontSizeMax=18;label.alignment=TextAlignmentOptions.Center;label.raycastTarget=false;
+            float left=.29f+i*.105f;
+            var box=Rect("Weapon "+(i+1),content.transform,new Vector2(left,.025f),new Vector2(left+.10f,.115f));
+            Paint(box,new Color(.035f,.043f,.052f,.94f));
+            weaponColors[i]=Paint(Rect("Rule",box,new Vector2(0,.96f),Vector2.one),Gold);
+            var iconRect=Rect("Icon",box,new Vector2(.04f,.27f),new Vector2(.38f,.92f));
+            weaponIcons[i]=Paint(iconRect,Color.white); weaponIcons[i].preserveAspect=true;
+            weaponLabels[i]=Label("Name",box,new Vector2(.40f,.12f),new Vector2(.97f,.91f),16,TextAlignmentOptions.MidlineLeft);
         }
-        regionBanner=Rect("Region Banner",content.transform,new Vector2(.20f,.72f),new Vector2(.80f,.84f)).gameObject.AddComponent<TextMeshProUGUI>();
-        regionBanner.font=SurvivorUIFont.Resolve(TMP_Settings.defaultFontAsset);regionBanner.fontSize=30;
-        regionBanner.alignment=TextAlignmentOptions.Center;regionBanner.raycastTarget=false;
-        regionBanner.enableAutoSizing=true;regionBanner.fontSizeMin=18;regionBanner.fontSizeMax=30;
-        var shade=regionBanner.gameObject.AddComponent<Shadow>();shade.effectColor=Color.black;shade.effectDistance=new Vector2(2,-2);
-        // A narrow edge flash avoids covering the aiming area.
-        var edge=Rect("Damage Edge",root.transform,new Vector2(0,0),new Vector2(1,.012f));
-        flash=edge.gameObject.AddComponent<Image>();flash.color=Color.clear;flash.raycastTarget=false;
-        MobileSafeArea.Attach(c);
+        regionBanner=Label("Region Banner",content.transform,new Vector2(.22f,.72f),new Vector2(.78f,.84f),28,TextAlignmentOptions.Center);
+        var shadow=regionBanner.gameObject.AddComponent<Shadow>();shadow.effectColor=Color.black;shadow.effectDistance=new Vector2(2,-2);
+        flash=Paint(Rect("Damage Edge",root.transform,Vector2.zero,new Vector2(1,.012f)),Color.clear);
+        MobileSafeArea.Attach(canvas);
     }
-    public void Hit(){flashTime=.28f;}
+    public void Hit(){flashTime=.45f;}
     private void LateUpdate()
     {
-        if(root==null||health==null)return;var gm=GameManager.Instance;
-        bool show=gm!=null&&!gm.IsGameplayBlocked&&attack!=null&&attack.IsConfigured;
+        if(root==null||health==null||attack==null)return;
+        var gm=GameManager.Instance;
+        bool show=gm!=null&&!gm.IsGameplayBlocked&&attack.IsConfigured;
         content.SetActive(show);
         if(gm!=null&&gm.HealthLabel!=null)gm.HealthLabel.enabled=false;
-        var arena=ArenaFloorVisual.Active;
-        if(arena!=null && lastRegion!=arena.Region)
+        float ratio=(float)health.CurrentHealth/Mathf.Max(1,health.MaxHealth);
+        if(ratio>=trailRatio)trailRatio=ratio;
+        else if(flashTime<=.15f)trailRatio=Mathf.MoveTowards(trailRatio,ratio,Time.deltaTime*.65f);
+        Fill(hpFill,ratio);Fill(damageTrail,trailRatio);
+        hpImage.color=ratio<=.3f?new Color(.85f,.16f,.15f):new Color(.69f,.12f,.15f);
+        hpLabel.text="HP   "+health.CurrentHealth+" / "+health.MaxHealth;
+        title.text=SurvivorClassDefinition.ClassName(attack.CurrentClass)+(experience!=null?"   Lv. "+experience.Level:"");
+        var skill=attack.Skills;
+        Fill(skillFill,skill!=null?(skill.IsUsingSkill?skill.ActiveFraction:skill.Gauge/100f):0);
+        skillLabel.text=skill!=null?skill.SkillName+"   "+skill.Status:"스킬";
+        skillImage.color=skill!=null&&skill.Gauge>=100?new Color(.39f,.73f,.91f):new Color(.19f,.48f,.72f);
+        if(experience!=null)
         {
-            lastRegion=arena.Region;bannerTime=4f;
-            regionBanner.text=(lastRegion+1)+"지역 · "+arena.RegionName+(lastRegion==1?"\n<size=20>장비·성장 유지 · 체력 최대 2 회복</size>":"\n<size=20>기본 무기를 지키고 조합을 완성하세요</size>");
-        }
-        if(show)bannerTime=Mathf.Max(0,bannerTime-Time.deltaTime);
-        regionBanner.color=new Color(1f,.87f,.6f,Mathf.Clamp01(bannerTime));
-        if(cells.Count!=health.MaxHealth)RebuildHearts();
-        float pulse=health.CurrentHealth<=2?.85f+.15f*Mathf.Sin(Time.unscaledTime*6):1f;
-        for(int i=0;i<cells.Count;i++)
-        {
-            cells[i].color=i<health.CurrentHealth?new Color(1f,.28f,.32f,pulse):new Color(.22f,.25f,.30f,1f);
-            cells[i].rectTransform.localScale=Vector3.one*(i<health.CurrentHealth?1f: .88f);
+            Fill(xpFill,(float)experience.CurrentExperienceExact/Mathf.Max(1,experience.RequiredExperience));
+            xpLabel.text="EXP   "+experience.CurrentExperienceExact.ToString("0.#")+" / "+experience.RequiredExperience;
         }
         for(int i=0;i<4;i++)
         {
-            var w=attack!=null?attack.WeaponAt(i):null;
-            weaponLabels[i].text=w==null?"빈 슬롯":w.Name+"\n"+(w.Evolved?"진화": "숙련 "+w.Rank+"/5");
-            weaponColors[i].color=w==null?new Color(.2f,.24f,.28f):colors[(int)w.Kind];
+            var w=attack.WeaponAt(i); int key=w==null?-1:(int)w.Kind*4+w.Choice;
+            if(key!=iconKeys[i]){iconKeys[i]=key;weaponIcons[i].sprite=w==null?null:ExpeditionArt.Cell("WeaponAtlas",4,4,w.Choice,(int)w.Kind,1);}
+            weaponIcons[i].enabled=w!=null;
+            weaponLabels[i].text=w==null?"빈 슬롯":w.Name+"\n<size=12>"+(w.Evolved?"진화 · ":"")+"Lv."+w.Rank+"</size>";
+            weaponColors[i].color=w!=null&&w.Evolved?new Color(.4f,.82f,.83f):Gold;
         }
-        if(show)flashTime=Mathf.Max(0,flashTime-Time.deltaTime);
-        flash.color=new Color(1,.2f,.22f,show?flashTime/.28f*.8f:0);
+        var arena=ArenaFloorVisual.Active;
+        if(arena!=null&&lastRegion!=arena.Region)
+        {lastRegion=arena.Region;bannerTime=3.5f;regionBanner.text=(lastRegion+1)+"지역 · "+arena.RegionName;}
+        if(show){bannerTime=Mathf.Max(0,bannerTime-Time.deltaTime);flashTime=Mathf.Max(0,flashTime-Time.deltaTime);}
+        regionBanner.color=new Color(1,.88f,.65f,Mathf.Clamp01(bannerTime));
+        flash.color=new Color(1,.2f,.22f,show?flashTime/.45f*.8f:0);
     }
-    private void RebuildHearts()
+    private static void Fill(RectTransform fill,float ratio){fill.anchorMax=new Vector2(Mathf.Clamp01(ratio),1);}
+    private static RectTransform Bar(Transform parent,string name,float bottom,float top,Color color,out Image image,out TMP_Text label)
     {
-        foreach(var h in cells)Destroy(h.gameObject);cells.Clear();int count=Mathf.Max(1,health.MaxHealth);
-        int columns=Mathf.Min(count,12),rows=Mathf.CeilToInt(count/12f);float size=Mathf.Min(38f,48f/rows);
-        for(int i=0;i<count;i++)
-        {
-            var r=Rect("Heart "+i,hearts,Vector2.one*.5f,Vector2.one*.5f);r.sizeDelta=new Vector2(size,size);
-            r.anchoredPosition=new Vector2((i%12-(columns-1)*.5f)*(size+4),(rows-1)*size*.5f-(i/12)*size);
-            var h=r.gameObject.AddComponent<HeartGlyph>();h.raycastTarget=false;cells.Add(h);
-        }
+        var border=Rect(name,parent,new Vector2(.045f,bottom),new Vector2(.955f,top));Paint(border,Gold);
+        var track=Rect("Track",border,Vector2.zero,Vector2.one);track.offsetMin=new Vector2(2,2);track.offsetMax=new Vector2(-2,-2);Paint(track,new Color(.07f,.065f,.06f));
+        var fill=Rect("Fill",track,Vector2.zero,Vector2.one);image=Paint(fill,color);
+        label=Label("Value",border,new Vector2(.025f,0),new Vector2(.975f,1),16,TextAlignmentOptions.MidlineLeft);
+        var shadow=label.gameObject.AddComponent<Shadow>();shadow.effectColor=Color.black;shadow.effectDistance=new Vector2(1,-1);
+        return fill;
     }
+    private static TMP_Text Label(string name,Transform parent,Vector2 min,Vector2 max,int size,TextAlignmentOptions align)
+    {
+        var t=Rect(name,parent,min,max).gameObject.AddComponent<TextMeshProUGUI>();
+        t.font=SurvivorUIFont.Resolve(TMP_Settings.defaultFontAsset);t.fontSize=size;t.enableAutoSizing=true;t.fontSizeMin=11;t.fontSizeMax=size;
+        t.alignment=align;t.raycastTarget=false;t.color=new Color(.94f,.91f,.83f);return t;
+    }
+    private static Image Paint(RectTransform rect,Color color){var i=rect.gameObject.AddComponent<Image>();i.color=color;i.raycastTarget=false;return i;}
     private static RectTransform Rect(string name,Transform parent,Vector2 min,Vector2 max)
     {var go=new GameObject(name,typeof(RectTransform));go.transform.SetParent(parent,false);var r=(RectTransform)go.transform;r.anchorMin=min;r.anchorMax=max;r.offsetMin=r.offsetMax=Vector2.zero;return r;}
     private void OnDisable(){if(root!=null)root.SetActive(false);}
