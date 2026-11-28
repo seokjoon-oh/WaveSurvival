@@ -16,6 +16,9 @@ public static class CombatFeedbackPolicy
         if (kind == EncounterPatterns.Kind.FlankDash) return 5.5f;
         if (kind == EncounterPatterns.Kind.Dash) return DashReach(role, region) - .4f;
         if (kind == EncounterPatterns.Kind.Leap) return boss ? 6.5f : 5f;
+        if (kind == EncounterPatterns.Kind.ShockwaveRing) return 6.8f;
+        if (kind == EncounterPatterns.Kind.CrossBeam) return 9.0f;
+        if (kind == EncounterPatterns.Kind.RandomScatter) return 8.5f;
         if (kind == EncounterPatterns.Kind.FlameZone || kind == EncounterPatterns.Kind.StaggerSlam) return boss ? 7.5f : 5.5f;
         if (role == 'H') return 2.5f;
         return boss ? 7.2f : 6f;

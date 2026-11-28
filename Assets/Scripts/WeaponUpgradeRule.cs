@@ -1,6 +1,7 @@
 using UnityEngine;
 
 // Data-driven per-weapon upgrade policy for all 20 weapons and future 24/28-weapon expansions.
+// Filler upgrades (ProjectileSpeed, single-target bullet/arrow Size) are excluded so every level-up feels impactful.
 public static class WeaponUpgradeRule
 {
     public enum StatKind { Attack, AttackSpeed, Caliber, Spread, Size, Thrust, ProjectileSpeed }
@@ -9,8 +10,10 @@ public static class WeaponUpgradeRule
     {
         if (w == null) return false;
         if (stat == StatKind.Attack || stat == StatKind.AttackSpeed) return true;
+        // Remove low-impact ProjectileSpeed filler from all individual weapon pools.
+        if (stat == StatKind.ProjectileSpeed) return false;
 
-        // Chain Lightning: Spread is Chain Targets, Size is Chain Range. No duplicate Caliber, no ProjectileSpeed.
+        // Chain Lightning: Spread is Chain Targets, Size is Chain Range. No duplicate Caliber.
         if (w.AttackType == WeaponAttackType.ChainLightning)
             return stat == StatKind.Spread || stat == StatKind.Size;
 
@@ -18,25 +21,31 @@ public static class WeaponUpgradeRule
         if (w.AttackType == WeaponAttackType.Reaper)
             return stat == StatKind.Spread || stat == StatKind.Size;
 
-        // Sniper Rifle: high-impact single shot identity; exclude Spread.
+        // Sniper Rifle: high-impact single shot identity; exclude Spread and Size.
         if (w.Kind == SurvivorClassKind.Gunner && w.Choice == 2)
-            return stat == StatKind.Caliber || stat == StatKind.ProjectileSpeed;
+            return stat == StatKind.Caliber;
 
-        // Knight melee weapons: Thrust is strictly exclusive to Rapier (Choice == 3).
+        // Rocket Launcher: AoE weapon keeps Size (blast scale), Caliber (blast radius), Spread (extra rockets).
+        if (w.AttackType == WeaponAttackType.Rocket)
+            return stat == StatKind.Caliber || stat == StatKind.Spread || stat == StatKind.Size;
+
+        // Knight melee weapons: Thrust is strictly exclusive to Rapier (Choice == 3); Size scales melee reach.
         if (w.Kind == SurvivorClassKind.Knight)
         {
-            if (stat == StatKind.ProjectileSpeed) return false;
             if (stat == StatKind.Thrust) return w.Choice == 3;
             if (stat == StatKind.Caliber && w.Choice == 3) return false;
             return stat == StatKind.Caliber || stat == StatKind.Spread || stat == StatKind.Size;
         }
 
-        // All other ranged weapons (Gunner/Archer/Mage).
-        if (stat == StatKind.Thrust) return false;
-        return true;
+        // Mage AoE weapons: Caliber (blast radius), Spread (multishot), Size (blast scale).
+        if (w.Kind == SurvivorClassKind.Mage)
+            return stat == StatKind.Caliber || stat == StatKind.Spread || stat == StatKind.Size;
+
+        // Gunner bullets & Archer arrows: exclude low-impact Size; keep Caliber (damage/piercing/poison) & Spread.
+        return stat == StatKind.Caliber || stat == StatKind.Spread;
     }
 
-    // Slow heavy-hitter weapons gain 2x damage steps on individual Attack upgrades so they keep pace with rapid-fire builds.
+    // Slow heavy-hitter weapons gain higher damage steps on individual Attack upgrades so they keep pace with rapid-fire builds.
     public static int IndividualAttackSteps(EquippedWeapon w)
     {
         if (w == null) return 2;
@@ -74,9 +83,8 @@ public static class WeaponUpgradeRule
                 if (w.AttackType == WeaponAttackType.Reaper) return "회전 공격 범위";
                 if (w.Kind == SurvivorClassKind.Knight) return w.Choice == 2 ? "넓은 베기 범위" : "베기 범위";
                 if (w.AttackType == WeaponAttackType.Rocket) return "로켓 폭발 크기";
-                if (w.Kind == SurvivorClassKind.Archer) return "화살 크기";
-                if (w.Kind == SurvivorClassKind.Mage) return "마법 크기";
-                return "탄환 크기";
+                if (w.Kind == SurvivorClassKind.Mage) return "폭발 크기";
+                return "공격 크기";
             case StatKind.Caliber:
                 if (w.AttackType == WeaponAttackType.PoisonArrow) return "맹독 강화";
                 if (w.AttackType == WeaponAttackType.Rocket) return "폭발 범위";
@@ -85,10 +93,6 @@ public static class WeaponUpgradeRule
                 if (w.Kind == SurvivorClassKind.Archer) return "관통 화살";
                 if (w.Kind == SurvivorClassKind.Mage) return "폭발 범위";
                 return "탄두 강화";
-            case StatKind.ProjectileSpeed:
-                if (w.Kind == SurvivorClassKind.Archer) return "화살 속도";
-                if (w.Kind == SurvivorClassKind.Mage) return "마법탄 속도";
-                return "탄속";
             case StatKind.Thrust:
                 return "직선 찌르기 강화";
             default:

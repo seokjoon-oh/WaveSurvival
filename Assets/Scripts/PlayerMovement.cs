@@ -10,7 +10,7 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField] private bool limitToWorldBounds = true;
     [SerializeField] private WorldBounds2D worldBounds;
     private PlayerFacing facing;
-    public float MoveSpeed => moveSpeed * RiftGamble.MoveScale;
+    public float MoveSpeed => moveSpeed * RiftGamble.MoveScale * FieldPowerupState.MoveSpeedScale;
 
     public void SetStartingMoveSpeed(float value)
     {

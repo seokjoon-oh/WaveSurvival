@@ -86,6 +86,9 @@ public static class FeedbackPhase15Validation
             Require(EncounterPatterns.Choose('M', 1, 2) == EncounterPatterns.Kind.FlameZone, "Region 1 midboss flame zone");
             Require(EncounterPatterns.Choose('B', 0, 3) == EncounterPatterns.Kind.SpiralNova, "Region 0 boss spiral nova");
             Require(EncounterPatterns.Choose('B', 1, 3) == EncounterPatterns.Kind.FlameZone, "Region 1 boss flame zone");
+            Require(EncounterPatterns.Choose('B', 0, 4) == EncounterPatterns.Kind.ShockwaveRing, "Region 0 boss shockwave ring");
+            Require(EncounterPatterns.Choose('B', 1, 4) == EncounterPatterns.Kind.CrossBeam, "Region 1 boss cross beam");
+            Require(!WeaponUpgradeRule.Allows(sniper, WeaponUpgradeRule.StatKind.ProjectileSpeed), "Filler ProjectileSpeed must be excluded");
 
             Debug.Log("Phase 15 DATA CHECK PASSED. Unity compile, Play mode, WebGL frame-time, and mobile touch checks remain required.");
         }

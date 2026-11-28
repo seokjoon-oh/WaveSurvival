@@ -334,8 +334,7 @@ public class LevelUpController : MonoBehaviour
             foreach (var kind in new[] { Upgrade.Attack, Upgrade.AttackSpeed, Upgrade.Size,
                 Upgrade.Health, Upgrade.Move, Upgrade.ExperienceBonus })
                 eligible.Add(new Choice(kind));
-            for (int slot = 0; slot < attack.WeaponCount; slot++)
-                if (attack.WeaponAt(slot).Kind != SurvivorClassKind.Knight && attack.WeaponAt(slot).AttackType != WeaponAttackType.ChainLightning) { eligible.Add(new Choice(Upgrade.ProjectileSpeed)); break; }
+
             if (RewardPower == 1 && !GetComponent<RiftGamble>().Owned && Random.value < .15f)
                 choices.Add(new Choice(Upgrade.Gamble));
             if (health.CurrentHealth < health.MaxHealth) eligible.Add(new Choice(Upgrade.Heal));

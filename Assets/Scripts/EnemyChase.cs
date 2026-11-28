@@ -182,6 +182,8 @@ public class EnemyChase : MonoBehaviour
         // 보상 지급 전에 사망 상태로 바꿔 중복 처리를 막는다.
         isDead = true;
         FieldRecovery.TryDrop(transform.position);
+        if (EncounterRegion == 1 && (EncounterRole == 'H' || EncounterRole == 'J') && playerHealth != null)
+            DeathNovaHazard.Spawn(transform.position, 1.85f, 0.78f, playerHealth);
         Killed?.Invoke(this);
         if (grantsEncounterReward && PlayerExperience.Active != null && (EncounterRole == 'M' || EncounterRole == 'B'))
             PlayerExperience.Active.GrantReward(EncounterRole == 'B' ? "보스 처치" : "중간보스 처치", EncounterRole == 'B' ? 2 : 1);

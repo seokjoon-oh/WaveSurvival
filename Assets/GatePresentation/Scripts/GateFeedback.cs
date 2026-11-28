@@ -111,7 +111,8 @@ public class GateFeedback : MonoBehaviour
         float emphasis = kind == DamageVisualKind.Poison ? .82f
             : kind == DamageVisualKind.Skill ? 1.32f
             : kind == DamageVisualKind.Heavy ? 1.16f : 1f;
-        instance.Add(at, CombatNumbers.Format(n), color, false, emphasis);
+        string labelText = kind == DamageVisualKind.Poison ? "독 " + CombatNumbers.Format(n) : CombatNumbers.Format(n);
+        instance.Add(at, labelText, color, false, emphasis);
     }
 
     public static void Kill(Vector3 at, int gold)

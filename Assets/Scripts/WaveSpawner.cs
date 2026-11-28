@@ -494,7 +494,11 @@ public class WaveSpawner : MonoBehaviour
         {
             WaveTuning tuning = Tuning(Mathf.Clamp(currentWave - 1, 0, totalWaves - 1));
             float healthScale = kind == 'J' ? 1.8f : kind == 'U' ? 1.35f : kind == 'V' ? 1.1f : kind == 'D' ? 1.2f : kind == 'F' ? 1f : kind == 'H' ? 2f : kind == 'E' ? 4f : 1f;
-            int health = kind == 'B' ? CampaignBossHealth('B', regionIndex, finalBossHealth) : kind == 'M' ? CampaignBossHealth('M', regionIndex, finalBossHealth) : Mathf.CeilToInt(tuning.normalHealth * healthScale);
+            int baseHp = kind == 'B' ? CampaignBossHealth('B', regionIndex, finalBossHealth) : kind == 'M' ? CampaignBossHealth('M', regionIndex, finalBossHealth) : Mathf.CeilToInt(tuning.normalHealth * healthScale);
+            float difficultyScale = kind == 'B' ? (regionIndex == 0 ? 1.60f : 2.00f)
+                : kind == 'M' ? (regionIndex == 0 ? 1.40f : 1.65f)
+                : (regionIndex == 1 ? 1.45f : (currentWave >= 3 ? 1.25f : 1.0f));
+            int health = Mathf.CeilToInt(baseHp * difficultyScale);
             int reward = kind == 'B' ? 30 : kind == 'M' ? 18 : kind == 'E' ? 8 : kind == 'H' ? 3 : (kind == 'D' || kind == 'U' || kind == 'J') ? 3 : (kind == 'F' || kind == 'V') ? 2 : 1;
             float speedScale = kind == 'B' ? 1f : tuning.speedMultiplier;
             if (useTwoRegionCampaign && kind != 'B' && kind != 'M')
