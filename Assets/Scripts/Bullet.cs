@@ -22,8 +22,7 @@ public sealed class VolleyHitTracker
     {
         if (enemy == null) return 1f;
         int id = enemy.GetEntityId().GetHashCode();
-
-		hitCounts.TryGetValue(id, out int previousHits);
+        hitCounts.TryGetValue(id, out int previousHits);
         hitCounts[id] = previousHits + 1;
         if (previousHits == 0) return 1f;
         if (closeRangeSpreadWeapon)
@@ -121,6 +120,15 @@ public class Bullet : MonoBehaviour
         int finalDamage = Mathf.Max(1, Mathf.RoundToInt(damage * mult));
         int before = enemy.CurrentHealth;
         enemy.TakeDamage(finalDamage, criticalTier, damageVisual, weaponSlot);
+        if (enemy.CurrentHealth < before)
+        {
+            Color sparkColor = poisonDamage > 0 ? new Color(0.45f, 1f, 0.35f, 0.9f)
+                : classKind == SurvivorClassKind.Archer ? new Color(0.75f, 1f, 0.65f, 0.9f)
+                : classKind == SurvivorClassKind.Mage ? new Color(0.65f, 0.45f, 1f, 0.9f)
+                : damageVisual == DamageVisualKind.Heavy ? new Color(1f, 0.65f, 0.25f, 0.95f)
+                : new Color(1f, 0.90f, 0.45f, 0.9f);
+            ClassShotEffect.ShowHitSpark(enemy.transform.position, sparkColor, damageVisual == DamageVisualKind.Heavy ? 0.58f : 0.38f);
+        }
         if (enemy.CurrentHealth < before && enemy.IsAlive)
         {
             if (poisonDamage > 0) PoisonStatus.Apply(enemy, poisonDamage, poisonDuration, weaponSlot);

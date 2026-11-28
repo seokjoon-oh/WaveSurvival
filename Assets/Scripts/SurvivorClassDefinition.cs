@@ -23,7 +23,11 @@ public class SurvivorClassDefinition
         projectileSpeed = Mathf.Max(0.1f, projectileSpeed);
     }
 
-    public static SurvivorClassDefinition GunnerDefaults() => new SurvivorClassDefinition();
+    public static SurvivorClassDefinition GunnerDefaults() => new SurvivorClassDefinition
+    {
+        maxHealth = 5, moveSpeed = 5f, damage = 1,
+        attackInterval = 0.25f, attackRange = 7.8f, projectileSpeed = 12.5f
+    };
     public static SurvivorClassDefinition ArcherDefaults() => new SurvivorClassDefinition
     {
         maxHealth = 4, moveSpeed = 6.25f, damage = 2,

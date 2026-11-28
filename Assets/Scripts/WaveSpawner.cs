@@ -87,28 +87,29 @@ public class WaveSpawner : MonoBehaviour
         int baseline = kind == 'M' ? (region == 0 ? 100 : 260) : (region == 0 ? baseBossHealth : baseBossHealth * 3);
         return baseline * BossHealthMultiplier;
     }
+    private const int MaxConcurrentAlive = 80;
     private static WaveTuning[] Campaign(int region)
     {
         if (region == 0) return new[] {
-            // Wave 1 brisk pacing: slightly faster spawns & 16 enemies for an engaging opening and quick first level-up.
-            new WaveTuning(Repeat("NNNF", 4), .46f, 7, 1f),
-            new WaveTuning(Repeat("NNFD", 6), .50f, 13, 1f),
-            new WaveTuning(Repeat("NNFDH", 6), .50f, 23, 1.02f),
-            new WaveTuning("M" + Repeat("NNFD", 7), .50f, 28, 1.03f),
-            new WaveTuning(Repeat("NNFDH", 9) + "EE", .43f, 40, 1.06f),
-            new WaveTuning(Repeat("NFDFH", 12) + "EEE", .40f, 64, 1.08f),
-            new WaveTuning(Repeat("NNFDE", 13), .38f, 75, 1.09f),
-            new WaveTuning("B" + Repeat("NNFD", 10) + "EE", .52f, 81, 1.10f) };
-        // U: return-blade duelist, V: flank hound, J: landing brute. Few ranged elites.
+            // Higher horde volume & brisk spawn tempo (HP values untouched).
+            new WaveTuning(Repeat("NNNF", 6), .38f, 7, 1f),
+            new WaveTuning(Repeat("NNFD", 8), .38f, 13, 1f),
+            new WaveTuning(Repeat("NNFDH", 8), .36f, 23, 1.02f),
+            new WaveTuning("M" + Repeat("NNFD", 10), .36f, 28, 1.03f),
+            new WaveTuning(Repeat("NNFDH", 13) + "EE", .32f, 40, 1.06f),
+            new WaveTuning(Repeat("NFDFH", 16) + "EEE", .30f, 64, 1.08f),
+            new WaveTuning(Repeat("NNFDE", 18), .28f, 75, 1.09f),
+            new WaveTuning("B" + Repeat("NNFD", 14) + "EE", .36f, 81, 1.10f) };
+        // U: return-blade duelist, V: flank hound, J: landing brute. Higher pack pressure.
         return new[] {
-            new WaveTuning(Repeat("NFUVH", 9), .46f, 132, 1.08f),
-            new WaveTuning(Repeat("NDUVJ", 10) + "NNE", .44f, 145, 1.10f),
-            new WaveTuning(Repeat("NFUVJ", 12) + "EE", .42f, 159, 1.10f),
-            new WaveTuning("M" + Repeat("NUVJ", 11), .50f, 173, 1.10f),
-            new WaveTuning(Repeat("NDUVJ", 13) + "EE", .40f, 258, 1.12f),
-            new WaveTuning(Repeat("UVJNH", 15) + "EE", .38f, 286, 1.12f),
-            new WaveTuning(Repeat("DNUVJ", 16) + "EEE", .36f, 304, 1.12f),
-            new WaveTuning("B" + Repeat("NUVJ", 12) + "E", .56f, 322, 1.12f) };
+            new WaveTuning(Repeat("NFUVH", 13), .34f, 132, 1.08f),
+            new WaveTuning(Repeat("NDUVJ", 14) + "NNE", .32f, 145, 1.10f),
+            new WaveTuning(Repeat("NFUVJ", 16) + "EE", .30f, 159, 1.10f),
+            new WaveTuning("M" + Repeat("NUVJ", 16), .34f, 173, 1.10f),
+            new WaveTuning(Repeat("NDUVJ", 19) + "EE", .28f, 258, 1.12f),
+            new WaveTuning(Repeat("UVJNH", 21) + "EE", .26f, 286, 1.12f),
+            new WaveTuning(Repeat("DNUVJ", 23) + "EEE", .25f, 304, 1.12f),
+            new WaveTuning("B" + Repeat("NUVJ", 17) + "E", .34f, 322, 1.12f) };
     }
     private int totalWaves => useTwoRegionCampaign ? CampaignWaveCount : useRecommendedWaves
         ? (recommendedWaves == null ? 0 : recommendedWaves.Length)
@@ -150,6 +151,7 @@ public class WaveSpawner : MonoBehaviour
     private int endlessWave;
     private float autoStartTimer;
     public bool IsEndlessMode => isEndlessMode;
+    public int EndlessWave => endlessWave;
 	private float waveStartedAt;
 	private bool isPreparing;
     private bool isCombatActive;
@@ -205,6 +207,14 @@ public class WaveSpawner : MonoBehaviour
 
 	private void Update()
 	{
+#if UNITY_EDITOR
+        if (isInitialized && GameManager.Instance != null && !GameManager.Instance.IsGameplayBlocked)
+        {
+            if (SurvivorInput.GetKeyDown(KeyCode.F9)) { EditorJumpToEndless(); return; }
+            if (SurvivorInput.GetKeyDown(KeyCode.F10)) EditorClearWaveEnemies();
+            if (SurvivorInput.GetKeyDown(KeyCode.F8)) FieldShrine.TrySpawn(player, regionIndex);
+        }
+#endif
         if (isInitialized) RefreshPreparationUI();
         var gm = GameManager.Instance;
         if (IsPreparing && gm != null && !gm.IsGameplayBlocked && gm.LastUpgradeSelectionFrame != Time.frameCount)
@@ -264,7 +274,7 @@ public class WaveSpawner : MonoBehaviour
 
     private void RefreshPreparationUI()
     {
-        bool visible = IsPreparing && GameManager.Instance != null && !GameManager.Instance.IsGameplayBlocked;
+        bool visible = IsPreparing && GameManager.Instance != null && !GameManager.Instance.IsGameplayBlocked && !(isEndlessMode && endlessWave > 0);
         if (startWaveButton.gameObject.activeSelf != visible)
             startWaveButton.gameObject.SetActive(visible);
         startWaveButton.interactable = visible;
@@ -278,9 +288,18 @@ public class WaveSpawner : MonoBehaviour
 		if (IsFinished) return;
 		isPreparing = true;
         isCombatActive = false;
-        autoStartTimer = 3.0f;
-        if (isEndlessMode) GameManager.Instance.SetEndlessWave(endlessWave + 1, true);
-        else GameManager.Instance.SetPreparing(currentWave + 1, totalWaves);
+        if (isEndlessMode && endlessWave > 0)
+        {
+            autoStartTimer = -1f;
+            GameManager.Instance.SetEndlessWave(endlessWave + 1, true);
+            GameManager.Instance.ShowEndlessDecision(endlessWave);
+        }
+        else
+        {
+            autoStartTimer = 3.0f;
+            if (isEndlessMode) GameManager.Instance.SetEndlessWave(endlessWave + 1, true);
+            else GameManager.Instance.SetPreparing(currentWave + 1, totalWaves);
+        }
         RefreshPreparationUI();
 		RefreshTurretHint();
 	}
@@ -335,7 +354,7 @@ public class WaveSpawner : MonoBehaviour
         if (IsFinished) yield break;
         isCombatActive = true; waveStartedAt = Time.time;
         string pattern = isEndlessMode
-            ? (endlessWave % 2 == 0 ? "B" : "M") + Repeat("NDUVJ", Mathf.Min(22, 10 + endlessWave * 2)) + "EEE"
+            ? (endlessWave % 2 == 0 ? "B" : "M") + Repeat("NDUVJ", Mathf.Min(34, 15 + endlessWave * 3)) + "EEEE"
             : Pattern(currentWave - 1);
         if (useTwoRegionCampaign || isEndlessMode) pattern = CombatFeedbackPolicy.SeparateCampaignBosses(pattern);
         if (player != null && (isEndlessMode || currentWave == 3 || currentWave == 5 || currentWave == 7))
@@ -381,15 +400,42 @@ public class WaveSpawner : MonoBehaviour
                 if (IsFinished) yield break;
             }
 
-			if (!SpawnEnemy(PrefabFor(pattern[i]), pattern[i]))
-			{
-				Debug.LogError("WaveSpawner: 생성 실패로 진행을 중단했습니다. Play를 종료하고 맵/카메라 크기를 확인하세요.", this);
-				yield break;
-			}
+            // Keep simultaneous live enemy count within WebGL/mobile safety cap.
+            while (!IsFinished && pattern[i] != 'B' && pattern[i] != 'M')
+            {
+                aliveEnemies.RemoveAll(e => e == null || !e.IsAlive);
+                if (aliveEnemies.Count < MaxConcurrentAlive) break;
+                yield return null;
+            }
+            if (IsFinished) yield break;
+
+            // Burst pack spawning for denser horde rush in R1 late (2), R2 (2), and Endless (3).
+            int burst = (pattern[i] == 'B' || pattern[i] == 'M') ? 1
+                : isEndlessMode ? 3
+                : (regionIndex >= 1 || currentWave >= 5) ? 2 : 1;
+            int spawnedInBurst = 0;
+            while (spawnedInBurst < burst)
+            {
+                if (!SpawnEnemy(PrefabFor(pattern[i]), pattern[i]))
+                {
+                    Debug.LogError("WaveSpawner: 생성 실패로 진행을 중단했습니다. Play를 종료하고 맵/카메라 크기를 확인하세요.", this);
+                    yield break;
+                }
+                spawnedInBurst++;
+                if (spawnedInBurst < burst && i + 1 < enemyCount && pattern[i + 1] != 'B' && pattern[i + 1] != 'M')
+                {
+                    i++;
+                    aliveEnemies.RemoveAll(e => e == null || !e.IsAlive);
+                    if (aliveEnemies.Count >= MaxConcurrentAlive) break;
+                }
+                else break;
+            }
 
 			if (i + 1 < enemyCount)
             {
-                float interval = (useTwoRegionCampaign || useRecommendedWaves) ? Tuning(currentWave - 1).interval :
+                float interval = isEndlessMode
+                    ? Mathf.Max(0.28f, 0.46f - endlessWave * 0.02f)
+                    : (useTwoRegionCampaign || useRecommendedWaves) ? Tuning(currentWave - 1).interval * (spawnedInBurst > 1 ? 1.40f : 1f) :
                     spawnInterval * Mathf.Lerp(1f, 0.55f, (currentWave - 1f) / Mathf.Max(1, totalWaves - 1));
                 yield return new WaitForSeconds(interval);
             }
@@ -532,8 +578,15 @@ public class WaveSpawner : MonoBehaviour
             int health = Mathf.CeilToInt(baseHp * difficultyScale);
             int reward = kind == 'B' ? 30 : kind == 'M' ? 18 : kind == 'E' ? 8 : kind == 'H' ? 3 : (kind == 'D' || kind == 'U' || kind == 'J') ? 3 : (kind == 'F' || kind == 'V') ? 2 : 1;
             float speedScale = kind == 'B' ? 1f : tuning.speedMultiplier;
-            if (useTwoRegionCampaign && kind != 'B' && kind != 'M')
-                speedScale *= regionIndex == 0 ? 1.10f : 1.15f;
+            if (useTwoRegionCampaign)
+            {
+                if (kind == 'B' || kind == 'M')
+                    speedScale *= regionIndex == 0 ? 1.18f : 1.28f;
+                else
+                    speedScale *= regionIndex == 0 ? 1.28f : 1.40f;
+            }
+            if (isEndlessMode)
+                speedScale *= Mathf.Min(1.35f, 1f + 0.04f * endlessWave);
             enemy.ApplyWaveStats(health, speedScale, reward);
         }
         if (kind == 'H' || kind == 'E')
@@ -547,7 +600,7 @@ public class WaveSpawner : MonoBehaviour
         }
         if (useTwoRegionCampaign)
         {
-            ExpeditionArt.Enemy(enemy, regionIndex, kind);
+            ExpeditionArt.Enemy(enemy, isEndlessMode ? (Random.value < 0.62f ? 2 : (Random.value < 0.5f ? 0 : 1)) : regionIndex, kind);
             var motor = enemy.GetComponent<ExpeditionEnemyMotor>();
             if (motor == null) motor = enemy.gameObject.AddComponent<ExpeditionEnemyMotor>();
             motor.Configure(kind, regionIndex);
@@ -576,13 +629,44 @@ public class WaveSpawner : MonoBehaviour
         endlessWave = 0;
         regionIndex = 1;
         currentWave = totalWaves;
+        if (ArenaFloorVisual.Active != null) ArenaFloorVisual.Active.Build(2);
         if (player != null)
         {
+            if (WorldBounds2D.Active != null)
+            {
+                var center = WorldBounds2D.Active.Center;
+                player.position = new Vector3(center.x, center.y, player.position.z);
+                if (viewCamera != null)
+                    viewCamera.transform.position = new Vector3(player.position.x, player.position.y, viewCamera.transform.position.z);
+            }
             var hp = player.GetComponent<PlayerHealth>();
             if (hp != null) hp.Heal(hp.MaxHealth);
         }
         EnterPreparation();
     }
+
+#if UNITY_EDITOR
+    private void EditorJumpToEndless()
+    {
+        StopAllCoroutines();
+        for (int i = aliveEnemies.Count - 1; i >= 0; i--)
+            if (aliveEnemies[i] != null) Destroy(aliveEnemies[i].gameObject);
+        aliveEnemies.Clear();
+        FieldShrine.ClearAll();
+        isCombatActive = false;
+        FinalBossIncoming = false;
+        BeginEndlessMode();
+        StartNextWave();
+        Debug.Log("[Editor Test] 무한 모드(공허의 균열)로 즉시 진입했습니다. (F8: 성소 소환 / F10: 현재 웨이브 적 정리)");
+    }
+
+    private void EditorClearWaveEnemies()
+    {
+        for (int i = aliveEnemies.Count - 1; i >= 0; i--)
+            if (aliveEnemies[i] != null) aliveEnemies[i].TakeDamage(999999999);
+        Debug.Log("[Editor Test] 현재 웨이브 적을 모두 정리했습니다.");
+    }
+#endif
 
     public EnemyChase SpawnTrialEnemy(char kind = 'D')
     {

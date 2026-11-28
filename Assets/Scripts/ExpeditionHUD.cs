@@ -115,7 +115,7 @@ public class ExpeditionHUD : MonoBehaviour
 
         var arena = ArenaFloorVisual.Active;
         if (arena != null && lastRegion != arena.Region)
-        { lastRegion = arena.Region; bannerTime = 3.5f; regionBanner.text = (lastRegion + 1) + "지역 · " + arena.RegionName; }
+        { lastRegion = arena.Region; bannerTime = 3.5f; regionBanner.text = lastRegion >= 2 ? "무한 균열 · " + arena.RegionName : (lastRegion + 1) + "지역 · " + arena.RegionName; }
         bannerTime = Mathf.Max(0, bannerTime - Time.deltaTime);
         flashTime = Mathf.Max(0, flashTime - Time.deltaTime);
         regionBanner.color = new Color(1, .88f, .65f, Mathf.Clamp01(bannerTime));

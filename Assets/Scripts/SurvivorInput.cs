@@ -62,6 +62,9 @@ public static class SurvivorInput
             case KeyCode.Alpha2: return k.digit2Key;
             case KeyCode.Alpha3: return k.digit3Key;
             case KeyCode.Alpha4: return k.digit4Key;
+            case KeyCode.F8: return k.f8Key;
+            case KeyCode.F9: return k.f9Key;
+            case KeyCode.F10: return k.f10Key;
             default: return null;
         }
     }

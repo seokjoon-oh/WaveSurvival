@@ -68,7 +68,7 @@ public class PlayerHealth : MonoBehaviour
 			return;
 		}
 
-		DamageSequence++;shieldRechargeAt=Time.time+6f;shieldTick=0;
+		DamageSequence++;shieldRechargeAt=Time.time+15f;shieldTick=0;
         int absorbed=Mathf.Min(CurrentShield,damage);CurrentShield-=absorbed;
         int lost = Mathf.Min(CurrentHealth, damage-absorbed);
 		CurrentHealth -= lost;

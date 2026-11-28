@@ -11,7 +11,7 @@ public static class CombatStatsSummary
         var c=a.CommonUpgrades;
         string passive=a.CurrentClass==SurvivorClassKind.Mage?"마력 탐구: 경험치 +25%":
             a.CurrentClass==SurvivorClassKind.Archer?"기동형: 빠른 이동 · 낮은 체력":
-            a.CurrentClass==SurvivorClassKind.Knight?"강철 갑옷: 보호막 1 (6초 비피격 시 재생)":"균형형: 표준 체력·이동 속도";
+            a.CurrentClass==SurvivorClassKind.Knight?"강철 갑옷: 보호막 1 (15초 비피격 시 재생)":"균형형: 표준 체력·이동 속도";
         var b=new StringBuilder();
         b.Append("<b>현재 능력치</b>\n").Append(SurvivorClassDefinition.ClassName(a.CurrentClass)).Append("  Lv.").Append(xp!=null?xp.Level:1);
         b.Append("\n\n체력  ").Append(h.CurrentHealth).Append(" / ").Append(h.MaxHealth);

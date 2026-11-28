@@ -179,7 +179,7 @@ public class PlayerAutoAttack : MonoBehaviour
     public bool EvolveWeapon(int slot)
     {
         string name = EvolutionFor(slot); if (name == null) return false;
-        weapons[slot].Evolve(name); RefreshWeaponVisuals(); return true;
+        weapons[slot].Evolve(name); EvolutionCodex.Unlock(name); RefreshWeaponVisuals(); return true;
     }
 
     public void RefreshWeaponVisuals()
@@ -187,6 +187,16 @@ public class PlayerAutoAttack : MonoBehaviour
         if (weaponVisual == null) return;
         for (int i = 0; i < weapons.Count; i++)
             weaponVisual.SetSlot(i, weapons[i].Kind, weapons[i].Choice, weapons[i].SwordStyle, weapons[i].Size);
+    }
+
+    public long TotalDamageDealt
+    {
+        get
+        {
+            long grandTotal = 0;
+            for (int i = 0; i < weapons.Count; i++) grandTotal += slotDamageTotals[i];
+            return grandTotal;
+        }
     }
 
     public string BuildRunSummaryReport()
@@ -263,7 +273,7 @@ public class PlayerAutoAttack : MonoBehaviour
         kind == SurvivorClassKind.Mage ? definition.attackInterval * 1.15f : definition.attackInterval;
     public string PacingDescription(SurvivorClassKind kind)
     {
-        if (kind == SurvivorClassKind.Knight) return "무기별 3타 연계 · 스킬: 5초간 범위+35% · 공속 가속 · 보호막 충전";
+        if (kind == SurvivorClassKind.Knight) return "무기별 3타 연계 · 스킬: 5초간 범위+35% · 공속 가속";
         if (kind == SurvivorClassKind.Archer) return "적 무리 자동 조준 · 관통 사격 · 스킬: 화살 폭풍";
         if (kind == SurvivorClassKind.Mage) return "경험치와 시간으로 충전 · 스킬: 범위 폭발";
         return "적중으로 충전 · 스킬: 4초간 빠른 연사";
@@ -498,18 +508,26 @@ public class PlayerAutoAttack : MonoBehaviour
         {
             if (weaponVisual != null) weaponVisual.FireSlot(slot, direction);
             var charge = skills != null && w.Kind == CurrentClass ? skills.NewRangedAttack(w.Interval, w.ChainTargets) : null;
+            ClassShotEffect.ShowMuzzleFlash(transform.position, direction, w.Kind, w.AttackType);
             WeaponSpecialAttacks.Lightning(transform.position, targets[0], w, charge, slot);
             PlayShot(.28f, w.Kind, w.AttackType);
         }
         else
         {
             if (weaponVisual != null) weaponVisual.FireSlot(slot, direction);
-            var window = skills != null && w.Kind == CurrentClass ? skills.NewRangedAttack(w.Interval, w.Projectiles) : null;
+            bool overcharged = skills != null && skills.IsGunnerOvercharged && w.Kind == SurvivorClassKind.Gunner;
+            int shotCount = w.Projectiles + (overcharged ? 1 : 0);
+            int pierceHits = overcharged ? Mathf.Max(2, w.Piercing) : w.Piercing;
+            var window = skills != null && w.Kind == CurrentClass ? skills.NewRangedAttack(w.Interval, shotCount) : null;
             bool closeSpread = (w.Kind == SurvivorClassKind.Gunner && w.Choice == 1) || (w.Kind == SurvivorClassKind.Archer && w.Choice == 1);
-            VolleyHitTracker tracker = w.Projectiles > 1 ? VolleyHitTracker.Rent(closeSpread, w.Projectiles) : null;
-            for (int i = 0; i < w.Projectiles; i++)
-                SpawnProjectile(w, slot, Quaternion.Euler(0, 0, ArcherTargeting.FanOffset(i, w.Projectiles)) * (Vector3)direction,
-                    w.RollHit(), w.Piercing, window, tracker);
+            VolleyHitTracker tracker = shotCount > 1 ? VolleyHitTracker.Rent(closeSpread, shotCount) : null;
+            for (int i = 0; i < shotCount; i++)
+            {
+                var roll = w.RollHit();
+                SpawnProjectile(w, slot, Quaternion.Euler(0, 0, ArcherTargeting.FanOffset(i, shotCount)) * (Vector3)direction,
+                    roll, pierceHits, window, tracker, overcharged);
+            }
+            ClassShotEffect.ShowMuzzleFlash(transform.position, direction, w.Kind, w.AttackType);
             PlayShot(.32f, w.Kind, w.AttackType);
         }
         w.Timer += IntervalFor(w);
@@ -612,23 +630,81 @@ public class PlayerAutoAttack : MonoBehaviour
         PlayShot(.3f);
     }
 
+    public void TriggerGunnerOverchargePulse()
+    {
+        float radius = 3.4f;
+        EnemySpatialGrid.QueryCircle(transform.position, radius, targets);
+        int pulseDamage = First != null ? Mathf.Max(150, First.Damage) : 200;
+        for (int i = 0; i < targets.Count; i++)
+        {
+            var foe = targets[i];
+            if (foe == null || !foe.IsAlive) continue;
+            Vector2 away = (Vector2)(foe.transform.position - transform.position);
+            if (away.sqrMagnitude < 0.001f) away = Vector2.right;
+            foe.ApplyKnockback(away.normalized, 6.8f, 0.14f);
+            foe.TakeDamage(pulseDamage, 0, DamageVisualKind.Skill, 0);
+        }
+        ClassShotEffect.ShowExplosion(transform.position, radius, new Color(1f, 0.82f, 0.28f, 0.95f));
+        CameraFollow2D.Shake(0.11f, 0.11f);
+        PlayShot(.55f, SurvivorClassKind.Gunner, WeaponAttackType.Rocket);
+    }
+
     public void CastMageSkill()
     {
         if (!classConfigured || CurrentClass != SurvivorClassKind.Mage ||
             (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked)) return;
-        var w = SkillWeapon; var target = FindNearestTarget(); if (target == null) return;
+        var w = SkillWeapon;
+        float beamLen = 12.5f;
+        float halfWidth = 1.15f * Mathf.Clamp(w.Size, 0.85f, 1.8f);
+        EnemySpatialGrid.QueryCircle(transform.position, beamLen, targets);
+        if (targets.Count == 0) return;
+
+        // Pick beam direction hitting the densest cluster (prioritizing bosses).
+        Vector2 origin = transform.position;
+        Vector2 bestDir = DirectionTo(targets[0]);
+        float bestScore = -1f;
+        int sampleCap = Mathf.Min(targets.Count, 24);
+        for (int i = 0; i < sampleCap; i++)
+        {
+            var cand = targets[i];
+            if (cand == null || !cand.IsAlive) continue;
+            Vector2 d = (Vector2)cand.transform.position - origin;
+            if (d.sqrMagnitude < 0.01f) continue;
+            d.Normalize();
+            float score = 0f;
+            for (int j = 0; j < targets.Count; j++)
+            {
+                var other = targets[j];
+                if (other == null || !other.IsAlive) continue;
+                Vector2 rel = (Vector2)other.transform.position - origin;
+                float proj = Vector2.Dot(rel, d);
+                if (proj < 0f || proj > beamLen) continue;
+                float perp = Mathf.Abs(rel.x * d.y - rel.y * d.x);
+                if (perp <= halfWidth + other.CrowdRadius)
+                    score += other.IsBoss ? 6f : 1f;
+            }
+            if (score > bestScore) { bestScore = score; bestDir = d; }
+        }
+
         int slot = weapons.IndexOf(w);
-        Vector3 center = target.transform.position; float radius = 3.2f * w.Size;
         var roll = w.RollHit();
-        int damage = CombatNumbers.LegacyCeil(roll.Amount, 5f);
-        EnemySpatialGrid.QueryCircle(center, radius, targets);
+        int damage = CombatNumbers.LegacyCeil(roll.Amount, 3f);
+        ClassShotEffect.ShowArcaneBeam(transform.position, bestDir, beamLen, halfWidth * 1.4f);
         for (int i = 0; i < targets.Count; i++)
         {
             var enemy = targets[i];
-            if (enemy != null && enemy.IsAlive) enemy.TakeDamage(damage, roll.CriticalTier, DamageVisualKind.Skill, slot);
+            if (enemy == null || !enemy.IsAlive) continue;
+            Vector2 rel = (Vector2)enemy.transform.position - origin;
+            float proj = Vector2.Dot(rel, bestDir);
+            if (proj < -0.5f || proj > beamLen + 0.5f) continue;
+            float perp = Mathf.Abs(rel.x * bestDir.y - rel.y * bestDir.x);
+            if (perp <= halfWidth + enemy.CrowdRadius)
+            {
+                enemy.TakeDamage(damage, roll.CriticalTier, DamageVisualKind.Skill, slot);
+                ClassShotEffect.ShowHitSpark(enemy.transform.position, new Color(0.65f, 0.88f, 1f, 0.95f), 0.65f);
+            }
         }
-        ClassShotEffect.ShowExplosion(center, radius, new Color(0.55f, 0.85f, 1f, 1f));
-        CameraFollow2D.Shake(0.14f, 0.14f);
-        PlayShot(.5f, SurvivorClassKind.Mage, WeaponAttackType.Rocket);
+        CameraFollow2D.Shake(0.16f, 0.14f);
+        PlayShot(.55f, SurvivorClassKind.Mage, WeaponAttackType.Rocket);
     }
 }

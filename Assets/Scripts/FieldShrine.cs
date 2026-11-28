@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // High-stakes Megabonk-inspired interactive field shrines (Charge Shrine & Greed Shrine)
-// with clear HUD alert/explanation/direction indicator + Vampire Survivors Boss Treasure Chest.
+// with clear HUD alert/explanation/direction indicator, world-space remaining timer, + Boss Treasure Chest.
 public sealed class FieldShrine : MonoBehaviour
 {
     public enum Kind { Charge, Greed }
@@ -13,7 +13,8 @@ public sealed class FieldShrine : MonoBehaviour
     private PlayerExperience xp;
     private CombatTelegraph ring;
     private SpriteRenderer pillar;
-    private float chargeTime, requiredTime, radius, lifeRemaining = 24f;
+    private TextMeshPro worldTimer;
+    private float chargeTime, requiredTime, radius, lifeRemaining = 30f;
     private float hazardTimer;
     private int lastDamageSeq;
     private bool activated, completed;
@@ -22,6 +23,7 @@ public sealed class FieldShrine : MonoBehaviour
     private GameObject hudRoot;
     private TMP_Text hudLabel;
     private string lastHudText;
+    private string lastWorldText;
 
     public static void ClearAll()
     {
@@ -34,15 +36,31 @@ public sealed class FieldShrine : MonoBehaviour
     {
         if (player == null) return;
         ClearAll();
-        Vector2 center = player.position;
-        Vector2 spot = center;
+        Vector2 playerPos = player.position;
+        Vector2 spot = playerPos;
         bool found = false;
-        float startAngle = Random.value * Mathf.PI * 2f;
-        for (int i = 0; i < 24; i++)
+        Vector2 min, max;
+        if (ArenaFloorVisual.Active != null)
         {
-            float a = startAngle + i * Mathf.PI * 2f / 24f;
-            Vector2 cand = center + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Random.Range(5.0f, 8.0f);
-            if (TerrainCollision.IsFree(cand, 1.5f)) { spot = cand; found = true; break; }
+            min = ArenaFloorVisual.Active.WalkMin + Vector2.one * 2.2f;
+            max = ArenaFloorVisual.Active.WalkMax - Vector2.one * 2.2f;
+        }
+        else if (WorldBounds2D.Active != null)
+        {
+            min = WorldBounds2D.Active.Min + Vector2.one * 3.0f;
+            max = WorldBounds2D.Active.Max - Vector2.one * 3.0f;
+        }
+        else
+        {
+            min = playerPos - new Vector2(18f, 12f);
+            max = playerPos + new Vector2(18f, 12f);
+        }
+        // Pick a random free location across the entire map, preferring spots at least 8.5u from the player.
+        for (int i = 0; i < 48; i++)
+        {
+            Vector2 cand = new Vector2(Random.Range(min.x, max.x), Random.Range(min.y, max.y));
+            if (i < 32 && Vector2.Distance(cand, playerPos) < 8.5f) continue;
+            if (TerrainCollision.IsFree(cand, 1.75f)) { spot = cand; found = true; break; }
         }
         if (!found) return;
 
@@ -63,8 +81,23 @@ public sealed class FieldShrine : MonoBehaviour
         shrine.pillar.sprite = ExpeditionArt.Cell("EmberHuntersAtlas", 2, 2, 1, 1, 1.4f);
         shrine.pillar.color = col;
         shrine.pillar.sortingOrder = 10;
+        shrine.BuildWorldTimer(col);
         shrine.BuildHUD(col);
         active.Add(shrine);
+    }
+
+    private void BuildWorldTimer(Color accent)
+    {
+        var labelGo = new GameObject("Shrine Timer Label");
+        labelGo.transform.SetParent(transform, false);
+        labelGo.transform.localPosition = new Vector3(0f, 1.32f, 0f);
+        worldTimer = labelGo.AddComponent<TextMeshPro>();
+        worldTimer.font = SurvivorUIFont.Resolve(null);
+        worldTimer.fontSize = 3.2f;
+        worldTimer.alignment = TextAlignmentOptions.Center;
+        worldTimer.rectTransform.sizeDelta = new Vector2(4.2f, 1.1f);
+        worldTimer.color = Color.Lerp(accent, Color.white, 0.35f);
+        worldTimer.GetComponent<MeshRenderer>().sortingOrder = 35;
     }
 
     private void BuildHUD(Color accent)
@@ -154,20 +187,31 @@ public sealed class FieldShrine : MonoBehaviour
 
         string arrow = DirectionArrow(hero.transform.position, transform.position);
         string title = kind == Kind.Charge ? "<color=#FFD27D>충전의 성소</color>" : "<color=#FF7888>탐욕의 성소</color>";
+        string shortName = kind == Kind.Charge ? "충전의 성소" : "탐욕의 성소";
         string next;
+        string worldNext;
         if (!activated)
         {
+            int remainSec = Mathf.Max(1, Mathf.CeilToInt(lifeRemaining));
             string desc = kind == Kind.Charge
                 ? "원 안에서 4.5초 버티기 (기습 주의) → 추가 강화 1회"
                 : "정예 기습 + 3.5초 버티기 → 2배 강화 보상 + 경험치";
-            next = $"{title} 등장 {arrow}  (남은 {Mathf.CeilToInt(lifeRemaining)}초)\n<size=85%>{desc}</size>";
+            next = $"{title} 등장 {arrow}  <b>{remainSec}초 남음</b>\n<size=85%>{desc}</size>";
+            worldNext = remainSec <= 6
+                ? $"<color=#FF8877>{shortName}\n{remainSec}초 남음</color>"
+                : $"{shortName}\n{remainSec}초";
         }
         else
         {
-            string state = inside ? "충전 중!" : "원 밖 · 게이지 감소 중!";
-            next = $"{title} {state}  <b>{chargeTime:0.0} / {requiredTime:0.0}초</b> {arrow}\n<size=85%>피격 시 -25% · 발밑 폭발 주의</size>";
+            float remainCharge = Mathf.Max(0f, requiredTime - chargeTime);
+            string state = inside ? "충전 중!" : "<color=#FF9966>원 밖 · 감소 중!</color>";
+            next = $"{title} {state}  <b>남은 {remainCharge:0.0}초</b> {arrow}\n<size=85%>피격 시 -25% · 발밑 폭발 주의</size>";
+            worldNext = inside
+                ? $"<b>남은 {remainCharge:0.0}초</b>"
+                : $"<color=#FF8866>원 밖! {remainCharge:0.0}초</color>";
         }
         if (lastHudText != next) { hudLabel.text = next; lastHudText = next; }
+        if (worldTimer != null && lastWorldText != worldNext) { worldTimer.text = worldNext; lastWorldText = worldNext; }
     }
 
     private void Update()

@@ -5,8 +5,8 @@ public class ClassSkillController : MonoBehaviour
 {
     [SerializeField, Min(.1f)] private float knightDuration = 5f;
     [SerializeField, Range(0f, 1f)] private float knightExtraLifeStealChance = .2f;
-    [SerializeField, Min(.1f)] private float gunnerDuration = 4f;
-    [SerializeField, Range(.3f, 1f)] private float gunnerBurstIntervalScale = .65f;
+    [SerializeField, Min(.1f)] private float gunnerDuration = 3.5f;
+    [SerializeField, Range(.3f, 1f)] private float gunnerBurstIntervalScale = .62f;
     private PlayerAutoAttack attack;
     private PlayerHealth health;
     private PlayerExperience experience;
@@ -17,7 +17,7 @@ public class ClassSkillController : MonoBehaviour
     public float Gauge => gauge;
     public float ChargeMultiplier => 1f + .15f * chargeLevel;
     public float ActiveFraction => activeRemaining > 0f ? Mathf.Clamp01(activeRemaining /
-        (attack != null && attack.CurrentClass == SurvivorClassKind.Knight ? knightDuration : gunnerDuration)) : volleysLeft / 3f;
+        (attack != null && attack.CurrentClass == SurvivorClassKind.Knight ? knightDuration : gunnerDuration)) : volleysLeft / 2f;
     public float ActiveRemaining => activeRemaining;
     public bool IsCombatActive => wave != null && wave.IsCombatActive;
     private bool Alive => isActiveAndEnabled && attack != null && attack.IsConfigured && health != null && health.CurrentHealth > 0;
@@ -30,16 +30,17 @@ public class ClassSkillController : MonoBehaviour
         ? (attack.CurrentClass == SurvivorClassKind.Gunner ? Mathf.Clamp(gunnerBurstIntervalScale, .3f, 1f)
             : attack.CurrentClass == SurvivorClassKind.Knight ? 0.78f : 1f) : 1f;
     public float KnightMeleeReachScale => Alive && attack.CurrentClass == SurvivorClassKind.Knight && activeRemaining > 0f ? 1.35f : 1f;
+    public bool IsGunnerOvercharged => Alive && attack.CurrentClass == SurvivorClassKind.Gunner && activeRemaining > 0f;
     public float ExtraLifeStealChance => 0f;
     public string Description
     {
         get
         {
             var kind=attack!=null?attack.CurrentClass:SurvivorClassKind.Gunner;
-            string effect=kind==SurvivorClassKind.Knight ? knightDuration.ToString("0.#")+"초간 베기 범위 +35% · 공속 가속 · 보호막 즉시 충전" :
-                kind==SurvivorClassKind.Gunner ? gunnerDuration.ToString("0.#")+"초간 공격 간격 "+(Mathf.Clamp(gunnerBurstIntervalScale,.3f,1f)*100).ToString("0")+"%로 감소" :
-                kind==SurvivorClassKind.Archer ? "화살 5발씩 3회 연속 발사 · 최소 3명 관통" :
-                "대상 위치에 범위 폭발 · 사용 무기 피해의 5배";
+            string effect=kind==SurvivorClassKind.Knight ? knightDuration.ToString("0.#")+"초간 베기 범위 +35% · 공속 가속" :
+                kind==SurvivorClassKind.Gunner ? gunnerDuration.ToString("0.#")+"초간 연사 가속 · 탄환 +1발(2명 관통) · 주변 충격파 밀치기" :
+                kind==SurvivorClassKind.Archer ? "화살 5발씩 2회 연속 발사 · 최소 3명 관통" :
+                "밀집 지점/보스 방향으로 관통 마력 광선 발사 · 사용 무기 피해의 3배";
             string charge=kind==SurvivorClassKind.Knight ? "검으로 적 명중" : kind==SurvivorClassKind.Archer ? "화살 명중과 회수 화살 획득" :
                 kind==SurvivorClassKind.Mage ? "경험치 획득과 전투 시간 경과" : "총알 명중";
             return "<b>"+SkillName+"</b>\n"+effect+"\n충전: "+charge+
@@ -102,7 +103,7 @@ public class ClassSkillController : MonoBehaviour
     public HitWindow NewRangedAttack(float interval, int projectiles)
     {
         if (IsUsingSkill || (attack.CurrentClass != SurvivorClassKind.Gunner && attack.CurrentClass != SurvivorClassKind.Archer)) return null;
-        float rate = attack.CurrentClass == SurvivorClassKind.Gunner ? 12f : 3f;
+        float rate = attack.CurrentClass == SurvivorClassKind.Gunner ? 8.5f : 3f;
         float budget = Mathf.Min(15f, Mathf.Max(0f, interval) * rate) / Mathf.Max(1, attack.CompatibleWeaponCount);
         return new HitWindow(this, budget, budget / Mathf.Max(1, projectiles));
     }
@@ -132,15 +133,15 @@ public class ClassSkillController : MonoBehaviour
         if (kind == SurvivorClassKind.Knight)
         {
             activeRemaining = Mathf.Max(.1f, knightDuration);
-            if (health != null) health.RefillShield();
             attack.RefreshAttackTimer();
         }
         else if (kind == SurvivorClassKind.Gunner)
         {
             activeRemaining = Mathf.Max(.1f, gunnerDuration);
             attack.RefreshAttackTimer();
+            attack.TriggerGunnerOverchargePulse();
         }
-        else if (kind == SurvivorClassKind.Archer) { volleysLeft = 3; volleyTimer = 0f; }
+        else if (kind == SurvivorClassKind.Archer) { volleysLeft = 2; volleyTimer = 0f; }
         else attack.CastMageSkill();
         if (kind == SurvivorClassKind.Knight || kind == SurvivorClassKind.Gunner)
             CombatTelegraph.Sector(transform.position, Vector2.right, 1.1f, 360f,

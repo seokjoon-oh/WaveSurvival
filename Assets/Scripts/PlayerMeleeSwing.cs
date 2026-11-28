@@ -84,6 +84,8 @@ public class PlayerMeleeSwing : MonoBehaviour
             enemy.TakeDamage(damage, criticalTier, damageVisual, weaponSlot);
             if (enemy.CurrentHealth < before)
             {
+                Color slashCol = angle >= 359f ? new Color(0.55f, 1f, 0.78f, 0.95f) : thrust ? new Color(1f, 0.88f, 0.40f, 0.95f) : new Color(0.75f, 0.92f, 1f, 0.92f);
+                ClassShotEffect.ShowSlashHit(enemy.transform.position, slashCol, angle >= 359f ? 0.70f : 0.52f);
                 enemy.ApplyKnockback(offset.sqrMagnitude > 0.0001f ? offset.normalized : direction, angle >= 359f ? 3.2f : 2.4f, 0.06f);
                 if (!playedImpact)
                 {

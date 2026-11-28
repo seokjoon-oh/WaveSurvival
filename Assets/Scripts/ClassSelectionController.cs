@@ -135,7 +135,7 @@ public class ClassSelectionController : MonoBehaviour
 
     private string KnightAbility()
     {
-        return "강철 갑옷: 보호막 1 보유\n6초 비피격 시 보호막 자동 재생";
+        return "강철 갑옷: 보호막 1 보유\n15초 비피격 시 보호막 자동 재생";
     }
     private string Description(SurvivorClassKind kind)
     {
