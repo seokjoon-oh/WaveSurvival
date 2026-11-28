@@ -51,7 +51,7 @@ public class RelayCannon : MonoBehaviour
 			{
 				flight = -1; shell.enabled = false; fade = .16f;
 				foreach (var e in EnemyChase.Live)
-					if (e && e.IsAlive && ((Vector2)(e.transform.position - landing)).sqrMagnitude <= blastRadius * blastRadius) e.TakeDamage(damage);
+					if (e && e.IsAlive && ((Vector2)(e.transform.position - landing)).sqrMagnitude <= blastRadius * blastRadius) e.TakeDamage(CombatNumbers.FromLegacy(damage));
 				if (boom) source.PlayOneShot(boom, .45f);
 			}
 			return;

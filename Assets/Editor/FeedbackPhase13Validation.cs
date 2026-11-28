@@ -73,25 +73,25 @@ public static class FeedbackPhase13Validation
             {
                 attack.GetType().GetProperty("CurrentClass").GetSetMethod(true).Invoke(attack,new object[]{kind});
                 weapons.Clear();weapons.Add(new EquippedWeapon(kind,3,.6f,7f,12f));
-                controller.ResetForRun();Set(controller,"commonScreen",false);
+                controller.ResetForRun();Set(controller,"category",UpgradeCategory.WeaponAcquisition);
                 for(int roll=0;roll<24;roll++)
                 {
                     Build(controller,true);bool own=false;
                     foreach(var c in (IEnumerable)Get(controller,"choices"))if(Kind(c)=="Acquire")
-                        own=(SurvivorClassKind)c.GetType().GetField("WeaponKind").GetValue(c)==kind;
+                        own|=(SurvivorClassKind)c.GetType().GetField("WeaponKind").GetValue(c)==kind;
                     Require(own,"First new weapon offer must match class");
                     Require(!controller.IsCommonUpgradeScreen && xp.PendingUpgrades==1,"Reroll changed category/reward queue");
                     Require((int)Get(controller,"selectionsOffered")==0,"Reroll advanced category schedule");
                 }
             }
-            Set(controller,"commonScreen",true);Build(controller,true);var old=Keys(controller);
+            Set(controller,"category",UpgradeCategory.Common);Build(controller,true);var old=Keys(controller);
             Build(controller,true);var next=Keys(controller);
             Require(next.Exists(k=>!old.Contains(k)),"Reroll returned unchanged common choices");
             Require(controller.IsCommonUpgradeScreen && xp.PendingUpgrades==1,"Common reroll lost category/reward");
             rewards.Clear();rewards.Enqueue(new UpgradeReward("Boss Validation",2));
             foreach(bool common in new[]{false,true})
             {
-                Set(controller,"commonScreen",common);
+                Set(controller,"category",common?UpgradeCategory.Common:UpgradeCategory.WeaponUpgrade);
                 for(int i=0;i<20;i++)
                 {
                     Build(controller,true);

@@ -460,7 +460,6 @@ public class WaveSpawner : MonoBehaviour
 		Debug.Log($"Wave {currentWave} completed / active play {Time.time - waveStartedAt:0.0}s");
 
         isCombatActive = false;
-        if(gamble!=null)gamble.ClearWave();
         // Clear remaining enemy shots before the reward collection phase.
         foreach (var shot in Object.FindObjectsByType<EnemyProjectile>(FindObjectsSortMode.None)) Destroy(shot.gameObject);
         var xp = player != null ? player.GetComponent<PlayerExperience>() : null;
@@ -469,10 +468,12 @@ public class WaveSpawner : MonoBehaviour
             xp.SetWaveCollection(true);
             ExperienceGem.AttractAll(xp);
             while (!IsFinished && ExperienceGem.HasUncollected(xp)) yield return null;
+            if(gamble!=null)gamble.ClearWave();
             xp.SetWaveCollection(false);
             // Let all queued choices finish, including after the final boss.
             while (!IsFinished && (xp.PendingUpgrades > 0 || GameManager.Instance.IsGameplayBlocked)) yield return null;
         }
+        if(xp==null && gamble!=null)gamble.ClearWave();
         if (IsFinished) yield break;
 
 		if (currentWave >= totalWaves)

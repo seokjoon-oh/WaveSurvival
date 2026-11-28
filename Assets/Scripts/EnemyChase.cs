@@ -34,7 +34,8 @@ public class EnemyChase : MonoBehaviour
 	public void ApplyWaveStats(int health, float speedMultiplier, int reward)
 	{
 		maxHealth = Mathf.Max(1, health);
-		currentHealth = maxHealth;
+		runtimeMaxHealth = CombatNumbers.FromLegacy(maxHealth);
+		currentHealth = runtimeMaxHealth;
 		moveSpeed *= Mathf.Max(0.1f, speedMultiplier);
 		experienceReward = Mathf.Max(1, reward);
 		if (batMotor != null) batMotor.ScaleCruiseSpeed(speedMultiplier);
@@ -45,13 +46,14 @@ public class EnemyChase : MonoBehaviour
 	private PlayerWallet playerWallet;
 
 	private int currentHealth;
+    private int runtimeMaxHealth;
 	private bool isDead;
 	public bool IsAlive => !isDead;
     public int CurrentHealth => Mathf.Max(0, currentHealth);
-    public int MaxHealth => Mathf.Max(1, maxHealth);
+    public int MaxHealth => Mathf.Max(1, runtimeMaxHealth);
 
-	public float HealthRatio => maxHealth > 0
-		? Mathf.Clamp01((float)currentHealth / maxHealth)
+	public float HealthRatio => runtimeMaxHealth > 0
+		? Mathf.Clamp01((float)currentHealth / runtimeMaxHealth)
 		: 0f;
 	internal static readonly System.Collections.Generic.List<EnemyChase> Live = new System.Collections.Generic.List<EnemyChase>();
 	void OnEnable() { if (!Live.Contains(this)) Live.Add(this); BossHealthHUD.Register(this); }
@@ -76,7 +78,8 @@ public class EnemyChase : MonoBehaviour
 		isBoss = GetComponent<ArenaBoss>() != null;
 		patternMotor = GetComponent<EnemyCombatPattern>();
         specialMotor = GetComponent<ArenaBoss>() || GetComponent<BatLunge>() || patternMotor;
-		currentHealth = maxHealth;
+		runtimeMaxHealth = CombatNumbers.FromLegacy(maxHealth);
+		currentHealth = runtimeMaxHealth;
 		var child = transform.Find("Visual/Body");
 		if (child) body = child.GetComponent<SpriteRenderer>();
 		if (body) original = body.sharedMaterial;
@@ -138,7 +141,7 @@ public class EnemyChase : MonoBehaviour
 		}
 	}
 
-	public void TakeDamage(int damage, int criticalTier = 0)
+	public void TakeDamage(int damage, int criticalTier = 0, DamageVisualKind visual = DamageVisualKind.Normal)
 	{
 		if (isDead || currentHealth <= 0 || damage <= 0)
 		{
@@ -151,7 +154,7 @@ public class EnemyChase : MonoBehaviour
 			return;
 		}
 
-		GateFeedback.Hit(transform.position, Mathf.Min(currentHealth, damage));
+		GateFeedback.Hit(transform.position, Mathf.Min(currentHealth, damage), visual);
 		currentHealth -= damage;
 		if (body && flash) { body.sharedMaterial = flash; flashUntil = Time.time + .075f; }
 

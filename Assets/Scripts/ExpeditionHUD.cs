@@ -87,7 +87,8 @@ public class ExpeditionHUD : MonoBehaviour
         for(int i=0;i<4;i++)
         {
             var w=attack.WeaponAt(i); int key=w==null?-1:(int)w.Kind*4+w.Choice;
-            if(key!=iconKeys[i]){iconKeys[i]=key;weaponIcons[i].sprite=w==null?null:ExpeditionArt.Cell("WeaponAtlas",4,4,w.Choice,(int)w.Kind,1);}
+            if(w!=null)weaponIcons[i].color=w.Definition.Tint;
+            if(key!=iconKeys[i]){iconKeys[i]=key;weaponIcons[i].sprite=w==null?null:w.Definition.Sprite;}
             weaponIcons[i].enabled=w!=null;
             weaponLabels[i].text=w==null?"":w.Name+"\n<size=12>"+(w.Evolved?"진화 · ":"")+"Lv."+w.Rank+(i==attack.RepresentativeSlot?(attack.IsRepresentativeAutomatic?" · 자동":" · 고정"):"")+"</size>";
             weaponColors[i].color=w!=null&&i==attack.RepresentativeSlot?Gold:new Color(.23f,.29f,.31f);

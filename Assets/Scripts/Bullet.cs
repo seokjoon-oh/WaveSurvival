@@ -7,6 +7,12 @@ public class Bullet : MonoBehaviour
     [SerializeField] private int damage = 1;
     private EnemyChase target;
     private int criticalTier;
+    private int poisonDamage;
+    private float poisonDuration;
+    private DamageVisualKind damageVisual;
+    public void SetPoison(int amount,float duration){poisonDamage=amount;poisonDuration=duration;}
+    public void SetDamageVisual(DamageVisualKind kind){damageVisual=kind;}
+
     public void SetCriticalTier(int tier) { criticalTier=0; }
     private ClassSkillController.HitWindow chargeWindow;
     public void SetChargeWindow(ClassSkillController.HitWindow window) { chargeWindow = window; }
@@ -14,7 +20,8 @@ public class Bullet : MonoBehaviour
     {
         if (enemy == null || !enemy.IsAlive) return;
         int before = enemy.CurrentHealth;
-        enemy.TakeDamage(damage,criticalTier);
+        enemy.TakeDamage(damage,criticalTier,damageVisual);
+        if(enemy.CurrentHealth<before && enemy.IsAlive && poisonDamage>0)PoisonStatus.Apply(enemy,poisonDamage,poisonDuration);
         if (enemy.CurrentHealth < before && chargeWindow != null) chargeWindow.Record(enemy, !enemy.IsAlive);
     }
     private float hitRadius = 0.2f;
@@ -69,18 +76,20 @@ public class Bullet : MonoBehaviour
             transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg);
     }
 
-    private void Start() { Destroy(gameObject, lifetime); }
+    // Lifetime advances only during combat, just like movement and poison ticks.
 
     private void Update()
     {
         if (spent || (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked)) return;
+        lifetime-=Time.deltaTime;
+        if(lifetime<=0){Destroy(gameObject);return;}
         if (linear) { Fly(); return; }
         if (target == null || !target.IsAlive) { Destroy(gameObject); return; }
         transform.position = Vector3.MoveTowards(transform.position, target.transform.position, speed * Time.deltaTime);
         if (Vector2.Distance(transform.position, target.transform.position) <= hitRadius)
         {
             spent = true;
-            if (classKind == SurvivorClassKind.Mage && explosionRadius > 0f) Explode(transform.position, target);
+            if (explosionRadius > 0f) Explode(transform.position, target);
             else DealDamage(target);
             Destroy(gameObject);
         }
@@ -115,7 +124,7 @@ public class Bullet : MonoBehaviour
             if (!nearest) break;
             struck.Add(nearest);
             hitsLeft--;
-            if (classKind == SurvivorClassKind.Mage && explosionRadius > 0f)
+            if (explosionRadius > 0f)
             {
                 spent = true;
                 Vector2 contact = start + direction * first;

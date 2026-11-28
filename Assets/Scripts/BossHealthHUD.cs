@@ -86,7 +86,7 @@ public class BossHealthHUD : MonoBehaviour
         bossTrack.gameObject.SetActive(featured!=null);
         if(featured!=null)
         {
-            bossTitle.text=NameFor(featured.EncounterRole,featured.EncounterRegion)+"  "+featured.CurrentHealth+" / "+featured.MaxHealth+
+            bossTitle.text=NameFor(featured.EncounterRole,featured.EncounterRegion)+"  "+CombatNumbers.Format(featured.CurrentHealth)+" / "+CombatNumbers.Format(featured.MaxHealth)+
                 (featured.HealthRatio<=.5f?" · 격노":"");
             bossFill.anchorMax=new Vector2(featured.HealthRatio,1);
         }

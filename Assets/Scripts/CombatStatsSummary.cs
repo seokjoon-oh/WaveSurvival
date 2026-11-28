@@ -18,12 +18,12 @@ public static class CombatStatsSummary
         if(h.ShieldCapacity>0)b.Append("\n보호막  ").Append(h.CurrentShield).Append(" / ").Append(h.ShieldCapacity);
         b.Append("\n이동 속도  ").Append(m.MoveSpeed.ToString("0.00"));
         if(xp!=null){b.Append("\n경험치 획득  ").Append(100+xp.ExperienceBonusPercent).Append("%");b.Append("\n획득 반경  ").Append(xp.PickupRadius.ToString("0.0"));}
-        b.Append("\n\n<b>비전서 효과</b>\n피해  +").Append(c.Damage);
-        b.Append("\n공속 계수  +").Append((c.SpeedPower*100).ToString("0.#")).Append("%");
-        b.Append("\n추가 발사·베기  +").Append(c.Spread);
-        b.Append("\n탄속 계수  +").Append((c.ProjectileSpeedBonus*100).ToString("0.#")).Append("%p");
-        b.Append("\n크기  +").Append(c.Size*15).Append("%p");
-        if(a.Skills!=null)b.Append("\n스킬 충전  ").Append((a.Skills.ChargeMultiplier*100).ToString("0")).Append("%");
+        b.Append("\n\n<b>공통 강화 효과</b>\n공격력  +").Append(CombatNumbers.FromLegacy(c.Damage));
+        b.Append("\n공격속도  +").Append((c.SpeedPower*100).ToString("0.#")).Append("%");
+        b.Append("\n추가 공격 횟수  +").Append(c.Spread);
+        b.Append("\n투사체 속도  +").Append((c.ProjectileSpeedBonus*100).ToString("0.#")).Append("%p");
+        b.Append("\n공격 크기  +").Append(c.Size*10).Append("%p");
+        if(a.Skills!=null)b.Append("\n스킬 충전 효율  ").Append((a.Skills.ChargeMultiplier*100).ToString("0")).Append("%");
         var gamble=player.GetComponent<RiftGamble>();
         if(gamble!=null && gamble.Owned)b.Append("\n\n<b>균열의 도박</b>\n").Append(gamble.StatusText).Append("\n대성공 10% · 일반 80% · 대실패 10%");
         b.Append("\n\n<b>직업 특성</b>\n").Append(passive);

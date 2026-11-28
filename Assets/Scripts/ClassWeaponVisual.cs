@@ -54,18 +54,10 @@ public class ClassWeaponVisual : MonoBehaviour
         if(displayed!=w)
         {
             displayed=w;
-            held.sprite=ExpeditionArt.Cell("WeaponAtlas",4,4,w.Choice,(int)w.Kind,1f);
+            held.sprite=w.Definition.Sprite;
         }
         // Display size stays readable while actual attack size grows without an upgrade cap.
-        held.color=w.Evolved?new Color(.7f,1f,1f):Color.white;
-    }
-    // Coordinates in the atlas cell, measured from its bottom-left corner.
-    // Align the actual grip with the glove, not the transparent cell's centre.
-    private static Vector2 BowGrip(int choice)
-    {
-        if(choice==1)return new Vector2(.36f,.46f);
-        if(choice==2)return new Vector2(.42f,.46f);
-        return new Vector2(.39f,.49f);
+        held.color=w.Evolved?new Color(.7f,1f,1f):w.Definition.Tint;
     }
     private static Vector2 GlovePoint(SurvivorClassKind kind)
     {
@@ -107,14 +99,14 @@ public class ClassWeaponVisual : MonoBehaviour
         float size=displayed.Kind==SurvivorClassKind.Gunner?.72f:.90f;
         held.transform.localScale=new Vector3(size/Mathf.Max(.001f,Mathf.Abs(scale.x)),size/Mathf.Max(.001f,Mathf.Abs(scale.y)),1);
         // Bow's firing axis is perpendicular to the bow's long axis.
-        float spriteAngle=CombatFeedbackPolicy.HeldSpriteAngle(displayed.Kind,displayed.Choice);
+        float spriteAngle=displayed.Definition.SpriteAngle;
         held.flipY=left;
         held.transform.rotation=Quaternion.Euler(0,0,Mathf.Atan2(aim.y,aim.x)*Mathf.Rad2Deg-(left?-spriteAngle:spriteAngle));
-        if(displayed.Kind==SurvivorClassKind.Archer && displayed.Choice!=3 &&
+        if(displayed.Definition.AlignGrip &&
             held.sprite!=null && bodyRenderer.sprite!=null)
         {
             Vector3 glove=bodyRenderer.transform.TransformPoint(SpritePoint(bodyRenderer,GlovePoint(attack.CurrentClass)));
-            Vector3 gripOffset=held.transform.TransformVector(SpritePoint(held,BowGrip(displayed.Choice)));
+            Vector3 gripOffset=held.transform.TransformVector(SpritePoint(held,displayed.Definition.Grip));
             // Recompute after rotation/scale/mirroring. Body recoil and bob already move the glove.
             held.transform.position=glove-gripOffset;
         }

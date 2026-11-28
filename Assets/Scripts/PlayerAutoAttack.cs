@@ -66,7 +66,7 @@ public class PlayerAutoAttack : MonoBehaviour
     public bool CanAcquire(int choice) => CanAcquire(CurrentClass, choice);
     public bool CanAcquire(SurvivorClassKind kind, int choice)
     {
-        if (!classConfigured || choice < 1 || choice > 3 || weapons.Count >= MaxWeapons) return false;
+        if (!classConfigured || WeaponDatabase.Get(kind,choice) == null || weapons.Count >= MaxWeapons) return false;
         foreach (var weapon in weapons) if (weapon.Kind == kind && weapon.Choice == choice) return false;
         return true;
     }
@@ -119,9 +119,9 @@ public class PlayerAutoAttack : MonoBehaviour
     public int Spread => First != null ? First.Spread : 0;
     public float AttackSize => First != null ? First.Size : 1f;
     public float MeleeReach => First != null ? First.MeleeReach : attackRange;
-    public int AttackDamage => attackDamage + (First != null ? First.DamageLevel : 0);
-    public int EffectiveAttackDamage => First != null ? First.Damage : attackDamage;
-    public int DamageAfterUpgrade(int added) => EffectiveAttackDamage + added;
+    public int AttackDamage => CombatNumbers.FromLegacy(attackDamage + (First != null ? First.DamageLevel : 0));
+    public int EffectiveAttackDamage => First != null ? First.Damage : CombatNumbers.FromLegacy(attackDamage);
+    public int DamageAfterUpgrade(int added) => First!=null?First.DamageAfterUpgrade(added):EffectiveAttackDamage+CombatNumbers.FromLegacy(added);
     public float BaseAttackInterval => First != null ? First.Interval : attackInterval;
     public float AttackInterval => BaseAttackInterval * (skills != null ? skills.AttackIntervalScale : 1f);
     public float AttackRange => First != null ? First.Range : attackRange;
@@ -202,6 +202,11 @@ public class PlayerAutoAttack : MonoBehaviour
         if (weaponVisual != null) weaponVisual.FireSlot(slot, direction);
         var hitRoll = w.RollHit();
         int rolledDamage = hitRoll.Amount;
+        if(w.AttackType==WeaponAttackType.Reaper)
+        {
+            PlayerMeleeSwing.Spawn(transform,direction,w.MeleeReach,360f,rolledDamage,w.SustainWindow);
+            return;
+        }
         if (w.Evolved && finisher)
         {
             Vector3 center = transform.position + (Vector3)direction * w.MeleeReach * .6f;
@@ -212,12 +217,12 @@ public class PlayerAutoAttack : MonoBehaviour
         if (finisher && w.ThrustLevel > 0)
         {
             PlayerMeleeSwing.SpawnThrust(transform, direction, w.MeleeReach * (1.6f + .2f * w.ThrustLevel),
-                .35f * w.Size, Mathf.CeilToInt(rolledDamage * (1.5f + .25f * w.ThrustLevel)), w.SustainWindow,hitRoll.CriticalTier);
+                .35f * w.Size, CombatNumbers.LegacyCeil(rolledDamage,1.5f + .25f * w.ThrustLevel), w.SustainWindow,hitRoll.CriticalTier);
             return;
         }
         float arc = finisher ? 360f : (w.SwordStyle == 1 ? 90f : 110f) + w.Caliber * 10f;
         PlayerMeleeSwing.Spawn(transform, direction, w.MeleeReach, arc,
-            finisher ? Mathf.CeilToInt(rolledDamage * 1.5f) : rolledDamage, w.SustainWindow,hitRoll.CriticalTier);
+            finisher ? CombatNumbers.LegacyCeil(rolledDamage,1.5f) : rolledDamage, w.SustainWindow,hitRoll.CriticalTier);
     }
     private void Update()
     {
@@ -265,6 +270,13 @@ public class PlayerAutoAttack : MonoBehaviour
             SwingSword(w, slot, direction, w.Sequence % 3 == 0);
             w.ComboLeft = w.Spread; w.ComboTimer = Mathf.Min(.12f, IntervalFor(w) * .35f / Mathf.Max(1,w.Spread));
         }
+        else if(w.AttackType==WeaponAttackType.ChainLightning)
+        {
+            if(weaponVisual!=null)weaponVisual.FireSlot(slot,direction);
+            var charge=skills!=null && w.Kind==CurrentClass?skills.NewRangedAttack(w.Interval,w.ChainTargets):null;
+            WeaponSpecialAttacks.Lightning(transform.position,targets[0],w,charge);
+            PlayShot(.25f,w.Kind);
+        }
         else
         {
             if (weaponVisual != null) weaponVisual.FireSlot(slot, direction);
@@ -290,11 +302,13 @@ public class PlayerAutoAttack : MonoBehaviour
         targets.Sort((a, b) => (a.transform.position - transform.position).sqrMagnitude.CompareTo(
             (b.transform.position - transform.position).sqrMagnitude));
     }
-    private void SpawnProjectile(EquippedWeapon w, Vector2 direction, DamageRoll roll, int hits, ClassSkillController.HitWindow window)
+    private void SpawnProjectile(EquippedWeapon w, Vector2 direction, DamageRoll roll, int hits, ClassSkillController.HitWindow window, bool skillShot=false)
     {
         if (bulletPrefab == null) return;
         var bullet = Instantiate(bulletPrefab, transform.position, Quaternion.identity);
         float speed = TravelSpeed(w);
+        if(w.AttackType==WeaponAttackType.PoisonArrow && !skillShot)bullet.SetPoison(w.PoisonDamage,w.PoisonDuration);
+        bullet.SetDamageVisual(skillShot?DamageVisualKind.Skill:w.AttackType==WeaponAttackType.Rocket || w.Choice==2?DamageVisualKind.Heavy:DamageVisualKind.Normal);
         bullet.SetDamage(roll.Amount); bullet.SetCriticalTier(roll.CriticalTier);
         bullet.ConfigureClass(w.Kind, speed, w.Blast, (w.Range + .5f) / speed);
         bullet.SetMaxTravelDistance(w.Range + .5f);
@@ -335,7 +349,7 @@ public class PlayerAutoAttack : MonoBehaviour
         var w = SkillWeapon; var target = FindNearestTarget(); if (target == null) return;
         Vector2 direction = DirectionTo(target);
         if (weaponVisual != null) weaponVisual.FireSlot(weapons.IndexOf(w), direction);
-        for (int i = -2; i <= 2; i++) SpawnProjectile(w, Quaternion.Euler(0, 0, i * 12f) * (Vector3)direction, w.RollHit(), Mathf.Max(3, w.Piercing), null);
+        for (int i = -2; i <= 2; i++) SpawnProjectile(w, Quaternion.Euler(0, 0, i * 12f) * (Vector3)direction, w.RollHit(), Mathf.Max(3, w.Piercing), null, true);
         PlayShot(.3f);
     }
     public void CastMageSkill()
@@ -345,11 +359,11 @@ public class PlayerAutoAttack : MonoBehaviour
         var w = SkillWeapon; var target = FindNearestTarget(); if (target == null) return;
         Vector3 center = target.transform.position; float radius = 3.2f * w.Size;
         var roll=w.RollHit();
-        int damage = Mathf.CeilToInt(roll.Amount * 5f);
+        int damage = CombatNumbers.LegacyCeil(roll.Amount,5f);
         var snapshot = EnemyChase.Live.ToArray();
         foreach (var enemy in snapshot)
             if (enemy != null && enemy.IsAlive && ((Vector2)(enemy.transform.position - center)).sqrMagnitude <= radius * radius)
-                enemy.TakeDamage(damage,roll.CriticalTier);
+                enemy.TakeDamage(damage,roll.CriticalTier,DamageVisualKind.Skill);
         ClassShotEffect.ShowExplosion(center, radius); PlayShot(.5f);
     }
 }

@@ -35,7 +35,7 @@ public static class ExpeditionValidation
             int bowBefore=bow.Damage;
             sword.AddDamage(2);sword.AddSpread();sword.UpgradeRank();
             Require(bow.Damage==bowBefore && bow.Rank==1 && bow.Spread==1,"Individual upgrade leaked");
-            Require(sword.Damage==6 && sword.Spread==2 && sword.Rank==2,"Individual stats not applied");
+            Require(sword.Damage==600 && sword.Spread==2 && sword.Rank==2,"Individual stats not applied");
             var late=new EquippedWeapon(SurvivorClassKind.Mage,3,1f,7f,8f,common);
             Require(late.DamageLevel==1 && late.Spread==1 && late.Rank==1,"Late acquisition inherited individual upgrades");
             sword.Timer=.4f;bow.Timer=.8f;common.Spread++;
@@ -144,6 +144,7 @@ public static class ExpeditionValidation
             Require(attack.AcquireWeapon(SurvivorClassKind.Archer,1),"Mixed acquisition");
             Require(ReferenceEquals(starter,attack.WeaponAt(0)) && starter.Choice==0,"Starter replaced");
             attack.WeaponAt(1).UpgradeRank();attack.WeaponAt(1).UpgradeRank();
+            attack.SelectRepresentative(-1);
             Require(attack.RepresentativeSlot==1,"Representative slot did not follow upgrades");
             Require(attack.WeaponAt(1).Rank==3 && attack.WeaponAt(1).Spread==1 && attack.WeaponAt(1).DamageLevel==0,"Acquisition inheritance");
             for(int i=0;i<3;i++)starter.UpgradeRank();

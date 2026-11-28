@@ -216,11 +216,11 @@ public class PlayerSword : MonoBehaviour
 		}
 
 		int upgradeBonus =
-			Mathf.Max(0, playerAttack.AttackDamage - 1);
+			Mathf.Max(0, playerAttack.AttackDamage / CombatNumbers.Scale - 1);
 
 		int damage = baseDamage + upgradeBonus;
 
-		swingTarget.TakeDamage(damage);
+		swingTarget.TakeDamage(CombatNumbers.FromLegacy(damage));
 		if (impactSound) swordAudio.PlayOneShot(impactSound, 0.65f);
 
 		Debug.Log($"Sword hit: {damage} damage");

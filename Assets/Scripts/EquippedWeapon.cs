@@ -24,15 +24,18 @@ public sealed class EquippedWeapon
     private readonly int baseDamage;
     private readonly float baseRange, baseSpeed;
     private float interval;
+    public WeaponDefinition Definition => WeaponDatabase.Get(Kind,Choice);
+    public WeaponAttackType AttackType => Definition.AttackType;
     public WeaponBuild Build => WeaponBuild.Get(Kind, Choice);
     public string Name => Evolved ? evolutionName : Build != null ? Build.name : SurvivorClassDefinition.WeaponName(Kind);
     public int SwordStyle => Kind == SurvivorClassKind.Knight && Choice <= 2 ? Choice : 0;
-    public float Size => (1f + .15f * SizeLevel + (Evolved ? .3f : 0f)) * RiftGamble.SizeScale;
-    public int UnmodifiedDamage => (Kind == SurvivorClassKind.Knight ? baseDamage + (SwordStyle == 2 ? 1 : 0) :
+    public float Size => (1f + .15f * upgrades.Size + .10f * common.Size + (Evolved ? .3f : 0f)) * RiftGamble.SizeScale;
+    private int LegacyDamage => (Kind == SurvivorClassKind.Knight ? (Choice==4?Mathf.CeilToInt(baseDamage*Build.damage):baseDamage) + (SwordStyle == 2 ? 1 : 0) :
         Mathf.Max(1, Mathf.CeilToInt(baseDamage * (Build != null ? Build.damage : 1f)))) +
-        DamageLevel + (Evolved ? 3 : 0) + (Kind == SurvivorClassKind.Knight || Kind == SurvivorClassKind.Gunner ? Caliber : 0);
+        DamageLevel + (Evolved ? 3 : 0) + (Kind == SurvivorClassKind.Knight || (Kind == SurvivorClassKind.Gunner && Choice!=4) ? Caliber : 0);
+    public int UnmodifiedDamage => CombatNumbers.FromLegacy(LegacyDamage);
     public int Damage => DamageAfterUpgrade(0);
-    public int DamageAfterUpgrade(int added) => Mathf.Max(1,Mathf.RoundToInt((UnmodifiedDamage+added) * RiftGamble.DamageScale));
+    public int DamageAfterUpgrade(int added) => CombatNumbers.FromLegacy(Mathf.Max(1,Mathf.RoundToInt((LegacyDamage+added) * RiftGamble.DamageScale)));
     // No upgrade ceiling and no fixed cooldown floor. The scheduler carries attack debt.
     private float IntervalWithPower(float power) => interval * (Build != null ? Build.interval : 1f) *
         (SwordStyle == 1 ? .85f : SwordStyle == 2 ? 1.2f : 1f) / (1f + power) * (Evolved ? .82f : 1f) / RiftGamble.AttackRateScale;
@@ -44,13 +47,17 @@ public sealed class EquippedWeapon
     public float Speed => baseSpeed * (Build != null ? Build.speed : 1f) * (1f + common.ProjectileSpeedBonus + upgrades.ProjectileSpeedBonus);
     public int Projectiles => (Build != null ? Build.pellets : 1) + Spread + (Evolved ? 1 : 0);
     public int Piercing => Kind == SurvivorClassKind.Archer ? (Build != null ? Build.piercing : 2) + Caliber + (Evolved ? 2 : 0) : 1;
-    public float Blast => Kind == SurvivorClassKind.Mage ? ((Build != null ? Build.blast : 1.2f) + .35f * Caliber) * Size : 0f;
+    public int ChainTargets => 3 + Spread + Caliber + (Evolved?1:0);
+    public float ChainRange => 3f * Size;
+    public int PoisonDamage => Mathf.Max(1,Mathf.RoundToInt(Damage * (.25f + .05f*Caliber)));
+    public float PoisonDuration => 3f + .5f*Caliber;
+    public float Blast => Kind == SurvivorClassKind.Mage || AttackType==WeaponAttackType.Rocket ? ((Build != null ? Build.blast : 1.2f) + .35f * Caliber) * Size : 0f;
     public bool IsLance => Kind == SurvivorClassKind.Mage && Choice == 2;
     public EquippedWeapon(SurvivorClassKind kind, int damage, float interval, float range, float speed, WeaponUpgradeProfile sharedUpgrades = null)
     { common = sharedUpgrades ?? new WeaponUpgradeProfile(); Kind = kind; baseDamage = damage; this.interval = interval; baseRange = range; baseSpeed = speed; }
     public void Specialize(int choice)
     {
-        if (Choice != 0 || choice < 1 || choice > 3) return;
+        if (Choice != 0 || choice < 1 || WeaponDatabase.Get(Kind,choice)==null) return;
         Choice = choice;
     }
     public void UpgradeRank() { upgrades.Rank++; Timer = Mathf.Min(Timer, Interval); }
@@ -72,9 +79,7 @@ public sealed class EquippedWeapon
     public DamageRoll RollHit() => new DamageRoll(Damage,0);
     public int RollDamage() => RollHit().Amount;
     public string DetailedStats => GetDetailedStats(Interval,Speed);
-    public string GetDetailedStats(float effectiveInterval,float effectiveSpeed) => Name + " Lv." + Rank + " · 피해 " + Damage + " · " + effectiveInterval.ToString("0.00") + "초" + "\n사거리 " + Range.ToString("0.0") + "\n" +
-        (Kind == SurvivorClassKind.Knight ? "연속 베기 " + (1+Spread) + "회 · 도달 " + MeleeReach.ToString("0.0") :
-        "발사 " + Projectiles + "발 · 탄속 " + effectiveSpeed.ToString("0.0") + (Kind == SurvivorClassKind.Archer ? " · 관통 " + Piercing :
-        Kind == SurvivorClassKind.Mage ? " · 폭발 " + Blast.ToString("0.0") : ""));
+    public string GetDetailedStats(float effectiveInterval,float effectiveSpeed)
+        => Name+" Lv."+Rank+"\n"+WeaponStatsGrid.Stats(this,effectiveInterval,effectiveSpeed);
     public string Summary => Name + " Lv." + Rank + " · 피해 " + Damage + " · " + Interval.ToString("0.00") + "초";
 }

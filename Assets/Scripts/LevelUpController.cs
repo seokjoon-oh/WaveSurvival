@@ -37,15 +37,19 @@ public class LevelUpController : MonoBehaviour
     private readonly Button[] buttons = new Button[3];
     private readonly TMP_Text[] cardLabels = new TMP_Text[3];
     private TMP_Text statsLabel;
-    private bool commonScreen;
+    private UpgradeCategory category;
+    private bool commonScreen => category==UpgradeCategory.Common;
+    public UpgradeCategory CurrentCategory => category;
+    private Button skipButton;
+    private int lastSkipFrame=-1,lastChooseFrame=-1;
     private readonly UpgradeRerollBudget rerolls=new UpgradeRerollBudget();
-    private bool acquiredNewWeapon;
+    
     private Button rerollButton;
     private TMP_Text rerollLabel;
     public int RerollsRemaining => rerolls.Remaining;
     public void ResetForRun()
     {
-        rerolls.Reset();acquiredNewWeapon=false;selectionsOffered=0;sameScreenCount=0;
+        rerolls.Reset();selectionsOffered=0;sameScreenCount=0;lastSkipFrame=lastChooseFrame=-1;category=UpgradeCategory.Common;
         System.Array.Clear(levels,0,levels.Length);
     }
     private static bool SameChoice(Choice a,Choice b)
@@ -58,8 +62,20 @@ public class LevelUpController : MonoBehaviour
         if(!rerolls.TrySpend(Time.frameCount))return;
         RollChoices(true);
     }
+    private void SkipAcquisition()
+    {
+        var gm=GameManager.Instance;
+        if(selecting || !initialized || !modal.activeSelf || category!=UpgradeCategory.WeaponAcquisition ||
+            gm==null || gm.IsGameOver || gm.IsPaused || gm.IsChoosingClass || !gm.IsChoosingUpgrade ||
+            experience.PendingUpgrades<=0 || lastSkipFrame==Time.frameCount)return;
+        lastSkipFrame=Time.frameCount;
+        category=UpgradeScreenSchedule.Next(attack.WeaponCount,false,previousCategory,sameScreenCount,Random.value);
+        previousCategory=category;sameScreenCount=1;
+        // Same reward, no reroll cost; this screen can no longer return to acquisition.
+        RollChoices(true);
+    }
     private int selectionsOffered, sameScreenCount;
-    private bool previousCommon;
+    private UpgradeCategory previousCategory;
     private bool initialized;
     private bool selecting;
     private int RewardPower => experience.CurrentReward.Strength;
@@ -146,20 +162,43 @@ public class LevelUpController : MonoBehaviour
     {
         var previousChoices=new List<Choice>(choices);
         choices.Clear(); eligible.Clear();
-        // Introduce both systems first, then randomly choose ONE category per screen.
         if(!reroll)
         {
-        commonScreen = UpgradeScreenSchedule.IsCommon(selectionsOffered,previousCommon,sameScreenCount,Random.value);
-        sameScreenCount = selectionsOffered > 0 && commonScreen == previousCommon ? sameScreenCount + 1 : 1;
-        previousCommon = commonScreen; selectionsOffered++;
+            bool canAcquire=RewardPower==1 && attack.WeaponCount<PlayerAutoAttack.MaxWeapons;
+            category=UpgradeScreenSchedule.Next(attack.WeaponCount,canAcquire,previousCategory,sameScreenCount,Random.value);
+            sameScreenCount=selectionsOffered>0 && category==previousCategory?sameScreenCount+1:1;
+            previousCategory=category;selectionsOffered++;
+        }
+        if(category==UpgradeCategory.WeaponAcquisition && (RewardPower!=1 || attack.WeaponCount>=PlayerAutoAttack.MaxWeapons))
+            category=UpgradeCategory.WeaponUpgrade;
+        if(category==UpgradeCategory.WeaponAcquisition)
+        {
+            foreach(var definition in WeaponDatabase.All)
+                if(attack.CanAcquire(definition.Kind,definition.Choice))
+                    eligible.Add(new Choice(Upgrade.Acquire,-1,definition.Choice,definition.Kind));
+            // Prefer two own-class weapons when available; guarantee at least one on every offer.
+            for(int card=0;card<3 && eligible.Count>0;card++)
+            {
+                var pool=card<2?eligible.FindAll(c=>c.WeaponKind==attack.CurrentClass):new List<Choice>(eligible);
+                if(pool.Count==0)pool=new List<Choice>(eligible);
+                if(reroll)
+                {
+                    var fresh=pool.FindAll(c=>!previousChoices.Exists(p=>SameChoice(c,p)));
+                    if(fresh.Count>0)pool=fresh;
+                }
+                var selected=pool[Random.Range(0,pool.Count)];choices.Add(selected);
+                eligible.RemoveAll(c=>SameChoice(c,selected));
+            }
+            if(choices.Count>0)return;
+            category=UpgradeCategory.WeaponUpgrade;
         }
         if (commonScreen)
         {
-            foreach(var kind in new[]{Upgrade.Attack,Upgrade.AttackSpeed,Upgrade.Spread,Upgrade.Size,
+            foreach(var kind in new[]{Upgrade.Attack,Upgrade.AttackSpeed,Upgrade.Size,
                 Upgrade.Health,Upgrade.Move,Upgrade.ExperienceBonus})
                 eligible.Add(new Choice(kind));
             for(int slot=0;slot<attack.WeaponCount;slot++)
-                if(attack.WeaponAt(slot).Kind!=SurvivorClassKind.Knight){eligible.Add(new Choice(Upgrade.ProjectileSpeed));break;}
+                if(attack.WeaponAt(slot).Kind!=SurvivorClassKind.Knight && attack.WeaponAt(slot).AttackType!=WeaponAttackType.ChainLightning){eligible.Add(new Choice(Upgrade.ProjectileSpeed));break;}
             if(RewardPower==1 && !GetComponent<RiftGamble>().Owned && Random.value<.15f)
                 choices.Add(new Choice(Upgrade.Gamble));
             if(health.CurrentHealth < health.MaxHealth) eligible.Add(new Choice(Upgrade.Heal));
@@ -172,27 +211,13 @@ public class LevelUpController : MonoBehaviour
                 var weapon=attack.WeaponAt(slot);
                 foreach(var kind in new[]{Upgrade.Attack,Upgrade.AttackSpeed,Upgrade.Caliber,Upgrade.Spread,
                     Upgrade.Size}) eligible.Add(new Choice(kind,slot));
-                if(weapon.Kind!=SurvivorClassKind.Knight) eligible.Add(new Choice(Upgrade.ProjectileSpeed,slot));
-                if(weapon.Kind==SurvivorClassKind.Knight) eligible.Add(new Choice(Upgrade.Thrust,slot));
+                if(weapon.Kind!=SurvivorClassKind.Knight && weapon.AttackType!=WeaponAttackType.ChainLightning) eligible.Add(new Choice(Upgrade.ProjectileSpeed,slot));
+                if(weapon.Kind==SurvivorClassKind.Knight && weapon.AttackType!=WeaponAttackType.Reaper) eligible.Add(new Choice(Upgrade.Thrust,slot));
                 if(RewardPower==1 && attack.EvolutionFor(slot)!=null) eligible.Add(new Choice(Upgrade.Evolve,slot));
             }
-            if(RewardPower==1) for(int kind=0;kind<4;kind++) for(int build=1;build<=3;build++)
-                    if(attack.CanAcquire((SurvivorClassKind)kind,build)) eligible.Add(new Choice(Upgrade.Acquire,-1,build,(SurvivorClassKind)kind));
             var evolutions=eligible.FindAll(c=>c.Kind==Upgrade.Evolve);
             if(evolutions.Count>0){ choices.Add(evolutions[Random.Range(0,evolutions.Count)]); eligible.RemoveAll(c=>c.Kind==Upgrade.Evolve); }
-            var acquisitions=eligible.FindAll(c=>c.Kind==Upgrade.Acquire);
-            if(acquisitions.Count>0)
-            {
-                var own=acquisitions.FindAll(c=>c.WeaponKind==attack.CurrentClass);
-                if(!acquiredNewWeapon && own.Count>0)acquisitions=own;
-                if(reroll)
-                {
-                    var fresh=acquisitions.FindAll(c=>!previousChoices.Exists(p=>SameChoice(c,p)));
-                    if(fresh.Count>0)acquisitions=fresh;
-                }
-                choices.Add(acquisitions[Random.Range(0,acquisitions.Count)]);
-                eligible.RemoveAll(c=>c.Kind==Upgrade.Acquire);
-            }
+
         }
         if(reroll)
         {
@@ -208,7 +233,7 @@ public class LevelUpController : MonoBehaviour
     private void RollChoices(bool reroll=false)
     {
         BuildChoices(reroll);
-        heading.text=(commonScreen ? "비전서 · 공통 능력치 강화" : "무기 강화") +
+        heading.text=(commonScreen ? "공통 능력치 강화" : category==UpgradeCategory.WeaponAcquisition?"신규 무기 획득":"개별 무기 강화") +
             "\n<size=18>"+experience.CurrentReward.Source+(RewardPower>1?" · 강화량 "+RewardPower+"배":"")+" · 남은 선택 " + experience.PendingUpgrades + "회 · 1 / 2 / 3</size>";
         for (int i = 0; i < buttons.Length; i++)
         {
@@ -223,6 +248,7 @@ public class LevelUpController : MonoBehaviour
         }
         if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
         RefreshOwnedLabel();
+        skipButton.gameObject.SetActive(category==UpgradeCategory.WeaponAcquisition);
         rerollLabel.text="다시 뽑기  "+rerolls.Remaining+" / 2";
         rerollButton.interactable=rerolls.Remaining>0;
     }
@@ -234,7 +260,7 @@ public class LevelUpController : MonoBehaviour
             case Upgrade.Attack: return "공격력";
             case Upgrade.AttackSpeed: return "공격 속도";
             case Upgrade.Caliber: return "무기 특성";
-            case Upgrade.Spread: return "분산 사격 · 연속 베기";
+            case Upgrade.Spread: return "추가 공격 횟수";
             case Upgrade.Size: return "공격 크기";
             case Upgrade.Thrust: return "직선 찌르기";
             case Upgrade.Rank: return "무기 숙련";
@@ -247,26 +273,46 @@ public class LevelUpController : MonoBehaviour
             default: return "계속하기";
         }
     }
+    private string WeaponUpgradeName(EquippedWeapon w,Upgrade item)
+    {
+        if(item==Upgrade.Attack || item==Upgrade.AttackSpeed)return NameOf(item);
+        if(item==Upgrade.Spread)
+            return w.AttackType==WeaponAttackType.ChainLightning?"연쇄 대상":w.Kind==SurvivorClassKind.Knight?"연속 베기":
+                w.Kind==SurvivorClassKind.Mage?"다중 마법탄":w.Kind==SurvivorClassKind.Archer?(w.Choice==1?"분산 화살 수":"다중 화살"):
+                w.Choice==1?"산탄 수 증가":w.AttackType==WeaponAttackType.Rocket?"추가 로켓":"다중 사격";
+        if(item==Upgrade.Size)
+            return w.AttackType==WeaponAttackType.ChainLightning?"연쇄 거리":w.Kind==SurvivorClassKind.Knight?"베기 범위":
+                w.Kind==SurvivorClassKind.Archer?"화살 크기":w.Kind==SurvivorClassKind.Mage?"마법탄 크기":"탄환 크기";
+        if(item==Upgrade.Caliber)
+            return w.AttackType==WeaponAttackType.PoisonArrow?"맹독 강화":w.AttackType==WeaponAttackType.ChainLightning?"연쇄 대상":
+                w.AttackType==WeaponAttackType.Rocket?"폭발 범위":w.Kind==SurvivorClassKind.Knight?"검술 숙련":
+                w.Kind==SurvivorClassKind.Archer?"관통 화살":w.Kind==SurvivorClassKind.Mage?"폭발 범위":"탄두 강화";
+        if(item==Upgrade.ProjectileSpeed)return w.Kind==SurvivorClassKind.Archer?"화살 속도":w.Kind==SurvivorClassKind.Mage?"마법탄 속도":"탄속";
+        if(item==Upgrade.Thrust)return "찌르기 강화";
+        return NameOf(item);
+    }
     private string CardText(Choice item,int number)
     {
         var w=attack.WeaponAt(item.Slot);int power=RewardPower;
         if(item.Kind==Upgrade.Evolve)
-            return "<b>"+number+". "+attack.EvolutionFor(item.Slot)+"</b>\n[연계 합성·진화]\n\n피해 +3 · 간격 18% 감소\n크기 +30%p · 추가 발사 +1\n재료 무기와 기존 강화 유지";
+            return "<b>"+number+". "+attack.EvolutionFor(item.Slot)+"</b>\n[연계 합성·진화]\n\n피해 +300 · 간격 18% 감소\n크기 +30%p · 추가 발사 +1\n재료 무기와 기존 강화 유지";
         if(item.Kind==Upgrade.Acquire)
         {
-            var build=WeaponBuild.Get(item.WeaponKind,item.Build);
-            return "<b>"+number+". "+build.name+"</b>\n[새 무기]\n\n"+build.description+"\n\n기존 무기 유지 · 공통 강화 계승";
+            var build=WeaponDatabase.Get(item.WeaponKind,item.Build);
+            return "<b>"+number+". "+build.Name+"</b>\n["+SurvivorClassDefinition.ClassName(item.WeaponKind)+" 무기 · 신규 획득]\n\n"+build.Description+"\n\n기존 무기 유지 · 공통 강화 계승";
         }
         bool local=item.Slot>=0&&w!=null;
         string detail;
         switch(item.Kind)
         {
-            case Upgrade.Attack: detail=local?"피해 "+w.Damage+" → "+w.DamageAfterUpgrade(2*power):"모든 무기 기본 피해 +"+power;break;
+            case Upgrade.Attack: detail=local?"피해 "+CombatNumbers.Format(w.Damage)+" → "+CombatNumbers.Format(w.DamageAfterUpgrade(2*power)):"모든 무기 기본 피해 +"+CombatNumbers.FromLegacy(power);break;
             case Upgrade.AttackSpeed: detail=local?"공격 간격\n"+w.Interval.ToString("0.000")+" → "+w.IntervalAfterSpeed(.25f,power).ToString("0.000")+"초":"모든 무기 공속 계수 +"+(power*.15f/.85f*100).ToString("0.#")+"%p";break;
-            case Upgrade.Spread: detail="원거리 발사 / 검 연속 베기 +"+power;break;
-            case Upgrade.Size: detail="기본 공격 크기 +"+(15*power)+"%p";break;
+            case Upgrade.Spread:
+                int count=w.AttackType==WeaponAttackType.ChainLightning?w.ChainTargets:w.Kind==SurvivorClassKind.Knight?1+w.Spread:w.Projectiles;
+                detail=(w.AttackType==WeaponAttackType.ChainLightning?"연쇄 대상 수":w.Kind==SurvivorClassKind.Knight?"연속 베기 횟수":"1회 발사 수")+"\n"+count+" → "+(count+power);break;
+            case Upgrade.Size: detail=local && w.AttackType==WeaponAttackType.ChainLightning?"연쇄 거리\n"+w.ChainRange.ToString("0.00")+" → "+(w.ChainRange+.45f*power*RiftGamble.SizeScale).ToString("0.00"):local?"공격 크기\n"+(w.Size*100).ToString("0")+"% → "+((w.Size+.15f*power*RiftGamble.SizeScale)*100).ToString("0")+"%":"모든 무기 공격 크기 +"+(10*power)+"%p";break;
             case Upgrade.ProjectileSpeed: detail="탄속 계수 +"+((local?25:15)*power)+"%p\n공격 간격과 별도 적용";break;
-            case Upgrade.Caliber: detail=w.Kind==SurvivorClassKind.Archer?"관통 +"+power:w.Kind==SurvivorClassKind.Mage?"기본 폭발 반경 +"+(.35f*power).ToString("0.00"):"피해 +"+power+" · 무기 특성 "+power+"단계";break;
+            case Upgrade.Caliber: detail=w.AttackType==WeaponAttackType.PoisonArrow?"중독 틱 피해 +"+(5*power)+"%p\n지속시간 +"+(.5f*power).ToString("0.0")+"초 · 관통 +"+power:w.AttackType==WeaponAttackType.ChainLightning?"연쇄 대상 "+w.ChainTargets+" → "+(w.ChainTargets+power):w.AttackType==WeaponAttackType.Rocket?"폭발 기본 반경 +"+(.35f*power).ToString("0.00"):w.Kind==SurvivorClassKind.Archer?"관통 +"+power:w.Kind==SurvivorClassKind.Mage?"기본 폭발 반경 +"+(.35f*power).ToString("0.00"):"피해 +"+CombatNumbers.FromLegacy(power)+" · 무기 특성 "+power+"단계";break;
             case Upgrade.Thrust: detail="3타 찌르기 "+power+"단계 강화\n사거리·피해 배율 증가";break;
             case Upgrade.Health: detail="최대 체력·현재 체력 +"+power;break;
             case Upgrade.Heal: detail="현재 체력 최대 "+(2*power)+" 회복";break;
@@ -277,7 +323,7 @@ public class LevelUpController : MonoBehaviour
             default: detail="전투 계속";break;
         }
         if(item.Kind==Upgrade.Gamble)return "<b>"+number+". 균열의 도박</b>\n<color=#C9A4FF>[희귀 · 한 번만 획득]</color>\n\n다음 웨이브부터 매번 추첨\n대성공 10% / 일반 80%\n대실패 10%\n\n보너스와 불이익 적용\n<color=#F3A49C>선택 후 이번 게임 끝까지 유지</color>";
-        string title=local?w.Name+" · "+NameOf(item.Kind):NameOf(item.Kind);
+        string title=local?w.Name+" · "+WeaponUpgradeName(w,item.Kind):NameOf(item.Kind);
         int level=CurrentLevel(item);
         return "<b>"+number+". "+title+"</b>\n"+(local?"[이 무기만 강화]":"[공통 강화]")+"\nLv."+level+" → "+(level+power)+
             (power>1?" · "+power+"배 보상":" · 상한 없음")+"\n\n"+detail;
@@ -285,15 +331,15 @@ public class LevelUpController : MonoBehaviour
     private void Choose(int index)
     {
         var gm = GameManager.Instance;
-        if (selecting || !initialized || !modal.activeSelf || gm == null || gm.IsGameOver ||
+        if (selecting || lastChooseFrame==Time.frameCount || !initialized || !modal.activeSelf || gm == null || gm.IsGameOver ||
             gm.IsPaused || gm.IsChoosingClass || !gm.IsChoosingUpgrade || index < 0 || index >= choices.Count || experience.PendingUpgrades <= 0) return;
-        selecting = true;
+        selecting = true;lastChooseFrame=Time.frameCount;
         foreach (var button in buttons) button.interactable = false;
         Choice item = choices[index]; var w = attack.WeaponAt(item.Slot);
         if (item.Kind == Upgrade.Acquire && !attack.AcquireWeapon(item.WeaponKind, item.Build))
-        { RollChoices(); selecting = false; return; }
-        if(item.Kind==Upgrade.Acquire)acquiredNewWeapon=true;
-        if (item.Kind == Upgrade.Evolve && !attack.EvolveWeapon(item.Slot)) { RollChoices(); selecting = false; return; }
+        { RollChoices(true); selecting = false; return; }
+
+        if (item.Kind == Upgrade.Evolve && !attack.EvolveWeapon(item.Slot)) { RollChoices(true); selecting = false; return; }
         int repeat=(item.Kind==Upgrade.Acquire||item.Kind==Upgrade.Evolve||item.Kind==Upgrade.Gamble)?1:RewardPower;
         for(int step=0;step<repeat;step++)
         {
@@ -417,7 +463,12 @@ public class LevelUpController : MonoBehaviour
         var rerollNavigation=rerollButton.navigation;rerollNavigation.mode=Navigation.Mode.None;rerollButton.navigation=rerollNavigation;
         rerollButton.onClick.AddListener(RerollChoices);
         rerollLabel=MakeText(MakeRect("Label",rerollRect,new Vector2(.03f,.05f),new Vector2(.97f,.95f)),18,TextAlignmentOptions.Center);
-        MakeText(MakeRect("Reroll Hint",overlay,new Vector2(.315f,.80f),new Vector2(.71f,.865f)),15,TextAlignmentOptions.MidlineLeft).text="같은 종류의 강화 다시 뽑기 · 한 판에 2회";
+        var skipRect=MakeRect("Skip Acquisition",overlay,new Vector2(.315f,.80f),new Vector2(.69f,.865f));
+        var skipImage=MakeImage(skipRect,new Color(.20f,.22f,.27f),true);
+        skipButton=skipRect.gameObject.AddComponent<Button>();skipButton.targetGraphic=skipImage;
+        var skipNav=skipButton.navigation;skipNav.mode=Navigation.Mode.None;skipButton.navigation=skipNav;
+        skipButton.onClick.AddListener(SkipAcquisition);
+        MakeText(MakeRect("Label",skipRect,new Vector2(.03f,.05f),new Vector2(.97f,.95f)),18,TextAlignmentOptions.Center).text="무기 건너뛰기 · 다른 강화 선택";
         ownedWeapons=new WeaponStatsGrid(overlay,uiFont,new Vector2(.315f,.025f),new Vector2(.98f,.435f));
         var statsPanel=MakeRect("Current Character Stats",overlay,new Vector2(.02f,.06f),new Vector2(.29f,.94f));
         MakeImage(statsPanel,new Color(.06f,.09f,.12f));
