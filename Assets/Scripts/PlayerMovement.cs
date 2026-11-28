@@ -19,7 +19,7 @@ public class PlayerMovement : MonoBehaviour
 
     private void Awake()
     {
-        facing=GetComponent<PlayerFacing>(); if(facing==null)facing=gameObject.AddComponent<PlayerFacing>();
+        facing = GetComponent<PlayerFacing>(); if (facing == null) facing = gameObject.AddComponent<PlayerFacing>();
         if (GetComponent<MobileGameControls>() == null) gameObject.AddComponent<MobileGameControls>();
     }
 
@@ -40,10 +40,32 @@ public class PlayerMovement : MonoBehaviour
         if (direction.sqrMagnitude < 0.001f) direction = MobileGameControls.Movement;
         direction = Vector2.ClampMagnitude(direction, 1f);
         facing.SetMovement(direction);
-        Vector3 next = transform.position + (Vector3)(direction * MoveSpeed * Time.deltaTime);
+
+        Vector2 pushOut = ComputeSoftEnemySeparation(transform.position);
+        Vector3 next = transform.position + (Vector3)((direction * MoveSpeed + pushOut) * Time.deltaTime);
         if (limitToWorldBounds && worldBounds != null)
             next = worldBounds.Clamp(next, edgePadding);
-        transform.position = TerrainCollision.Move(transform.position, next, Mathf.Max(.3f,edgePadding));
+        transform.position = TerrainCollision.Move(transform.position, next, Mathf.Max(.3f, edgePadding));
+    }
+
+    // Prevent full 0-distance overlap with enemy bodies without harsh physics jitter.
+    private static Vector2 ComputeSoftEnemySeparation(Vector2 playerPos)
+    {
+        Vector2 push = Vector2.zero;
+        var live = EnemyChase.Live;
+        for (int i = 0; i < live.Count; i++)
+        {
+            var enemy = live[i];
+            if (enemy == null || !enemy.IsAlive) continue;
+            float minDist = 0.34f + enemy.CrowdRadius * 0.62f;
+            Vector2 delta = playerPos - (Vector2)enemy.transform.position;
+            float sqr = delta.sqrMagnitude;
+            if (sqr >= minDist * minDist) continue;
+            float dist = Mathf.Sqrt(sqr);
+            Vector2 dir = dist > 0.001f ? delta / dist : Vector2.right;
+            push += dir * ((minDist - dist) * 9f);
+        }
+        return Vector2.ClampMagnitude(push, 4.2f);
     }
 
     public void IncreaseMoveSpeed(float amount)

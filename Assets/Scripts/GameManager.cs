@@ -27,7 +27,7 @@ public class GameManager : MonoBehaviour
     public float ResumeRemaining => 0f;
     public int LastUpgradeSelectionFrame { get; private set; } = -1;
     public bool IsRevealingGamble { get; private set; }
-    public void SetRiftReveal(bool active) { IsRevealingGamble=active && !IsGameOver; Time.timeScale=IsGameplayBlocked?0f:1f; }
+    public void SetRiftReveal(bool active) { IsRevealingGamble = active && !IsGameOver; Time.timeScale = IsGameplayBlocked ? 0f : 1f; }
     public bool IsGameplayBlocked => IsRevealingGamble || IsGameOver || IsPaused || IsChoosingUpgrade || IsChoosingClass;
     public void BeginUpgradeResume() { Time.timeScale = IsGameplayBlocked ? 0f : 1f; }
 	public TMP_Text HealthLabel => healthText;
@@ -71,15 +71,8 @@ public class GameManager : MonoBehaviour
 
 	private void Start()
 	{
-		if (resultPanel != null)
-		{
-			resultPanel.SetActive(false);
-		}
-
-		if (pausePanel != null)
-		{
-			pausePanel.SetActive(false);
-		}
+		if (resultPanel != null) resultPanel.SetActive(false);
+		if (pausePanel != null) pausePanel.SetActive(false);
 
 		if (healthText != null) healthText.font = SurvivorUIFont.Resolve(healthText.font);
 		if (waveText != null) waveText.font = SurvivorUIFont.Resolve(waveText.font);
@@ -89,81 +82,46 @@ public class GameManager : MonoBehaviour
 
 	private void Update()
 	{
-		if (IsGameOver || IsChoosingUpgrade || IsChoosingClass || IsRevealingGamble)
-		{
-			return;
-		}
+		if (IsGameOver || IsChoosingUpgrade || IsChoosingClass || IsRevealingGamble) return;
 
 		if (SurvivorInput.GetKeyDown(KeyCode.Escape))
 		{
-			if (IsPaused)
-			{
-				ResumeGame();
-			}
-			else
-			{
-				PauseGame();
-			}
+			if (IsPaused) ResumeGame();
+			else PauseGame();
 		}
 	}
 
 	public void PauseGame()
 	{
-		if (IsGameOver || IsPaused || IsChoosingUpgrade || IsChoosingClass || IsRevealingGamble)
-		{
-			return;
-		}
-
-		if (pausePanel == null)
-		{
-			Debug.LogWarning(
-				"GameManager: Assign Pause Panel."
-			);
-
-			return;
-		}
+		if (IsGameOver || IsPaused || IsChoosingUpgrade || IsChoosingClass || IsRevealingGamble) return;
+		if (pausePanel == null) { Debug.LogWarning("GameManager: Assign Pause Panel."); return; }
 
 		IsPaused = true;
-
 		pausePanel.transform.SetAsLastSibling();
 		pausePanel.SetActive(true);
-
 		Time.timeScale = 0f;
 	}
 
 	public void ResumeGame()
 	{
-		if (IsGameOver || !IsPaused)
-		{
-			return;
-		}
-
+		if (IsGameOver || !IsPaused) return;
 		IsPaused = false;
-
-		if (pausePanel != null)
-		{
-			pausePanel.SetActive(false);
-		}
-
+		if (pausePanel != null) pausePanel.SetActive(false);
 		Time.timeScale = IsGameplayBlocked ? 0f : 1f;
 	}
 
 	public void RefreshHealthUI()
 	{
-		if (healthText == null || playerHealth == null)
-		{
-			return;
-		}
-
+		if (healthText == null || playerHealth == null) return;
         healthText.text = ""; healthText.enabled = false;
 	}
 
     private string RegionTitle => ArenaFloorVisual.Active != null ? ArenaFloorVisual.Active.RegionName : "이끼 낀 성채";
     private void LayoutWaveLabel()
     {
-        var r=waveText.rectTransform;r.anchorMin=new Vector2(.34f,.90f);r.anchorMax=new Vector2(.66f,.98f);
-        r.offsetMin=r.offsetMax=Vector2.zero;waveText.alignment=TextAlignmentOptions.Center;
-        waveText.enableAutoSizing=true;waveText.fontSizeMin=16;waveText.fontSizeMax=24;
+        var r = waveText.rectTransform; r.anchorMin = new Vector2(.34f, .90f); r.anchorMax = new Vector2(.66f, .98f);
+        r.offsetMin = r.offsetMax = Vector2.zero; waveText.alignment = TextAlignmentOptions.Center;
+        waveText.enableAutoSizing = true; waveText.fontSizeMin = 16; waveText.fontSizeMax = 24;
     }
 
 	public void SetWave(int currentWave, int totalWaves)
@@ -171,7 +129,7 @@ public class GameManager : MonoBehaviour
 		if (waveText != null)
 		{
             LayoutWaveLabel();
-            waveText.text = RegionTitle + $"\nWAVE {currentWave} / {totalWaves}" + (currentWave==totalWaves/2?" · 중간보스":currentWave==totalWaves?" · 보스":"");
+            waveText.text = RegionTitle + $"\nWAVE {currentWave} / {totalWaves}" + (currentWave == totalWaves / 2 ? " · 중간보스" : currentWave == totalWaves ? " · 보스" : "");
 		}
 	}
 
@@ -186,49 +144,38 @@ public class GameManager : MonoBehaviour
 
 	public void FinishGame(bool cleared)
 	{
-		if (IsGameOver)
-		{
-			return;
-		}
+		if (IsGameOver) return;
 
 		IsGameOver = true;
 		IsPaused = false;
 		IsChoosingUpgrade = false;
 		IsChoosingClass = false;
 
-		if (pausePanel != null)
-		{
-			pausePanel.SetActive(false);
-		}
+		if (pausePanel != null) pausePanel.SetActive(false);
 
 		if (resultText != null)
 		{
-			resultText.text =
-				cleared ? "CLEAR!" : "GAME OVER";
+            string header = cleared ? "<b>CLEAR!</b>" : "<b>GAME OVER</b>";
+            var attack = playerHealth != null ? playerHealth.GetComponent<PlayerAutoAttack>() : Object.FindAnyObjectByType<PlayerAutoAttack>();
+            string summary = attack != null && attack.IsConfigured ? "\n\n<size=65%>" + attack.BuildRunSummaryReport() + "</size>" : "";
+            resultText.enableAutoSizing = true;
+            resultText.fontSizeMin = 14;
+            resultText.text = header + summary;
 		}
 
-		if (resultPanel != null)
-		{
-			resultPanel.SetActive(true);
-		}
-
+		if (resultPanel != null) resultPanel.SetActive(true);
 		Time.timeScale = 0f;
 	}
 
 	public void RestartGame()
 	{
 		Time.timeScale = 1f;
-
-		SceneManager.LoadScene(
-			SceneManager.GetActiveScene().buildIndex
-		);
+		ObjectPool.ClearAll();
+		SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
 	}
 
 	private void OnDestroy()
 	{
-		if (Instance == this)
-		{
-			Instance = null;
-		}
+		if (Instance == this) Instance = null;
 	}
 }

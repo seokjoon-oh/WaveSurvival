@@ -7,28 +7,37 @@ public class PlayerMeleeSwing : MonoBehaviour
     private KnightSustain.HitWindow sustainWindow;
     private Vector2 direction;
     private float radius, angle, age;
-    private int damage, criticalTier;
+    private int damage, criticalTier, weaponSlot = -1;
     private DamageVisualKind damageVisual;
     private bool thrust;
     private float halfWidth;
     private LineRenderer thrustLine;
     private CombatTelegraph visual;
+    private bool playedImpact;
     // Private buffer: damage callbacks may change the shared live-enemy registry.
-    private readonly List<EnemyChase> hitCandidates = new List<EnemyChase>();
+    private readonly List<EnemyChase> hitCandidates = new List<EnemyChase>(32);
     private readonly HashSet<EnemyChase> struck = new HashSet<EnemyChase>();
-    public static void Spawn(Transform owner, Vector2 direction, float radius, float angle, int damage, KnightSustain.HitWindow sustainWindow = null, int criticalTier = 0)
+
+    public static void Spawn(Transform owner, Vector2 direction, float radius, float angle, int damage,
+        KnightSustain.HitWindow sustainWindow = null, int criticalTier = 0, int weaponSlot = -1, Color? customColor = null)
     {
         var swing = new GameObject("Knight Slash").AddComponent<PlayerMeleeSwing>();
-        swing.damageVisual=angle>=359f?DamageVisualKind.Heavy:DamageVisualKind.Normal;
-        swing.criticalTier=0; swing.owner = owner; swing.sustainWindow = sustainWindow; swing.direction = direction; swing.radius = radius; swing.angle = angle; swing.damage = damage;
-        swing.visual = CombatTelegraph.Sector(owner.position, direction, radius, angle, new Color(0.65f, 0.9f, 1f), 0.18f);
+        swing.damageVisual = angle >= 359f ? DamageVisualKind.Heavy : DamageVisualKind.Normal;
+        swing.criticalTier = 0; swing.owner = owner; swing.sustainWindow = sustainWindow;
+        swing.direction = direction; swing.radius = radius; swing.angle = angle;
+        swing.damage = damage; swing.weaponSlot = weaponSlot;
+        Color tint = customColor ?? (angle >= 359f ? new Color(0.55f, 0.95f, 1f) : new Color(0.65f, 0.9f, 1f));
+        swing.visual = CombatTelegraph.Sector(owner.position, direction, radius, angle, tint, 0.18f);
     }
-    public static void SpawnThrust(Transform owner, Vector2 direction, float length, float width, int damage, KnightSustain.HitWindow sustainWindow = null, int criticalTier = 0)
+
+    public static void SpawnThrust(Transform owner, Vector2 direction, float length, float width, int damage,
+        KnightSustain.HitWindow sustainWindow = null, int criticalTier = 0, int weaponSlot = -1)
     {
         var swing = new GameObject("Knight Piercing Thrust").AddComponent<PlayerMeleeSwing>();
-        swing.damageVisual=DamageVisualKind.Heavy;
-        swing.criticalTier=0; swing.owner = owner; swing.sustainWindow = sustainWindow; swing.direction = direction.normalized; swing.radius = length;
-        swing.damage = damage; swing.thrust = true; swing.halfWidth = width;
+        swing.damageVisual = DamageVisualKind.Heavy;
+        swing.criticalTier = 0; swing.owner = owner; swing.sustainWindow = sustainWindow;
+        swing.direction = direction.normalized; swing.radius = length;
+        swing.damage = damage; swing.thrust = true; swing.halfWidth = width; swing.weaponSlot = weaponSlot;
         swing.thrustLine = swing.gameObject.AddComponent<LineRenderer>();
         swing.thrustLine.sharedMaterial = ThrustMaterial;
         swing.thrustLine.useWorldSpace = true; swing.thrustLine.positionCount = 2;
@@ -38,27 +47,29 @@ public class PlayerMeleeSwing : MonoBehaviour
         swing.thrustLine.sortingOrder = 25;
         swing.DrawThrust();
     }
+
     private static Material thrustMaterial;
     private static Material ThrustMaterial
     {
         get { if (thrustMaterial == null) thrustMaterial = new Material(Shader.Find("Sprites/Default")); return thrustMaterial; }
     }
+
     private void DrawThrust()
     {
         if (thrustLine == null || owner == null) return;
         thrustLine.SetPosition(0, owner.position);
         thrustLine.SetPosition(1, owner.position + (Vector3)(direction * radius));
     }
+
     private void Update()
     {
         if (owner == null || (GameManager.Instance != null && GameManager.Instance.IsGameOver)) { Destroy(gameObject); return; }
         if (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked) return;
         // Active swing lasts 0.16s. A target is hit at most once per swing.
-        // Copy before applying any damage; reuse the buffer across this swing's frames.
-        hitCandidates.Clear();
-        hitCandidates.AddRange(EnemyChase.Live);
-        foreach (var enemy in hitCandidates)
+        EnemySpatialGrid.QueryCircle(owner.position, radius + 0.5f, hitCandidates);
+        for (int i = 0; i < hitCandidates.Count; i++)
         {
+            var enemy = hitCandidates[i];
             if (enemy == null || !enemy.isActiveAndEnabled || !enemy.IsAlive || struck.Contains(enemy)) continue;
             Vector2 offset = enemy.transform.position - owner.position;
             if (thrust)
@@ -70,14 +81,27 @@ public class PlayerMeleeSwing : MonoBehaviour
             else if (offset.sqrMagnitude > radius * radius || (offset.sqrMagnitude > 0.0001f && Vector2.Angle(direction, offset) > angle * 0.5f)) continue;
             struck.Add(enemy);
             int before = enemy.CurrentHealth;
-            enemy.TakeDamage(damage,criticalTier,damageVisual);
-            // Only accepted damage can trigger recovery. Misses and blocked hits cannot.
-            if (enemy.CurrentHealth < before && sustainWindow != null) sustainWindow.OnDamageDealt();
+            enemy.TakeDamage(damage, criticalTier, damageVisual, weaponSlot);
+            if (enemy.CurrentHealth < before)
+            {
+                enemy.ApplyKnockback(offset.sqrMagnitude > 0.0001f ? offset.normalized : direction, angle >= 359f ? 3.2f : 2.4f, 0.06f);
+                if (!playedImpact)
+                {
+                    playedImpact = true;
+                    PlayerAutoAttack.PlayMeleeImpact(owner);
+                }
+                // Only accepted damage can trigger recovery. Misses and blocked hits cannot.
+                if (sustainWindow != null) sustainWindow.OnDamageDealt();
+            }
         }
         if (visual != null) visual.DrawSector(owner.position, direction, radius, angle);
         DrawThrust();
         age += Time.deltaTime;
         if (age >= 0.16f) Destroy(gameObject);
     }
-    private void OnDestroy() { if (visual != null) Destroy(visual.gameObject); }
+
+    private void OnDestroy()
+    {
+        if (visual != null) visual.Release();
+    }
 }

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text;
 using UnityEngine;
 
 public class PlayerAutoAttack : MonoBehaviour
@@ -11,6 +12,9 @@ public class PlayerAutoAttack : MonoBehaviour
     [Header("Optional class sounds")]
     [SerializeField] private AudioClip bowShot;
     [SerializeField] private AudioClip magicShot;
+    [SerializeField] private AudioClip meleeSlash;
+    [SerializeField] private AudioClip meleeImpact;
+    [SerializeField] private AudioClip explosionBoom;
     [Header("Weapon pacing (seconds; independent of old saved class stats)")]
     [HideInInspector, SerializeField, Min(1)] private int gunnerMagazine = 8;
     [SerializeField, Min(0.1f)] private float gunnerMinimumInterval = 0.3f;
@@ -20,17 +24,26 @@ public class PlayerAutoAttack : MonoBehaviour
     [HideInInspector, SerializeField, Min(0.1f)] private float mageRechargeSeconds = 1.2f;
     [Header("Player projectile travel speed (does not change fire rate)")]
     [SerializeField, Range(0.25f, 1.5f)] private float projectileSpeedMultiplier = 0.85f;
+
     public const int MaxWeapons = 4;
+    public const int MaxReplacementsPerRun = 1;
     private WeaponUpgradeProfile sharedUpgrades = new WeaponUpgradeProfile();
     private readonly List<EquippedWeapon> weapons = new List<EquippedWeapon>(MaxWeapons);
-    private readonly List<EnemyChase> targets = new List<EnemyChase>();
+    private readonly List<EnemyChase> targets = new List<EnemyChase>(48);
+    private readonly long[] slotDamageTotals = new long[MaxWeapons];
     private KnightSustain sustain;
     private PlayerFacing facing;
     private ClassSkillController skills;
     private ClassWeaponVisual weaponVisual;
     private AudioSource audioOut;
+    private AudioClip proceduralSlash, proceduralImpact, proceduralBoom;
+    private float lastShotSoundAt, lastImpactSoundAt;
     private float projectileSpeed = 9f;
     private bool classConfigured;
+    public int ReplacementsRemaining { get; private set; } = MaxReplacementsPerRun;
+    public int TotalKills { get; private set; }
+    public float RunStartedAt { get; private set; }
+
     public WeaponUpgradeProfile CommonUpgrades => sharedUpgrades;
     public void AddCommonCriticalChance() { }
     public void AddCommonCriticalDamage() { }
@@ -38,18 +51,18 @@ public class PlayerAutoAttack : MonoBehaviour
     public bool IsRepresentativeAutomatic => pinnedRepresentativeSlot < 0;
     public void SelectRepresentative(int slot)
     {
-        if(slot < -1 || slot >= weapons.Count)return;
-        pinnedRepresentativeSlot=slot;RefreshWeaponVisuals();
+        if (slot < -1 || slot >= weapons.Count) return;
+        pinnedRepresentativeSlot = slot; RefreshWeaponVisuals();
     }
     public int RepresentativeSlot
     {
         get
         {
-            if(pinnedRepresentativeSlot>=0 && pinnedRepresentativeSlot<weapons.Count)return pinnedRepresentativeSlot;
-            int best=0;
-            for(int i=1;i<weapons.Count;i++)
-                if(RepresentativeWeapon.Better(weapons[i],weapons[best])) best=i;
-            return weapons.Count>0?best:-1;
+            if (pinnedRepresentativeSlot >= 0 && pinnedRepresentativeSlot < weapons.Count) return pinnedRepresentativeSlot;
+            int best = 0;
+            for (int i = 1; i < weapons.Count; i++)
+                if (RepresentativeWeapon.Better(weapons[i], weapons[best])) best = i;
+            return weapons.Count > 0 ? best : -1;
         }
     }
     public void AddCommonProjectileSpeed() { sharedUpgrades.ProjectileSpeedBonus += .15f; }
@@ -63,29 +76,76 @@ public class PlayerAutoAttack : MonoBehaviour
     public bool HasBulletPrefab => bulletPrefab != null;
     public string LoadoutName => string.Join(" + ", weapons.ConvertAll(w => w.Name));
     public string WeaponStatus => string.Join("  ·  ", weapons.ConvertAll(w => w.Name + " " + w.Rank));
+
+    public bool IsOwned(SurvivorClassKind kind, int choice)
+    {
+        for (int i = 0; i < weapons.Count; i++)
+            if (weapons[i].Kind == kind && weapons[i].Choice == choice) return true;
+        return false;
+    }
+
     public bool CanAcquire(int choice) => CanAcquire(CurrentClass, choice);
     public bool CanAcquire(SurvivorClassKind kind, int choice)
     {
-        if (!classConfigured || WeaponDatabase.Get(kind,choice) == null || weapons.Count >= MaxWeapons) return false;
-        foreach (var weapon in weapons) if (weapon.Kind == kind && weapon.Choice == choice) return false;
+        if (!classConfigured || WeaponDatabase.Get(kind, choice) == null || weapons.Count >= MaxWeapons) return false;
+        return !IsOwned(kind, choice);
+    }
+
+    // Option A replacement rules: once per run after reaching 4 slots; starter (slot 0) and evolved weapons cannot be replaced.
+    public bool CanReplaceSlot(int slot)
+    {
+        if (!classConfigured || ReplacementsRemaining <= 0 || weapons.Count < MaxWeapons) return false;
+        if (slot < 1 || slot >= weapons.Count) return false;
+        return !weapons[slot].Evolved;
+    }
+
+    public bool CanOfferReplacement
+    {
+        get
+        {
+            if (!classConfigured || ReplacementsRemaining <= 0 || weapons.Count < MaxWeapons) return false;
+            for (int i = 1; i < weapons.Count; i++) if (!weapons[i].Evolved) return true;
+            return false;
+        }
+    }
+
+    public bool ReplaceWeapon(int slot, SurvivorClassKind kind, int choice)
+    {
+        if (!CanReplaceSlot(slot) || WeaponDatabase.Get(kind, choice) == null || IsOwned(kind, choice)) return false;
+        if (kind != SurvivorClassKind.Knight && bulletPrefab == null) return false;
+        var d = DefinitionDefaults(kind);
+        var previous = weapons[slot];
+        var next = new EquippedWeapon(kind, d.damage, StartingInterval(kind, d), d.attackRange, d.projectileSpeed, sharedUpgrades);
+        next.Specialize(choice);
+        next.InheritHalfFrom(previous);
+        next.Timer = .18f;
+        weapons[slot] = next;
+        ReplacementsRemaining--;
+        RefreshWeaponVisuals();
         return true;
     }
+
+    private static SurvivorClassDefinition DefinitionDefaults(SurvivorClassKind kind) =>
+        kind == SurvivorClassKind.Knight ? SurvivorClassDefinition.KnightDefaults() :
+        kind == SurvivorClassKind.Archer ? SurvivorClassDefinition.ArcherDefaults() :
+        kind == SurvivorClassKind.Mage ? SurvivorClassDefinition.MageDefaults() : SurvivorClassDefinition.GunnerDefaults();
+
     public bool AcquireWeapon(int choice) => AcquireWeapon(CurrentClass, choice);
     public bool AcquireWeapon(SurvivorClassKind kind, int choice)
     {
         if (!CanAcquire(kind, choice) || (kind != SurvivorClassKind.Knight && bulletPrefab == null)) return false;
-        var d = kind == SurvivorClassKind.Knight ? SurvivorClassDefinition.KnightDefaults() :
-            kind == SurvivorClassKind.Archer ? SurvivorClassDefinition.ArcherDefaults() :
-            kind == SurvivorClassKind.Mage ? SurvivorClassDefinition.MageDefaults() : SurvivorClassDefinition.GunnerDefaults();
+        var d = DefinitionDefaults(kind);
         // Never replace slot zero: its identity and every upgrade survive acquisition.
         var weapon = new EquippedWeapon(kind, d.damage, StartingInterval(kind, d), d.attackRange, d.projectileSpeed, sharedUpgrades);
         weapon.Specialize(choice); weapon.Timer = .18f; weapons.Add(weapon);
         RefreshWeaponVisuals(); return true;
     }
+
     public int CompatibleWeaponCount
     {
-        get { int n = 0; foreach (var w in weapons) if (w.Kind == CurrentClass) n++; return Mathf.Max(1,n); }
+        get { int n = 0; foreach (var w in weapons) if (w.Kind == CurrentClass) n++; return Mathf.Max(1, n); }
     }
+
     public string EvolutionFor(int slot)
     {
         var w = WeaponAt(slot);
@@ -97,17 +157,41 @@ public class PlayerAutoAttack : MonoBehaviour
                     w.Kind == SurvivorClassKind.Mage ? "잿불 " : "룬 ") + w.Name;
         return null;
     }
+
     public bool EvolveWeapon(int slot)
     {
         string name = EvolutionFor(slot); if (name == null) return false;
         weapons[slot].Evolve(name); RefreshWeaponVisuals(); return true;
     }
+
     public void RefreshWeaponVisuals()
     {
         if (weaponVisual == null) return;
         for (int i = 0; i < weapons.Count; i++)
             weaponVisual.SetSlot(i, weapons[i].Kind, weapons[i].Choice, weapons[i].SwordStyle, weapons[i].Size);
     }
+
+    public string BuildRunSummaryReport()
+    {
+        long grandTotal = 0;
+        for (int i = 0; i < weapons.Count; i++) grandTotal += slotDamageTotals[i];
+        var sb = new StringBuilder();
+        float elapsed = Mathf.Max(0f, Time.time - RunStartedAt);
+        int mins = Mathf.FloorToInt(elapsed / 60f);
+        int secs = Mathf.FloorToInt(elapsed % 60f);
+        sb.Append($"직업: {SurvivorClassDefinition.ClassName(CurrentClass)}  ·  생존 {mins:00}:{secs:00}  ·  처치 {TotalKills}마리\n");
+        if (grandTotal > 0)
+        {
+            sb.Append("\n<b>무기별 누적 피해 기여도</b>");
+            for (int i = 0; i < weapons.Count; i++)
+            {
+                float pct = grandTotal > 0 ? slotDamageTotals[i] * 100f / grandTotal : 0f;
+                sb.Append($"\n{weapons[i].Name} Lv.{weapons[i].Rank} : {CombatNumbers.Format((int)System.Math.Min(int.MaxValue, slotDamageTotals[i]))} ({pct:0.#}%)");
+            }
+        }
+        return sb.ToString();
+    }
+
     // Upgrade entry points mutate the shared profile once, including future acquisitions.
     public int SwordStyle => First != null ? First.SwordStyle : 0;
     public int ThrustLevel => First != null ? First.ThrustLevel : 0;
@@ -121,7 +205,7 @@ public class PlayerAutoAttack : MonoBehaviour
     public float MeleeReach => First != null ? First.MeleeReach : attackRange;
     public int AttackDamage => CombatNumbers.FromLegacy(attackDamage + (First != null ? First.DamageLevel : 0));
     public int EffectiveAttackDamage => First != null ? First.Damage : CombatNumbers.FromLegacy(attackDamage);
-    public int DamageAfterUpgrade(int added) => First!=null?First.DamageAfterUpgrade(added):EffectiveAttackDamage+CombatNumbers.FromLegacy(added);
+    public int DamageAfterUpgrade(int added) => First != null ? First.DamageAfterUpgrade(added) : EffectiveAttackDamage + CombatNumbers.FromLegacy(added);
     public float BaseAttackInterval => First != null ? First.Interval : attackInterval;
     public float AttackInterval => BaseAttackInterval * (skills != null ? skills.AttackIntervalScale : 1f);
     public float AttackRange => First != null ? First.Range : attackRange;
@@ -137,10 +221,10 @@ public class PlayerAutoAttack : MonoBehaviour
     public void ChooseSwordStyle(int style) { if (CurrentClass == SurvivorClassKind.Knight) AcquireWeapon(style); }
     public void ImproveMastery() { First?.UpgradeRank(); First?.AddDamage(1); RefreshAttackTimer(); }
     public void ImproveThrust() { sharedUpgrades.Thrust++; }
-    public void ImproveAttackSpeed(float fraction) { sharedUpgrades.Speed++; sharedUpgrades.SpeedPower += Mathf.Clamp(fraction,0f,.5f)/Mathf.Max(.01f,1f-Mathf.Clamp(fraction,0f,.5f)); RefreshAttackTimer(); }
+    public void ImproveAttackSpeed(float fraction) { sharedUpgrades.Speed++; sharedUpgrades.SpeedPower += Mathf.Clamp(fraction, 0f, .5f) / Mathf.Max(.01f, 1f - Mathf.Clamp(fraction, 0f, .5f)); RefreshAttackTimer(); }
     public void AddCaliber() { sharedUpgrades.Caliber++; }
     public void AddSpread() { sharedUpgrades.Spread++; }
-    public void IncreaseAttackDamage(int amount) { sharedUpgrades.Damage += Mathf.Max(0,amount); }
+    public void IncreaseAttackDamage(int amount) { sharedUpgrades.Damage += Mathf.Max(0, amount); }
     public void IncreaseAttackSize() { sharedUpgrades.Size++; RefreshWeaponVisuals(); }
     public int Ammo => 0;
     public int Capacity => 0;
@@ -166,9 +250,10 @@ public class PlayerAutoAttack : MonoBehaviour
         if (kind == SurvivorClassKind.Mage) return "경험치와 시간으로 충전 · 스킬: 범위 폭발";
         return "적중으로 충전 · 스킬: 4초간 빠른 연사";
     }
+
     private void Awake()
     {
-        facing=GetComponent<PlayerFacing>(); if(facing==null)facing=gameObject.AddComponent<PlayerFacing>();
+        facing = GetComponent<PlayerFacing>(); if (facing == null) facing = gameObject.AddComponent<PlayerFacing>();
         sustain = GetComponent<KnightSustain>();
         if (sustain == null) sustain = gameObject.AddComponent<KnightSustain>();
         skills = GetComponent<ClassSkillController>();
@@ -177,16 +262,117 @@ public class PlayerAutoAttack : MonoBehaviour
         if (retired != null) retired.enabled = false;
         audioOut = gameObject.AddComponent<AudioSource>();
         audioOut.playOnAwake = false; audioOut.spatialBlend = 0f;
+        EnsureProceduralAudio();
     }
+
+    private void OnEnable()
+    {
+        EnemyChase.DamageAttributed += OnDamageAttributed;
+        EnemyChase.Killed += OnEnemyKilled;
+    }
+
+    private void OnDisable()
+    {
+        EnemyChase.DamageAttributed -= OnDamageAttributed;
+        EnemyChase.Killed -= OnEnemyKilled;
+    }
+
+    private void OnDestroy()
+    {
+        if (proceduralSlash != null) Destroy(proceduralSlash);
+        if (proceduralImpact != null) Destroy(proceduralImpact);
+        if (proceduralBoom != null) Destroy(proceduralBoom);
+    }
+
+    private void OnDamageAttributed(int slot, int dealt)
+    {
+        if (slot >= 0 && slot < MaxWeapons && dealt > 0) slotDamageTotals[slot] += dealt;
+    }
+
+    private void OnEnemyKilled(EnemyChase enemy)
+    {
+        if (classConfigured) TotalKills++;
+    }
+
+    private void EnsureProceduralAudio()
+    {
+        const int rate = 22050;
+        if (meleeSlash == null)
+        {
+            int count = (int)(rate * 0.11f);
+            var samples = new float[count];
+            var rng = new System.Random(3101);
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / rate;
+                float env = Mathf.Min(1f, t / 0.012f) * Mathf.Exp(-t * 28f);
+                float sweep = Mathf.Sin(2f * Mathf.PI * (650f - 2600f * t) * t);
+                samples[i] = env * (0.28f * sweep + 0.25f * ((float)rng.NextDouble() * 2f - 1f));
+            }
+            proceduralSlash = AudioClip.Create("Procedural Slash", count, 1, rate, false);
+            proceduralSlash.SetData(samples, 0);
+        }
+        if (meleeImpact == null)
+        {
+            int count = (int)(rate * 0.09f);
+            var samples = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / rate;
+                float env = Mathf.Exp(-t * 42f);
+                samples[i] = env * 0.42f * Mathf.Sin(2f * Mathf.PI * (180f - 600f * t) * t);
+            }
+            proceduralImpact = AudioClip.Create("Procedural Impact", count, 1, rate, false);
+            proceduralImpact.SetData(samples, 0);
+        }
+        if (explosionBoom == null)
+        {
+            int count = (int)(rate * 0.18f);
+            var samples = new float[count];
+            var rng = new System.Random(9017);
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / rate;
+                float env = Mathf.Exp(-t * 16f);
+                samples[i] = env * (0.35f * Mathf.Sin(2f * Mathf.PI * (95f - 200f * t) * t) + 0.22f * ((float)rng.NextDouble() * 2f - 1f));
+            }
+            proceduralBoom = AudioClip.Create("Procedural Boom", count, 1, rate, false);
+            proceduralBoom.SetData(samples, 0);
+        }
+    }
+
+    public static void PlayMeleeImpact(Transform owner)
+    {
+        if (owner == null) return;
+        var attack = owner.GetComponent<PlayerAutoAttack>();
+        if (attack != null) attack.PlayImpactInternal();
+    }
+
+    private void PlayImpactInternal()
+    {
+        if (audioOut == null || Time.unscaledTime - lastImpactSoundAt < 0.055f) return;
+        lastImpactSoundAt = Time.unscaledTime;
+        AudioClip clip = meleeImpact != null ? meleeImpact : proceduralImpact;
+        if (clip != null)
+        {
+            audioOut.pitch = Random.Range(0.92f, 1.08f);
+            audioOut.PlayOneShot(clip, 0.35f);
+        }
+    }
+
     public void ConfigureClass(SurvivorClassKind kind, SurvivorClassDefinition definition)
     {
         definition.Validate(); CurrentClass = kind;
         attackDamage = definition.damage; attackInterval = StartingInterval(kind, definition);
         attackRange = definition.attackRange; projectileSpeed = definition.projectileSpeed;
         sharedUpgrades = new WeaponUpgradeProfile();
-        var gamble=GetComponent<RiftGamble>();if(gamble!=null)gamble.ResetForRun();
-        pinnedRepresentativeSlot=0;
-        var upgrades=GetComponent<LevelUpController>();if(upgrades!=null)upgrades.ResetForRun();
+        System.Array.Clear(slotDamageTotals, 0, slotDamageTotals.Length);
+        TotalKills = 0;
+        RunStartedAt = Time.time;
+        ReplacementsRemaining = MaxReplacementsPerRun;
+        var gamble = GetComponent<RiftGamble>(); if (gamble != null) gamble.ResetForRun();
+        pinnedRepresentativeSlot = 0;
+        var upgrades = GetComponent<LevelUpController>(); if (upgrades != null) upgrades.ResetForRun();
         weapons.Clear(); weapons.Add(new EquippedWeapon(kind, attackDamage, attackInterval, attackRange, projectileSpeed, sharedUpgrades));
         if (sustain != null) sustain.ResetForRun();
         if (skills != null) skills.ResetForRun();
@@ -194,53 +380,72 @@ public class PlayerAutoAttack : MonoBehaviour
         weaponVisual = GetComponent<ClassWeaponVisual>();
         RefreshWeaponVisuals();
     }
-    public string CurrentWeaponStats(int slot) { var w=WeaponAt(slot); return w!=null?w.GetDetailedStats(IntervalFor(w),TravelSpeed(w)):""; }
+
+    public string CurrentWeaponStats(int slot) { var w = WeaponAt(slot); return w != null ? w.GetDetailedStats(IntervalFor(w), TravelSpeed(w)) : ""; }
     public float TravelSpeed(EquippedWeapon w) => Mathf.Max(.1f, w.Speed * Mathf.Clamp(projectileSpeedMultiplier, .25f, 1.5f));
     public float IntervalFor(EquippedWeapon w) => w.Interval * (skills != null && w.Kind == CurrentClass ? skills.AttackIntervalScale : 1f);
+
     private void SwingSword(EquippedWeapon w, int slot, Vector2 direction, bool finisher = false)
     {
         if (weaponVisual != null) weaponVisual.FireSlot(slot, direction);
+        PlayMeleeSlash(w.AttackType == WeaponAttackType.Reaper || finisher);
         var hitRoll = w.RollHit();
         int rolledDamage = hitRoll.Amount;
-        if(w.AttackType==WeaponAttackType.Reaper)
+        if (w.AttackType == WeaponAttackType.Reaper)
         {
-            PlayerMeleeSwing.Spawn(transform,direction,w.MeleeReach,360f,rolledDamage,w.SustainWindow);
+            PlayerMeleeSwing.Spawn(transform, direction, w.MeleeReach, 360f, rolledDamage, w.SustainWindow, 0, slot, new Color(0.55f, 1f, 0.72f));
             return;
         }
         if (w.Evolved && finisher)
         {
             Vector3 center = transform.position + (Vector3)direction * w.MeleeReach * .6f;
-            CombatTelegraph.Sector(center, Vector2.right, 1.35f, 360f, new Color(.45f,.9f,1f), .22f);
-            var snapshot = new List<EnemyChase>(EnemyChase.Live);
-            foreach (var foe in snapshot) if (foe != null && foe.IsAlive && Vector2.Distance(foe.transform.position, center) <= 1.35f) foe.TakeDamage(rolledDamage,hitRoll.CriticalTier);
+            CombatTelegraph.Sector(center, Vector2.right, 1.35f, 360f, new Color(.45f, .9f, 1f), .22f);
+            EnemySpatialGrid.QueryCircle(center, 1.35f, targets);
+            for (int i = 0; i < targets.Count; i++)
+            {
+                var foe = targets[i];
+                if (foe != null && foe.IsAlive) foe.TakeDamage(rolledDamage, hitRoll.CriticalTier, DamageVisualKind.Heavy, slot);
+            }
         }
-        if (finisher && w.ThrustLevel > 0)
+        if (finisher && w.Choice == 3 && w.ThrustLevel > 0)
         {
             PlayerMeleeSwing.SpawnThrust(transform, direction, w.MeleeReach * (1.6f + .2f * w.ThrustLevel),
-                .35f * w.Size, CombatNumbers.LegacyCeil(rolledDamage,1.5f + .25f * w.ThrustLevel), w.SustainWindow,hitRoll.CriticalTier);
+                .35f * w.Size, CombatNumbers.LegacyCeil(rolledDamage, 1.5f + .25f * w.ThrustLevel), w.SustainWindow, hitRoll.CriticalTier, slot);
             return;
         }
         float arc = finisher ? 360f : (w.SwordStyle == 1 ? 90f : 110f) + w.Caliber * 10f;
         PlayerMeleeSwing.Spawn(transform, direction, w.MeleeReach, arc,
-            finisher ? CombatNumbers.LegacyCeil(rolledDamage,1.5f) : rolledDamage, w.SustainWindow,hitRoll.CriticalTier);
+            finisher ? CombatNumbers.LegacyCeil(rolledDamage, 1.5f) : rolledDamage, w.SustainWindow, hitRoll.CriticalTier, slot);
     }
+
+    private void PlayMeleeSlash(bool heavy)
+    {
+        if (audioOut == null || Time.unscaledTime - lastShotSoundAt < 0.045f) return;
+        lastShotSoundAt = Time.unscaledTime;
+        AudioClip clip = meleeSlash != null ? meleeSlash : proceduralSlash;
+        if (clip != null)
+        {
+            audioOut.pitch = heavy ? Random.Range(0.78f, 0.88f) : Random.Range(0.95f, 1.12f);
+            audioOut.PlayOneShot(clip, heavy ? 0.42f : 0.30f);
+        }
+    }
+
     private void Update()
     {
         if (!classConfigured ||
             (GameManager.Instance && GameManager.Instance.IsGameplayBlocked)) return;
         for (int slot = 0; slot < weapons.Count; slot++)
         {
-            var w=weapons[slot];
-            TickWeapon(w,slot,Time.deltaTime);
+            var w = weapons[slot];
+            TickWeapon(w, slot, Time.deltaTime);
             // A work budget, not a fire-rate ceiling: remaining debt survives the next frame.
-            int budget=7;
-            while(w.Timer<=0f && w.ComboLeft==0 && budget-- >0) TickWeapon(w,slot,0f);
+            int budget = 7;
+            while (w.Timer <= 0f && w.ComboLeft == 0 && budget-- > 0) TickWeapon(w, slot, 0f);
         }
     }
+
     private void TickWeapon(EquippedWeapon w, int slot, float delta)
     {
-        // Keep extra slashes within the same attack period. A per-frame budget
-        // carries excess work forward instead of discarding high-level upgrades.
         w.Timer -= delta;
         if (w.ComboLeft > 0)
         {
@@ -249,66 +454,86 @@ public class PlayerAutoAttack : MonoBehaviour
             while (w.ComboTimer <= 0f && w.ComboLeft > 0 && budget-- > 0)
             {
                 CollectTargets(w.MeleeReach);
-                Vector2 comboAim=targets.Count>0?DirectionTo(targets[0]):w.ComboDirection;
+                Vector2 comboAim = targets.Count > 0 ? DirectionTo(targets[0]) : w.ComboDirection;
                 SwingSword(w, slot, comboAim); w.ComboLeft--;
-                w.ComboTimer += Mathf.Min(.12f, IntervalFor(w) * .35f / Mathf.Max(1,w.Spread));
+                w.ComboTimer += Mathf.Min(.12f, IntervalFor(w) * .35f / Mathf.Max(1, w.Spread));
             }
             if (w.ComboLeft > 0) return;
         }
         if (w.Timer > 0f) return;
         float range = w.Kind == SurvivorClassKind.Knight ? w.MeleeReach : w.Range;
-        if (w.Kind == SurvivorClassKind.Knight && w.ThrustLevel > 0 && (w.Sequence + 1) % 3 == 0)
+        if (w.Kind == SurvivorClassKind.Knight && w.Choice == 3 && w.ThrustLevel > 0 && (w.Sequence + 1) % 3 == 0)
             range *= 1.6f + .2f * w.ThrustLevel;
         CollectTargets(range);
         if (targets.Count == 0) { w.Timer = .06f; return; }
-        Vector2 direction = w.Kind==SurvivorClassKind.Archer
-            ? ArcherTargeting.Choose(transform.position,targets,w) : DirectionTo(targets[0]);
+        Vector2 direction = w.Kind == SurvivorClassKind.Archer
+            ? ArcherTargeting.Choose(transform.position, targets, w) : DirectionTo(targets[0]);
         if (w.Kind == SurvivorClassKind.Knight)
         {
             w.ComboDirection = direction; w.Sequence++;
             w.SustainWindow = sustain != null && CurrentClass == SurvivorClassKind.Knight ? sustain.NewAttack() : null;
             SwingSword(w, slot, direction, w.Sequence % 3 == 0);
-            w.ComboLeft = w.Spread; w.ComboTimer = Mathf.Min(.12f, IntervalFor(w) * .35f / Mathf.Max(1,w.Spread));
+            w.ComboLeft = w.Spread; w.ComboTimer = Mathf.Min(.12f, IntervalFor(w) * .35f / Mathf.Max(1, w.Spread));
         }
-        else if(w.AttackType==WeaponAttackType.ChainLightning)
+        else if (w.AttackType == WeaponAttackType.ChainLightning)
         {
-            if(weaponVisual!=null)weaponVisual.FireSlot(slot,direction);
-            var charge=skills!=null && w.Kind==CurrentClass?skills.NewRangedAttack(w.Interval,w.ChainTargets):null;
-            WeaponSpecialAttacks.Lightning(transform.position,targets[0],w,charge);
-            PlayShot(.25f,w.Kind);
+            if (weaponVisual != null) weaponVisual.FireSlot(slot, direction);
+            var charge = skills != null && w.Kind == CurrentClass ? skills.NewRangedAttack(w.Interval, w.ChainTargets) : null;
+            WeaponSpecialAttacks.Lightning(transform.position, targets[0], w, charge, slot);
+            PlayShot(.28f, w.Kind, w.AttackType);
         }
         else
         {
             if (weaponVisual != null) weaponVisual.FireSlot(slot, direction);
             var window = skills != null && w.Kind == CurrentClass ? skills.NewRangedAttack(w.Interval, w.Projectiles) : null;
+            bool closeSpread = (w.Kind == SurvivorClassKind.Gunner && w.Choice == 1) || (w.Kind == SurvivorClassKind.Archer && w.Choice == 1);
+            VolleyHitTracker tracker = w.Projectiles > 1 ? VolleyHitTracker.Rent(closeSpread, w.Projectiles) : null;
             for (int i = 0; i < w.Projectiles; i++)
-                SpawnProjectile(w, Quaternion.Euler(0, 0, ArcherTargeting.FanOffset(i, w.Projectiles)) * (Vector3)direction,
-                    w.RollHit(), w.Piercing, window);
-            PlayShot(.35f, w.Kind);
+                SpawnProjectile(w, slot, Quaternion.Euler(0, 0, ArcherTargeting.FanOffset(i, w.Projectiles)) * (Vector3)direction,
+                    w.RollHit(), w.Piercing, window, tracker);
+            PlayShot(.32f, w.Kind, w.AttackType);
         }
         w.Timer += IntervalFor(w);
     }
+
     private Vector2 DirectionTo(EnemyChase target)
     {
-        Vector2 offset=target.transform.position-transform.position;
-        return offset.sqrMagnitude>.0001f?offset.normalized:facing.Direction;
+        Vector2 offset = target.transform.position - transform.position;
+        return offset.sqrMagnitude > .0001f ? offset.normalized : facing.Direction;
     }
+
     private void CollectTargets(float range)
     {
-        targets.Clear();
-        foreach (var enemy in EnemyChase.Live)
-            if (enemy != null && enemy.isActiveAndEnabled && enemy.IsAlive &&
-                ((Vector2)(enemy.transform.position - transform.position)).sqrMagnitude <= range * range) targets.Add(enemy);
-        targets.Sort((a, b) => (a.transform.position - transform.position).sqrMagnitude.CompareTo(
-            (b.transform.position - transform.position).sqrMagnitude));
+        EnemySpatialGrid.QueryCircle(transform.position, range, targets);
+        if (targets.Count <= 1) return;
+        Vector3 origin = transform.position;
+        // Partial selection: move nearest to index 0 for non-Archer weapons; full sort only when Archer needs fan scoring.
+        if (CurrentClass != SurvivorClassKind.Archer && targets.Count > 12)
+        {
+            int best = 0;
+            float bestDist = (targets[0].transform.position - origin).sqrMagnitude;
+            for (int i = 1; i < targets.Count; i++)
+            {
+                float d = (targets[i].transform.position - origin).sqrMagnitude;
+                if (d < bestDist) { bestDist = d; best = i; }
+            }
+            if (best != 0) { var tmp = targets[0]; targets[0] = targets[best]; targets[best] = tmp; }
+            return;
+        }
+        targets.Sort((a, b) => (a.transform.position - origin).sqrMagnitude.CompareTo(
+            (b.transform.position - origin).sqrMagnitude));
     }
-    private void SpawnProjectile(EquippedWeapon w, Vector2 direction, DamageRoll roll, int hits, ClassSkillController.HitWindow window, bool skillShot=false)
+
+    private void SpawnProjectile(EquippedWeapon w, int slot, Vector2 direction, DamageRoll roll, int hits,
+        ClassSkillController.HitWindow window, VolleyHitTracker tracker = null, bool skillShot = false)
     {
         if (bulletPrefab == null) return;
-        var bullet = Instantiate(bulletPrefab, transform.position, Quaternion.identity);
+        var bullet = ObjectPool.RentBullet(bulletPrefab, transform.position);
         float speed = TravelSpeed(w);
-        if(w.AttackType==WeaponAttackType.PoisonArrow && !skillShot)bullet.SetPoison(w.PoisonDamage,w.PoisonDuration);
-        bullet.SetDamageVisual(skillShot?DamageVisualKind.Skill:w.AttackType==WeaponAttackType.Rocket || w.Choice==2?DamageVisualKind.Heavy:DamageVisualKind.Normal);
+        if (w.AttackType == WeaponAttackType.PoisonArrow && !skillShot) bullet.SetPoison(w.PoisonDamage, w.PoisonDuration);
+        bullet.SetDamageVisual(skillShot ? DamageVisualKind.Skill : w.AttackType == WeaponAttackType.Rocket || w.Choice == 2 ? DamageVisualKind.Heavy : DamageVisualKind.Normal);
+        bullet.SetWeaponSlot(slot);
+        bullet.SetVolleyTracker(tracker);
         bullet.SetDamage(roll.Amount); bullet.SetCriticalTier(roll.CriticalTier);
         bullet.ConfigureClass(w.Kind, speed, w.Blast, (w.Range + .5f) / speed);
         bullet.SetMaxTravelDistance(w.Range + .5f);
@@ -323,48 +548,68 @@ public class PlayerAutoAttack : MonoBehaviour
             bullet.SetHitRadius((w.Kind == SurvivorClassKind.Archer ? .24f : .30f) * w.Size);
         }
         bullet.SetChargeWindow(window); bullet.Launch(direction, hits);
-        if (w.Evolved) bullet.SetBuildTint(new Color(.5f,.95f,1f), w.IsLance);
+        if (w.Evolved) bullet.SetBuildTint(new Color(.5f, .95f, 1f), w.IsLance);
         else if (w.Build != null) bullet.SetBuildTint(w.Build.color, w.IsLance);
     }
-    private void PlayShot(float volume, SurvivorClassKind? weaponKind = null)
+
+    private void PlayShot(float volume, SurvivorClassKind? weaponKind = null, WeaponAttackType attackType = WeaponAttackType.Projectile)
     {
+        if (audioOut == null || Time.unscaledTime - lastShotSoundAt < 0.045f) return;
+        lastShotSoundAt = Time.unscaledTime;
         var kind = weaponKind ?? CurrentClass;
-        AudioClip clip = kind == SurvivorClassKind.Archer ? bowShot : kind == SurvivorClassKind.Mage ? magicShot : gunShot;
-        if (clip != null && audioOut != null) audioOut.PlayOneShot(clip, volume);
+        AudioClip clip = attackType == WeaponAttackType.Rocket
+            ? (explosionBoom != null ? explosionBoom : proceduralBoom)
+            : kind == SurvivorClassKind.Archer ? bowShot : kind == SurvivorClassKind.Mage ? magicShot : gunShot;
+        if (clip != null)
+        {
+            audioOut.pitch = attackType == WeaponAttackType.Rocket ? Random.Range(0.82f, 0.94f)
+                : attackType == WeaponAttackType.ChainLightning ? Random.Range(1.22f, 1.38f)
+                : Random.Range(0.95f, 1.06f);
+            audioOut.PlayOneShot(clip, volume);
+        }
     }
+
     // One class skill activation uses the highest-damage equipped weapon, not two copies of the skill.
     private EquippedWeapon SkillWeapon
     {
         get { var best = First; foreach (var w in weapons) if (w.Kind == CurrentClass && (best == null || w.Damage > best.Damage)) best = w; return best; }
     }
+
     public EnemyChase FindNearestTarget()
     {
         var w = SkillWeapon; if (w == null) return null;
         CollectTargets(w.Range); return targets.Count > 0 ? targets[0] : null;
     }
+
     public void FireArcherSkillVolley()
     {
         if (!classConfigured || CurrentClass != SurvivorClassKind.Archer ||
             (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked)) return;
         var w = SkillWeapon; var target = FindNearestTarget(); if (target == null) return;
+        int slot = weapons.IndexOf(w);
         Vector2 direction = DirectionTo(target);
-        if (weaponVisual != null) weaponVisual.FireSlot(weapons.IndexOf(w), direction);
-        for (int i = -2; i <= 2; i++) SpawnProjectile(w, Quaternion.Euler(0, 0, i * 12f) * (Vector3)direction, w.RollHit(), Mathf.Max(3, w.Piercing), null, true);
+        if (weaponVisual != null) weaponVisual.FireSlot(slot, direction);
+        for (int i = -2; i <= 2; i++) SpawnProjectile(w, slot, Quaternion.Euler(0, 0, i * 12f) * (Vector3)direction, w.RollHit(), Mathf.Max(3, w.Piercing), null, null, true);
         PlayShot(.3f);
     }
+
     public void CastMageSkill()
     {
         if (!classConfigured || CurrentClass != SurvivorClassKind.Mage ||
             (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked)) return;
         var w = SkillWeapon; var target = FindNearestTarget(); if (target == null) return;
+        int slot = weapons.IndexOf(w);
         Vector3 center = target.transform.position; float radius = 3.2f * w.Size;
-        var roll=w.RollHit();
-        int damage = CombatNumbers.LegacyCeil(roll.Amount,5f);
-        var snapshot = EnemyChase.Live.ToArray();
-        foreach (var enemy in snapshot)
-            if (enemy != null && enemy.IsAlive && ((Vector2)(enemy.transform.position - center)).sqrMagnitude <= radius * radius)
-                enemy.TakeDamage(damage,roll.CriticalTier,DamageVisualKind.Skill);
-        ClassShotEffect.ShowExplosion(center, radius); PlayShot(.5f);
+        var roll = w.RollHit();
+        int damage = CombatNumbers.LegacyCeil(roll.Amount, 5f);
+        EnemySpatialGrid.QueryCircle(center, radius, targets);
+        for (int i = 0; i < targets.Count; i++)
+        {
+            var enemy = targets[i];
+            if (enemy != null && enemy.IsAlive) enemy.TakeDamage(damage, roll.CriticalTier, DamageVisualKind.Skill, slot);
+        }
+        ClassShotEffect.ShowExplosion(center, radius, new Color(0.55f, 0.85f, 1f, 1f));
+        CameraFollow2D.Shake(0.14f, 0.14f);
+        PlayShot(.5f, SurvivorClassKind.Mage, WeaponAttackType.Rocket);
     }
 }
-

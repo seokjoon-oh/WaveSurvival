@@ -7,22 +7,39 @@ public static class CombatFeedbackPolicy
     public static float BossCruiseSpeed(int region) => region == 0 ? 2.8f : 3.2f;
     public static float DashReach(char role, int region)
         => role == 'B' || role == 'M' ? 8f : role == 'D' ? (region == 1 ? 6f : 5f) : (region == 1 ? 4f : 3.3f);
+
     public static float StartRange(char role, int region, EncounterPatterns.Kind kind)
     {
         bool boss = role == 'B' || role == 'M';
-        if (kind == EncounterPatterns.Kind.Slash) return boss ? 2.5f : 1.35f;
+        if (kind == EncounterPatterns.Kind.Slash) return boss ? 2.6f : 1.35f;
         if (kind == EncounterPatterns.Kind.ReturnDash) return 6.4f;
         if (kind == EncounterPatterns.Kind.FlankDash) return 5.5f;
         if (kind == EncounterPatterns.Kind.Dash) return DashReach(role, region) - .4f;
         if (kind == EncounterPatterns.Kind.Leap) return boss ? 6.5f : 5f;
+        if (kind == EncounterPatterns.Kind.FlameZone || kind == EncounterPatterns.Kind.StaggerSlam) return boss ? 7.5f : 5.5f;
         if (role == 'H') return 2.5f;
-        return boss ? 7f : 6f;
+        return boss ? 7.2f : 6f;
     }
+
+    // Preserved for Phase 13 validation compatibility.
     public static string SeparateFinalBoss(string pattern)
     {
         if (string.IsNullOrEmpty(pattern) || pattern.IndexOf('B') < 0) return pattern;
         return pattern.Replace("B", "") + new string('B', pattern.Length - pattern.Replace("B", "").Length);
     }
+
+    // Separates both Wave 4 midboss ('M') and Wave 8 region boss ('B') into solo phases after normal enemies.
+    public static string SeparateCampaignBosses(string pattern)
+    {
+        if (string.IsNullOrEmpty(pattern)) return pattern;
+        string result = pattern;
+        if (result.IndexOf('M') >= 0)
+            result = result.Replace("M", "") + new string('M', result.Length - result.Replace("M", "").Length);
+        if (result.IndexOf('B') >= 0)
+            result = result.Replace("B", "") + new string('B', result.Length - result.Replace("B", "").Length);
+        return result;
+    }
+
     public static float HeldSpriteAngle(SurvivorClassKind kind, int choice)
     {
         // The bow belly faces upper-left in the atlas; the string faces lower-right.

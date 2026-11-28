@@ -16,7 +16,7 @@ public sealed class EquippedWeapon
     public int Caliber => upgrades.Caliber + common.Caliber;
     public int Spread => upgrades.Spread + common.Spread;
     public int SizeLevel => upgrades.Size + common.Size;
-    public int ThrustLevel => Kind == SurvivorClassKind.Knight ? upgrades.Thrust + common.Thrust + (Choice == 3 ? 1 : 0) : 0;
+    public int ThrustLevel => Kind == SurvivorClassKind.Knight && Choice == 3 ? upgrades.Thrust + common.Thrust + 1 : 0;
     public float Timer, ComboTimer;
     public int ComboLeft, Sequence;
     public Vector2 ComboDirection;
@@ -24,50 +24,79 @@ public sealed class EquippedWeapon
     private readonly int baseDamage;
     private readonly float baseRange, baseSpeed;
     private float interval;
-    public WeaponDefinition Definition => WeaponDatabase.Get(Kind,Choice);
+    public WeaponDefinition Definition => WeaponDatabase.Get(Kind, Choice);
     public WeaponAttackType AttackType => Definition.AttackType;
     public WeaponBuild Build => WeaponBuild.Get(Kind, Choice);
     public string Name => Evolved ? evolutionName : Build != null ? Build.name : SurvivorClassDefinition.WeaponName(Kind);
     public int SwordStyle => Kind == SurvivorClassKind.Knight && Choice <= 2 ? Choice : 0;
     public float Size => (1f + .15f * upgrades.Size + .10f * common.Size + (Evolved ? .3f : 0f)) * RiftGamble.SizeScale;
-    private int LegacyDamage => (Kind == SurvivorClassKind.Knight ? (Choice==4?Mathf.CeilToInt(baseDamage*Build.damage):baseDamage) + (SwordStyle == 2 ? 1 : 0) :
+    public float SizeAfterLocal(int stacks) => (1f + .15f * (upgrades.Size + stacks) + .10f * common.Size + (Evolved ? .3f : 0f)) * RiftGamble.SizeScale;
+    public float SizeAfterCommon(int stacks) => (1f + .15f * upgrades.Size + .10f * (common.Size + stacks) + (Evolved ? .3f : 0f)) * RiftGamble.SizeScale;
+
+    private int LegacyDamage => (Kind == SurvivorClassKind.Knight ? (Choice == 4 ? Mathf.CeilToInt(baseDamage * Build.damage) : baseDamage) + (SwordStyle == 2 ? 1 : 0) :
         Mathf.Max(1, Mathf.CeilToInt(baseDamage * (Build != null ? Build.damage : 1f)))) +
-        DamageLevel + (Evolved ? 3 : 0) + (Kind == SurvivorClassKind.Knight || (Kind == SurvivorClassKind.Gunner && Choice!=4) ? Caliber : 0);
+        DamageLevel + (Evolved ? 3 : 0) + (Kind == SurvivorClassKind.Knight || (Kind == SurvivorClassKind.Gunner && Choice != 4) ? Caliber : 0);
     public int UnmodifiedDamage => CombatNumbers.FromLegacy(LegacyDamage);
     public int Damage => DamageAfterUpgrade(0);
-    public int DamageAfterUpgrade(int added) => CombatNumbers.FromLegacy(Mathf.Max(1,Mathf.RoundToInt((LegacyDamage+added) * RiftGamble.DamageScale)));
+    public int DamageAfterUpgrade(int added) => CombatNumbers.FromLegacy(Mathf.Max(1, Mathf.RoundToInt((LegacyDamage + added) * RiftGamble.DamageScale)));
+
     // No upgrade ceiling and no fixed cooldown floor. The scheduler carries attack debt.
     private float IntervalWithPower(float power) => interval * (Build != null ? Build.interval : 1f) *
         (SwordStyle == 1 ? .85f : SwordStyle == 2 ? 1.2f : 1f) / (1f + power) * (Evolved ? .82f : 1f) / RiftGamble.AttackRateScale;
     public float Interval => IntervalWithPower(upgrades.SpeedPower + common.SpeedPower);
-    public float IntervalAfterSpeed(float fraction,int stacks = 1) => IntervalWithPower(upgrades.SpeedPower + common.SpeedPower +
-        stacks*Mathf.Clamp(fraction,0f,.5f)/Mathf.Max(.01f,1f-Mathf.Clamp(fraction,0f,.5f)));
+    public float IntervalAfterSpeed(float fraction, int stacks = 1) => IntervalWithPower(upgrades.SpeedPower + common.SpeedPower +
+        stacks * Mathf.Clamp(fraction, 0f, .5f) / Mathf.Max(.01f, 1f - Mathf.Clamp(fraction, 0f, .5f)));
     public float Range => baseRange * (Build != null ? Build.range : 1f);
     public float MeleeReach => Range * Size * (SwordStyle == 2 ? 1.25f : 1f);
+    public float MeleeReachAfterLocalSize(int stacks) => Range * SizeAfterLocal(stacks) * (SwordStyle == 2 ? 1.25f : 1f);
     public float Speed => baseSpeed * (Build != null ? Build.speed : 1f) * (1f + common.ProjectileSpeedBonus + upgrades.ProjectileSpeedBonus);
+    public float SpeedAfterBonus(float addedBonus) => baseSpeed * (Build != null ? Build.speed : 1f) * (1f + common.ProjectileSpeedBonus + upgrades.ProjectileSpeedBonus + addedBonus);
     public int Projectiles => (Build != null ? Build.pellets : 1) + Spread + (Evolved ? 1 : 0);
     public int Piercing => Kind == SurvivorClassKind.Archer ? (Build != null ? Build.piercing : 2) + Caliber + (Evolved ? 2 : 0) : 1;
-    public int ChainTargets => 3 + Spread + Caliber + (Evolved?1:0);
+    public int ChainTargets => 3 + Spread + Caliber + (Evolved ? 1 : 0);
     public float ChainRange => 3f * Size;
-    public int PoisonDamage => Mathf.Max(1,Mathf.RoundToInt(Damage * (.25f + .05f*Caliber)));
-    public float PoisonDuration => 3f + .5f*Caliber;
-    public float Blast => Kind == SurvivorClassKind.Mage || AttackType==WeaponAttackType.Rocket ? ((Build != null ? Build.blast : 1.2f) + .35f * Caliber) * Size : 0f;
+    public int PoisonDamage => Mathf.Max(1, Mathf.RoundToInt(Damage * (.25f + .05f * Caliber)));
+    public int PoisonDamageAfterCaliber(int added) => Mathf.Max(1, Mathf.RoundToInt(Damage * (.25f + .05f * (Caliber + added))));
+    public float PoisonDuration => 3f + .5f * Caliber;
+    public float PoisonDurationAfterCaliber(int added) => 3f + .5f * (Caliber + added);
+    public float Blast => Kind == SurvivorClassKind.Mage || AttackType == WeaponAttackType.Rocket ? ((Build != null ? Build.blast : 1.2f) + .35f * Caliber) * Size : 0f;
+    public float BlastAfterCaliber(int added) => Kind == SurvivorClassKind.Mage || AttackType == WeaponAttackType.Rocket ? ((Build != null ? Build.blast : 1.2f) + .35f * (Caliber + added)) * Size : 0f;
     public bool IsLance => Kind == SurvivorClassKind.Mage && Choice == 2;
+
     public EquippedWeapon(SurvivorClassKind kind, int damage, float interval, float range, float speed, WeaponUpgradeProfile sharedUpgrades = null)
     { common = sharedUpgrades ?? new WeaponUpgradeProfile(); Kind = kind; baseDamage = damage; this.interval = interval; baseRange = range; baseSpeed = speed; }
+
     public void Specialize(int choice)
     {
-        if (Choice != 0 || choice < 1 || WeaponDatabase.Get(Kind,choice)==null) return;
+        if (Choice != 0 || choice < 1 || WeaponDatabase.Get(Kind, choice) == null) return;
         Choice = choice;
     }
+
+    // Option A weapon replacement policy: inherit 50% of the replaced weapon's individual upgrades.
+    public void InheritHalfFrom(EquippedWeapon previous)
+    {
+        if (previous == null) return;
+        upgrades.Rank = Mathf.Max(1, 1 + (previous.upgrades.Rank - 1) / 2);
+        upgrades.Damage = previous.upgrades.Damage / 2;
+        upgrades.Speed = previous.upgrades.Speed / 2;
+        upgrades.SpeedPower = previous.upgrades.SpeedPower * 0.5f;
+        upgrades.Size = WeaponUpgradeRule.Allows(this, WeaponUpgradeRule.StatKind.Size) ? previous.upgrades.Size / 2 : 0;
+        upgrades.Spread = WeaponUpgradeRule.Allows(this, WeaponUpgradeRule.StatKind.Spread) ? previous.upgrades.Spread / 2 : 0;
+        upgrades.Caliber = WeaponUpgradeRule.Allows(this, WeaponUpgradeRule.StatKind.Caliber) ? previous.upgrades.Caliber / 2 : 0;
+        upgrades.ProjectileSpeedBonus = WeaponUpgradeRule.Allows(this, WeaponUpgradeRule.StatKind.ProjectileSpeed) ? previous.upgrades.ProjectileSpeedBonus * 0.5f : 0f;
+        upgrades.Thrust = WeaponUpgradeRule.Allows(this, WeaponUpgradeRule.StatKind.Thrust) ? previous.upgrades.Thrust / 2 : 0;
+        Timer = Mathf.Min(Timer, Interval);
+    }
+
     public void UpgradeRank() { upgrades.Rank++; Timer = Mathf.Min(Timer, Interval); }
     public void AddDamage(int amount) { upgrades.Damage += Mathf.Max(0, amount); }
     public void ImproveSpeed(float fraction) { upgrades.SpeedPower += Mathf.Clamp(fraction, 0f, .5f) / Mathf.Max(.01f, 1f - Mathf.Clamp(fraction, 0f, .5f)); upgrades.Speed++; Timer = Mathf.Min(Timer, Interval); }
     public void AddCaliber() { upgrades.Caliber++; }
     public void AddSpread() { upgrades.Spread++; }
-    public void AddProjectileSpeed(float bonus) { upgrades.ProjectileSpeedBonus += Mathf.Max(0f,bonus); }
+    public void AddProjectileSpeed(float bonus) { upgrades.ProjectileSpeedBonus += Mathf.Max(0f, bonus); }
     public void AddSize() { upgrades.Size++; }
     public void AddThrust() { upgrades.Thrust++; }
+
     // Compatibility accessors: this game no longer has critical hits.
     public float CriticalChance => 0f;
     public float CriticalMultiplier => 1f;
@@ -75,11 +104,11 @@ public sealed class EquippedWeapon
     public void AddCriticalChance() { }
     public void AddCriticalDamage() { }
     public static float CriticalTierWeight(int tiers) => 0f;
-    public static int ResolveDamage(int damage, float chance, float multiplier, float roll) => Mathf.Max(1,damage);
-    public DamageRoll RollHit() => new DamageRoll(Damage,0);
+    public static int ResolveDamage(int damage, float chance, float multiplier, float roll) => Mathf.Max(1, damage);
+    public DamageRoll RollHit() => new DamageRoll(Damage, 0);
     public int RollDamage() => RollHit().Amount;
-    public string DetailedStats => GetDetailedStats(Interval,Speed);
-    public string GetDetailedStats(float effectiveInterval,float effectiveSpeed)
-        => Name+" Lv."+Rank+"\n"+WeaponStatsGrid.Stats(this,effectiveInterval,effectiveSpeed);
+    public string DetailedStats => GetDetailedStats(Interval, Speed);
+    public string GetDetailedStats(float effectiveInterval, float effectiveSpeed)
+        => Name + " Lv." + Rank + "\n" + WeaponStatsGrid.Stats(this, effectiveInterval, effectiveSpeed);
     public string Summary => Name + " Lv." + Rank + " · 피해 " + Damage + " · " + Interval.ToString("0.00") + "초";
 }

@@ -4,6 +4,7 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public class CameraFollow2D : MonoBehaviour
 {
+    public static CameraFollow2D Active { get; private set; }
     [SerializeField] private Transform target;
     [SerializeField] private WorldBounds2D worldBounds;
     [SerializeField] private bool clampToWorld = true;
@@ -11,6 +12,21 @@ public class CameraFollow2D : MonoBehaviour
     private Camera view;
     private Vector3 velocity;
     private float depth;
+    private float shakeRemaining, shakeDuration, shakeMagnitude;
+
+    public static void Shake(float duration, float magnitude)
+    {
+        if (Active == null || duration <= 0f || magnitude <= 0f) return;
+        if (magnitude >= Active.shakeMagnitude || Active.shakeRemaining <= 0f)
+        {
+            Active.shakeDuration = Mathf.Max(0.01f, duration);
+            Active.shakeRemaining = duration;
+            Active.shakeMagnitude = Mathf.Min(0.35f, magnitude);
+        }
+    }
+
+    private void OnEnable() { Active = this; }
+    private void OnDisable() { if (Active == this) Active = null; }
 
     private void Start()
     {
@@ -42,9 +58,20 @@ public class CameraFollow2D : MonoBehaviour
         if (target == null || (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked))
             return;
         Vector3 destination = Destination();
-        transform.position = smoothTime <= 0f
+        Vector3 pos = smoothTime <= 0f
             ? destination
             : Vector3.SmoothDamp(transform.position, destination, ref velocity,
                 smoothTime, Mathf.Infinity, Time.deltaTime);
+
+        if (shakeRemaining > 0f)
+        {
+            shakeRemaining = Mathf.Max(0f, shakeRemaining - Time.deltaTime);
+            float t = shakeRemaining / Mathf.Max(0.01f, shakeDuration);
+            Vector2 offset = Random.insideUnitCircle * (shakeMagnitude * t);
+            pos.x += offset.x;
+            pos.y += offset.y;
+            if (shakeRemaining <= 0f) shakeMagnitude = 0f;
+        }
+        transform.position = pos;
     }
 }

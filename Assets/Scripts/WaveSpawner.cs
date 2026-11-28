@@ -7,6 +7,8 @@ using UnityEngine.EventSystems;
 
 public class WaveSpawner : MonoBehaviour
 {
+    public static WaveSpawner Active { get; private set; }
+
 	[SerializeField] private EnemyChase enemyPrefab;
 	[SerializeField] private Transform player;
 
@@ -80,32 +82,33 @@ public class WaveSpawner : MonoBehaviour
     public const int CampaignWaveCount = 8;
     public const int CampaignMidbossWave = 4;
     public const int BossHealthMultiplier = 4;
-    public static int CampaignBossHealth(char kind,int region,int baseBossHealth)
+    public static int CampaignBossHealth(char kind, int region, int baseBossHealth)
     {
-        int baseline=kind=='M'?(region==0?100:260):(region==0?baseBossHealth:baseBossHealth*3);
-        return baseline*BossHealthMultiplier;
+        int baseline = kind == 'M' ? (region == 0 ? 100 : 260) : (region == 0 ? baseBossHealth : baseBossHealth * 3);
+        return baseline * BossHealthMultiplier;
     }
     private static WaveTuning[] Campaign(int region)
     {
-        if(region==0)return new[]{
-            new WaveTuning(Repeat("NNNF",3),.60f,7,1f),
-            new WaveTuning(Repeat("NNFD",6),.55f,13,1f),
-            new WaveTuning(Repeat("NNFDH",6),.50f,23,1.02f),
-            new WaveTuning("M"+Repeat("NNFD",7),.50f,28,1.03f),
-            new WaveTuning(Repeat("NNFDH",9)+"EE",.43f,40,1.06f),
-            new WaveTuning(Repeat("NFDFH",12)+"EEE",.40f,64,1.08f),
-            new WaveTuning(Repeat("NNFDE",13),.38f,75,1.09f),
-            new WaveTuning("B"+Repeat("NNFD",10)+"EE",.52f,81,1.10f)};
+        if (region == 0) return new[] {
+            // Wave 1 brisk pacing: slightly faster spawns & 16 enemies for an engaging opening and quick first level-up.
+            new WaveTuning(Repeat("NNNF", 4), .46f, 7, 1f),
+            new WaveTuning(Repeat("NNFD", 6), .50f, 13, 1f),
+            new WaveTuning(Repeat("NNFDH", 6), .50f, 23, 1.02f),
+            new WaveTuning("M" + Repeat("NNFD", 7), .50f, 28, 1.03f),
+            new WaveTuning(Repeat("NNFDH", 9) + "EE", .43f, 40, 1.06f),
+            new WaveTuning(Repeat("NFDFH", 12) + "EEE", .40f, 64, 1.08f),
+            new WaveTuning(Repeat("NNFDE", 13), .38f, 75, 1.09f),
+            new WaveTuning("B" + Repeat("NNFD", 10) + "EE", .52f, 81, 1.10f) };
         // U: return-blade duelist, V: flank hound, J: landing brute. Few ranged elites.
-        return new[]{
-            new WaveTuning(Repeat("NFUVH",9),.46f,132,1.08f),
-            new WaveTuning(Repeat("NDUVJ",10)+"NNE",.44f,145,1.10f),
-            new WaveTuning(Repeat("NFUVJ",12)+"EE",.42f,159,1.10f),
-            new WaveTuning("M"+Repeat("NUVJ",11),.50f,173,1.10f),
-            new WaveTuning(Repeat("NDUVJ",13)+"EE",.40f,258,1.12f),
-            new WaveTuning(Repeat("UVJNH",15)+"EE",.38f,286,1.12f),
-            new WaveTuning(Repeat("DNUVJ",16)+"EEE",.36f,304,1.12f),
-            new WaveTuning("B"+Repeat("NUVJ",12)+"E",.56f,322,1.12f)};
+        return new[] {
+            new WaveTuning(Repeat("NFUVH", 9), .46f, 132, 1.08f),
+            new WaveTuning(Repeat("NDUVJ", 10) + "NNE", .44f, 145, 1.10f),
+            new WaveTuning(Repeat("NFUVJ", 12) + "EE", .42f, 159, 1.10f),
+            new WaveTuning("M" + Repeat("NUVJ", 11), .50f, 173, 1.10f),
+            new WaveTuning(Repeat("NDUVJ", 13) + "EE", .40f, 258, 1.12f),
+            new WaveTuning(Repeat("UVJNH", 15) + "EE", .38f, 286, 1.12f),
+            new WaveTuning(Repeat("DNUVJ", 16) + "EEE", .36f, 304, 1.12f),
+            new WaveTuning("B" + Repeat("NUVJ", 12) + "E", .56f, 322, 1.12f) };
     }
     private int totalWaves => useTwoRegionCampaign ? CampaignWaveCount : useRecommendedWaves
         ? (recommendedWaves == null ? 0 : recommendedWaves.Length)
@@ -115,12 +118,18 @@ public class WaveSpawner : MonoBehaviour
 
     private void Awake()
     {
+        Active = this;
         campaign = Campaign(0);
-        if(GetComponent<CombatTrialDirector>()==null)gameObject.AddComponent<CombatTrialDirector>();
-        if(GetComponent<RegionMusic>()==null)gameObject.AddComponent<RegionMusic>();
-        if(GetComponent<ExpeditionEvents>()==null)gameObject.AddComponent<ExpeditionEvents>();
+        if (GetComponent<CombatTrialDirector>() == null) gameObject.AddComponent<CombatTrialDirector>();
+        if (GetComponent<RegionMusic>() == null) gameObject.AddComponent<RegionMusic>();
+        if (GetComponent<ExpeditionEvents>() == null) gameObject.AddComponent<ExpeditionEvents>();
         if (GetComponent<EnemyCrowdSeparation>() == null)
             gameObject.AddComponent<EnemyCrowdSeparation>();
+    }
+
+    private void OnDestroy()
+    {
+        if (Active == this) Active = null;
     }
 
 	[SerializeField] private float spawnInterval = 1f;
@@ -134,8 +143,7 @@ public class WaveSpawner : MonoBehaviour
 	[SerializeField] private Button startWaveButton;
 	[SerializeField] private TMP_Text buildHintText;
 
-	private readonly List<EnemyChase> aliveEnemies =
-		new List<EnemyChase>();
+	private readonly List<EnemyChase> aliveEnemies = new List<EnemyChase>();
 
 	private int currentWave;
 	private float waveStartedAt;
@@ -159,21 +167,10 @@ public class WaveSpawner : MonoBehaviour
         if (arenaBounds != null && arenaBounds.GetComponent<ArenaFloorVisual>() == null)
             arenaBounds.gameObject.AddComponent<ArenaFloorVisual>();
 
-		if (enemyPrefab == null ||
-			player == null ||
-			GameManager.Instance == null ||
-			startWaveButton == null)
+		if (enemyPrefab == null || player == null || GameManager.Instance == null || startWaveButton == null)
 		{
-			Debug.LogError(
-				"WaveSpawner: Check Enemy Prefab, Player, " +
-				"GameManager and Start Wave Button."
-			);
-
-			if (startWaveButton != null)
-			{
-				startWaveButton.gameObject.SetActive(false);
-			}
-
+			Debug.LogError("WaveSpawner: Check Enemy Prefab, Player, GameManager and Start Wave Button.");
+			if (startWaveButton != null) startWaveButton.gameObject.SetActive(false);
 			enabled = false;
 			return;
 		}
@@ -182,10 +179,7 @@ public class WaveSpawner : MonoBehaviour
             (!useRecommendedWaves && spawnInterval <= 0f) ||
             (!spawnOutsideCamera && spawnRadius <= 0f))
 		{
-			Debug.LogError(
-				"WaveSpawner: Check wave counts and spawn settings."
-			);
-
+			Debug.LogError("WaveSpawner: Check wave counts and spawn settings.");
 			startWaveButton.gameObject.SetActive(false);
 			enabled = false;
 			return;
@@ -202,7 +196,6 @@ public class WaveSpawner : MonoBehaviour
 		currentWave = 0;
         LayoutPreparationUI();
 		isInitialized = true;
-
 		EnterPreparation();
 	}
 
@@ -216,25 +209,19 @@ public class WaveSpawner : MonoBehaviour
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
             StartNextWave();
         }
-		if (!isInitialized || !IsFinished || finishUIHandled)
-		{
-			return;
-		}
+		if (!isInitialized || !IsFinished || finishUIHandled) return;
 
 		finishUIHandled = true;
 		isPreparing = false;
         isCombatActive = false;
 
 		StopAllCoroutines();
-        FinalBossIncoming=false;
+        FinalBossIncoming = false;
 
 		startWaveButton.interactable = false;
 		startWaveButton.gameObject.SetActive(false);
 
-		if (buildHintText != null)
-		{
-			buildHintText.text = "";
-		}
+		if (buildHintText != null) buildHintText.text = "";
 	}
 
     private void LayoutPreparationUI()
@@ -264,81 +251,41 @@ public class WaveSpawner : MonoBehaviour
 
     private void RefreshPreparationUI()
     {
-        bool visible = IsPreparing && GameManager.Instance != null &&
-            !GameManager.Instance.IsGameplayBlocked;
+        bool visible = IsPreparing && GameManager.Instance != null && !GameManager.Instance.IsGameplayBlocked;
         if (startWaveButton.gameObject.activeSelf != visible)
             startWaveButton.gameObject.SetActive(visible);
         startWaveButton.interactable = visible;
-        if (startWaveLabel != null)
-            startWaveLabel.text = "전투 시작";
+        if (startWaveLabel != null) startWaveLabel.text = "전투 시작";
         if (buildHintText != null && buildHintText.gameObject != startWaveButton.gameObject)
             buildHintText.gameObject.SetActive(visible && showTurretHints);
     }
 
 	private void EnterPreparation()
 	{
-		if (IsFinished)
-		{
-			return;
-		}
-
+		if (IsFinished) return;
 		isPreparing = true;
         isCombatActive = false;
-
-		GameManager.Instance.SetPreparing(
-			currentWave + 1,
-			totalWaves
-		);
-
+		GameManager.Instance.SetPreparing(currentWave + 1, totalWaves);
         RefreshPreparationUI();
-
 		RefreshTurretHint();
 	}
 
 	public void RefreshTurretHint(string notice = "")
 	{
-		if (!showTurretHints)
-		{
-			if (buildHintText != null) buildHintText.text = "";
-			return;
-		}
-		if (!IsPreparing || buildHintText == null || player == null)
-		{
-			return;
-		}
-
+		if (!showTurretHints) { if (buildHintText != null) buildHintText.text = ""; return; }
+		if (!IsPreparing || buildHintText == null || player == null) return;
 		TurretBuilder builder = player.GetComponent<TurretBuilder>();
-
-		if (builder == null)
-		{
-			return;
-		}
-
-		string action = builder.StoredTurrets > 0
-			? "T키: 현재 위치에 설치"
-			: "상점에서 구매 가능";
-
-		if (!string.IsNullOrEmpty(notice))
-		{
-			action = notice;
-		}
-
+		if (builder == null) return;
+		string action = builder.StoredTurrets > 0 ? "T키: 현재 위치에 설치" : "상점에서 구매 가능";
+		if (!string.IsNullOrEmpty(notice)) action = notice;
 		buildHintText.text = $"설치가능한 포탑: {builder.StoredTurrets}개 | {action}";
 	}
 
 	public void StartNextWave()
 	{
-		if (GameManager.Instance != null &&
-			GameManager.Instance.IsGameplayBlocked)
-		{
-			return;
-		}
-
+		if (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked) return;
 		if (!IsPreparing || currentWave >= totalWaves ||
-            (GameManager.Instance != null && GameManager.Instance.LastUpgradeSelectionFrame == Time.frameCount))
-		{
-			return;
-		}
+            (GameManager.Instance != null && GameManager.Instance.LastUpgradeSelectionFrame == Time.frameCount)) return;
 		if (spawnOutsideCamera && !TryOffscreenSpawn(out _))
 		{
 			Debug.LogError("WaveSpawner: 화면 밖 생성 공간이 없습니다. World Bounds의 Size를 키워 주세요.", this);
@@ -347,79 +294,66 @@ public class WaveSpawner : MonoBehaviour
 
 		isPreparing = false;
         isCombatActive = false;
-
 		startWaveButton.interactable = false;
 		startWaveButton.gameObject.SetActive(false);
-
-		if (buildHintText != null)
-		{
-			buildHintText.text = "";
-		}
+		if (buildHintText != null) buildHintText.text = "";
 
 		currentWave++;
 		waveStartedAt = Time.time;
-
-		GameManager.Instance.SetWave(
-			currentWave,
-			totalWaves
-		);
-
+		GameManager.Instance.SetWave(currentWave, totalWaves);
 		StartCoroutine(RunWave());
 	}
 
 	private IEnumerator RunWave()
 	{
-		var gamble=player!=null?player.GetComponent<RiftGamble>():null;
-        if(gamble!=null)yield return gamble.RevealForWave(regionIndex*100+currentWave);
-        if(IsFinished)yield break;
-        isCombatActive=true;waveStartedAt=Time.time;
+		var gamble = player != null ? player.GetComponent<RiftGamble>() : null;
+        if (gamble != null) yield return gamble.RevealForWave(regionIndex * 100 + currentWave);
+        if (IsFinished) yield break;
+        isCombatActive = true; waveStartedAt = Time.time;
         string pattern = Pattern(currentWave - 1);
-        if(useTwoRegionCampaign)pattern=CombatFeedbackPolicy.SeparateFinalBoss(pattern);
+        if (useTwoRegionCampaign) pattern = CombatFeedbackPolicy.SeparateCampaignBosses(pattern);
 		int enemyCount = pattern.Length;
 		Debug.Log($"Wave {currentWave}: {enemyCount} enemies ({pattern})");
 
 		for (int i = 0; i < enemyCount; i++)
 		{
-			if (IsFinished)
-			{
-				yield break;
-			}
-
+			if (IsFinished) yield break;
 			while (!IsFinished && GameManager.Instance.IsGameplayBlocked) yield return null;
 			if (IsFinished) yield break;
-            if(useTwoRegionCampaign && pattern[i]=='B')
+
+            // Both Wave 4 midboss ('M') and Wave 8 region boss ('B') enter solo after vanguard clear.
+            if (useTwoRegionCampaign && (pattern[i] == 'B' || pattern[i] == 'M'))
             {
-                // Keep the same wave/reward/gamble identity; only split its encounter phases.
-                while(!IsFinished)
+                while (!IsFinished)
                 {
-                    aliveEnemies.RemoveAll(e=>e==null || !e.IsAlive);
-                    if(!GameManager.Instance.IsGameplayBlocked && aliveEnemies.Count==0)break;
+                    aliveEnemies.RemoveAll(e => e == null || !e.IsAlive);
+                    if (!GameManager.Instance.IsGameplayBlocked && aliveEnemies.Count == 0) break;
                     yield return null;
                 }
-                if(IsFinished)yield break;
-                foreach(var shot in Object.FindObjectsByType<EnemyProjectile>(FindObjectsSortMode.None))Destroy(shot.gameObject);
-                var beforeBossXp=player.GetComponent<PlayerExperience>();
-                if(beforeBossXp!=null)
+                if (IsFinished) yield break;
+                EnemyProjectile.ClearAllActive();
+                var beforeBossXp = player.GetComponent<PlayerExperience>();
+                if (beforeBossXp != null)
                 {
-                    beforeBossXp.SetWaveCollection(true);ExperienceGem.AttractAll(beforeBossXp);
-                    while(!IsFinished && ExperienceGem.HasUncollected(beforeBossXp))yield return null;
+                    beforeBossXp.SetWaveCollection(true); ExperienceGem.AttractAll(beforeBossXp);
+                    while (!IsFinished && ExperienceGem.HasUncollected(beforeBossXp)) yield return null;
                     beforeBossXp.SetWaveCollection(false);
-                    while(!IsFinished && (beforeBossXp.PendingUpgrades>0 || GameManager.Instance.IsGameplayBlocked))yield return null;
+                    while (!IsFinished && (beforeBossXp.PendingUpgrades > 0 || GameManager.Instance.IsGameplayBlocked)) yield return null;
                 }
-                if(IsFinished)yield break;
-                FinalBossIncoming=true;
-                float intro=2f;
-                while(!IsFinished && intro>0f)
+                if (IsFinished) yield break;
+                FinalBossIncoming = true;
+                float intro = 2f;
+                while (!IsFinished && intro > 0f)
                 {
-                    if(!GameManager.Instance.IsGameplayBlocked)intro-=Time.deltaTime;
+                    if (!GameManager.Instance.IsGameplayBlocked) intro -= Time.deltaTime;
                     yield return null;
                 }
-                FinalBossIncoming=false;
-                if(IsFinished)yield break;
+                FinalBossIncoming = false;
+                if (IsFinished) yield break;
             }
+
 			if (!SpawnEnemy(PrefabFor(pattern[i]), pattern[i]))
 			{
-				// Never count an enemy that could not spawn as defeated.
 				Debug.LogError("WaveSpawner: 생성 실패로 진행을 중단했습니다. Play를 종료하고 맵/카메라 크기를 확인하세요.", this);
 				yield break;
 			}
@@ -434,63 +368,52 @@ public class WaveSpawner : MonoBehaviour
 
 		while (!IsFinished)
 		{
-			// 일시정지 중에는 웨이브 완료 판정도 기다린다.
-			if (GameManager.Instance != null &&
-				GameManager.Instance.IsGameplayBlocked)
+			if (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked)
 			{
 				yield return null;
 				continue;
 			}
 
 			aliveEnemies.RemoveAll(enemy => enemy == null);
-
-			if (aliveEnemies.Count == 0 && (GetComponent<CombatTrialDirector>()==null || !GetComponent<CombatTrialDirector>().IsActive))
-			{
+			if (aliveEnemies.Count == 0 && (GetComponent<CombatTrialDirector>() == null || !GetComponent<CombatTrialDirector>().IsActive))
 				break;
-			}
-
 			yield return null;
 		}
 
-		if (IsFinished)
-		{
-			yield break;
-		}
+		if (IsFinished) yield break;
 
 		Debug.Log($"Wave {currentWave} completed / active play {Time.time - waveStartedAt:0.0}s");
-
         isCombatActive = false;
-        // Clear remaining enemy shots before the reward collection phase.
-        foreach (var shot in Object.FindObjectsByType<EnemyProjectile>(FindObjectsSortMode.None)) Destroy(shot.gameObject);
+        EnemyProjectile.ClearAllActive();
+
         var xp = player != null ? player.GetComponent<PlayerExperience>() : null;
         if (xp != null)
         {
             xp.SetWaveCollection(true);
             ExperienceGem.AttractAll(xp);
             while (!IsFinished && ExperienceGem.HasUncollected(xp)) yield return null;
-            if(gamble!=null)gamble.ClearWave();
+            if (gamble != null) gamble.ClearWave();
             xp.SetWaveCollection(false);
-            // Let all queued choices finish, including after the final boss.
             while (!IsFinished && (xp.PendingUpgrades > 0 || GameManager.Instance.IsGameplayBlocked)) yield return null;
         }
-        if(xp==null && gamble!=null)gamble.ClearWave();
+        if (xp == null && gamble != null) gamble.ClearWave();
         if (IsFinished) yield break;
 
 		if (currentWave >= totalWaves)
 		{
-            if(useTwoRegionCampaign && regionIndex==0)
+            if (useTwoRegionCampaign && regionIndex == 0)
             {
-                regionIndex=1;currentWave=0;campaign=Campaign(1);
-                if(ArenaFloorVisual.Active!=null)ArenaFloorVisual.Active.Build(1);
-                if(player!=null && WorldBounds2D.Active!=null)
+                regionIndex = 1; currentWave = 0; campaign = Campaign(1);
+                if (ArenaFloorVisual.Active != null) ArenaFloorVisual.Active.Build(1);
+                if (player != null && WorldBounds2D.Active != null)
                 {
-                    var center=WorldBounds2D.Active.Center;
-                    player.position=new Vector3(center.x,center.y,player.position.z);
-                    var hp=player.GetComponent<PlayerHealth>();if(hp!=null)hp.Heal(2);
+                    var center = WorldBounds2D.Active.Center;
+                    player.position = new Vector3(center.x, center.y, player.position.z);
+                    var hp = player.GetComponent<PlayerHealth>(); if (hp != null) hp.Heal(2);
                 }
-                if(viewCamera!=null && player!=null)
-                    viewCamera.transform.position=new Vector3(player.position.x,player.position.y,viewCamera.transform.position.z);
-                EnterPreparation();yield break;
+                if (viewCamera != null && player != null)
+                    viewCamera.transform.position = new Vector3(player.position.x, player.position.y, viewCamera.transform.position.z);
+                EnterPreparation(); yield break;
             }
             GameManager.Instance.FinishGame(true);
             yield break;
@@ -505,8 +428,8 @@ public class WaveSpawner : MonoBehaviour
 		{
 			case 'N': return enemyPrefab;
 			case 'F': return fastEnemyPrefab;
-            case 'U': case 'V': case 'D': return fastEnemyPrefab!=null?fastEnemyPrefab:enemyPrefab;
-            case 'J': return heavyEnemyPrefab!=null?heavyEnemyPrefab:enemyPrefab;
+            case 'U': case 'V': case 'D': return fastEnemyPrefab != null ? fastEnemyPrefab : enemyPrefab;
+            case 'J': return heavyEnemyPrefab != null ? heavyEnemyPrefab : enemyPrefab;
 			case 'H': return heavyEnemyPrefab;
 			case 'E': return eliteEnemyPrefab;
 			case 'B': return bossPrefab;
@@ -523,27 +446,23 @@ public class WaveSpawner : MonoBehaviour
 			if ((useTwoRegionCampaign || useRecommendedWaves) && (Tuning(i) == null ||
                 Tuning(i).interval < 0.1f || Tuning(i).normalHealth < 1 || Tuning(i).speedMultiplier <= 0f)) return false;
             string pattern = Pattern(i);
-			if (string.IsNullOrWhiteSpace(pattern))
-			{
-				Debug.LogError($"웨이브 {i + 1}: 등장 순서가 비어 있습니다.", this);
-				return false;
-			}
+			if (string.IsNullOrWhiteSpace(pattern)) { Debug.LogError($"웨이브 {i + 1}: 등장 순서가 비어 있습니다.", this); return false; }
 			foreach (char kind in pattern)
 			{
-				if (PrefabFor(kind) == null)
-				{
-					Debug.LogError($"웨이브 {i + 1}: '{kind}' 기호와 해당 프리팹 연결을 확인하세요.", this);
-					return false;
-				}
+				if (PrefabFor(kind) == null) { Debug.LogError($"웨이브 {i + 1}: '{kind}' 기호와 해당 프리팹 연결을 확인하세요.", this); return false; }
 			}
 		}
 		return true;
 	}
 
-	private EnemyChase SpawnEnemy(EnemyChase prefab, char kind)
+	private EnemyChase SpawnEnemy(EnemyChase prefab, char kind, Vector3? explicitPosition = null)
 	{
 		Vector3 spawnPosition;
-		if (spawnOutsideCamera && viewCamera != null && viewCamera.orthographic)
+		if (explicitPosition.HasValue)
+		{
+			spawnPosition = explicitPosition.Value;
+		}
+		else if (spawnOutsideCamera && viewCamera != null && viewCamera.orthographic)
 		{
 			if (!TryOffscreenSpawn(out spawnPosition))
 			{
@@ -556,25 +475,27 @@ public class WaveSpawner : MonoBehaviour
 			float angle = Random.Range(0f, Mathf.PI * 2f);
 			spawnPosition = player.position + new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * spawnRadius;
 		}
-        if(!TerrainCollision.IsFree(spawnPosition,1.1f))
+        if (!TerrainCollision.IsFree(spawnPosition, 1.1f))
         {
-            bool found=false;
-            for(int k=0;k<32;k++)
+            bool found = false;
+            Vector3 anchor = explicitPosition ?? player.position;
+            float rad = explicitPosition.HasValue ? 2.4f : spawnRadius;
+            for (int k = 0; k < 32; k++)
             {
-                float angle=k*Mathf.PI*2/32;
-                var candidate=player.position+new Vector3(Mathf.Cos(angle),Mathf.Sin(angle),0)*spawnRadius;
-                if(TerrainCollision.IsFree(candidate,1.1f)){spawnPosition=candidate;found=true;break;}
+                float angle = k * Mathf.PI * 2 / 32;
+                var candidate = anchor + new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0) * rad;
+                if (TerrainCollision.IsFree(candidate, 1.1f)) { spawnPosition = candidate; found = true; break; }
             }
-            if(!found)return null;
+            if (!found) return null;
         }
         EnemyChase enemy = Instantiate(prefab, spawnPosition, Quaternion.identity);
-        enemy.ConfigureEncounter(kind,regionIndex,useTwoRegionCampaign);
+        enemy.ConfigureEncounter(kind, regionIndex, useTwoRegionCampaign);
         if (useTwoRegionCampaign || useRecommendedWaves)
         {
-            WaveTuning tuning = Tuning(currentWave - 1);
+            WaveTuning tuning = Tuning(Mathf.Clamp(currentWave - 1, 0, totalWaves - 1));
             float healthScale = kind == 'J' ? 1.8f : kind == 'U' ? 1.35f : kind == 'V' ? 1.1f : kind == 'D' ? 1.2f : kind == 'F' ? 1f : kind == 'H' ? 2f : kind == 'E' ? 4f : 1f;
-            int health = kind == 'B' ? CampaignBossHealth('B',regionIndex,finalBossHealth) : kind == 'M' ? CampaignBossHealth('M',regionIndex,finalBossHealth) : Mathf.CeilToInt(tuning.normalHealth * healthScale);
-            int reward = kind == 'B' ? 30 : kind == 'M' ? 18 : kind == 'E' ? 8 : kind == 'H' ? 3 : (kind == 'D'||kind == 'U'||kind == 'J') ? 3 : (kind == 'F'||kind == 'V') ? 2 : 1;
+            int health = kind == 'B' ? CampaignBossHealth('B', regionIndex, finalBossHealth) : kind == 'M' ? CampaignBossHealth('M', regionIndex, finalBossHealth) : Mathf.CeilToInt(tuning.normalHealth * healthScale);
+            int reward = kind == 'B' ? 30 : kind == 'M' ? 18 : kind == 'E' ? 8 : kind == 'H' ? 3 : (kind == 'D' || kind == 'U' || kind == 'J') ? 3 : (kind == 'F' || kind == 'V') ? 2 : 1;
             float speedScale = kind == 'B' ? 1f : tuning.speedMultiplier;
             if (useTwoRegionCampaign && kind != 'B' && kind != 'M')
                 speedScale *= regionIndex == 0 ? 1.10f : 1.15f;
@@ -582,7 +503,6 @@ public class WaveSpawner : MonoBehaviour
         }
         if (kind == 'H' || kind == 'E')
         {
-            // Keep boss/fast motor ownership exclusive even if a prefab was misassigned.
             if (enemy.GetComponent<ArenaBoss>() == null && enemy.GetComponent<BatLunge>() == null)
             {
                 var patternMotor = enemy.GetComponent<EnemyCombatPattern>();
@@ -590,28 +510,38 @@ public class WaveSpawner : MonoBehaviour
                 patternMotor.Configure(kind == 'H' ? EnemyCombatPattern.Role.Heavy : EnemyCombatPattern.Role.Elite);
             }
         }
-        if(useTwoRegionCampaign)
+        if (useTwoRegionCampaign)
         {
-            ExpeditionArt.Enemy(enemy,regionIndex,kind);
-            if(useTwoRegionCampaign)
-            {
-                var motor=enemy.GetComponent<ExpeditionEnemyMotor>();
-                if(motor==null)motor=enemy.gameObject.AddComponent<ExpeditionEnemyMotor>();
-                motor.Configure(kind,regionIndex);
-            }
-            if(enemy.GetComponent<TerrainMotionGuard>()==null)enemy.gameObject.AddComponent<TerrainMotionGuard>();
+            ExpeditionArt.Enemy(enemy, regionIndex, kind);
+            var motor = enemy.GetComponent<ExpeditionEnemyMotor>();
+            if (motor == null) motor = enemy.gameObject.AddComponent<ExpeditionEnemyMotor>();
+            motor.Configure(kind, regionIndex);
+            if (enemy.GetComponent<TerrainMotionGuard>() == null) enemy.gameObject.AddComponent<TerrainMotionGuard>();
         }
 		aliveEnemies.Add(enemy);
 		return enemy;
 	}
 
-    public EnemyChase SpawnTrialEnemy(char kind='D')
+    public EnemyChase SpawnBossMinion(char kind, Vector3 nearPosition)
     {
-        if(!IsCombatActive)return null;
-        var e=SpawnEnemy(PrefabFor(kind),kind);
-        if(e!=null)e.ConfigureEncounter(kind,regionIndex,false);
+        if (!IsCombatActive) return null;
+        var prefab = PrefabFor(kind);
+        if (prefab == null) return null;
+        float a = Random.Range(0f, Mathf.PI * 2f);
+        Vector3 spot = nearPosition + new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * 2.4f;
+        var e = SpawnEnemy(prefab, kind, spot);
+        if (e != null) e.ConfigureEncounter(kind, regionIndex, false);
         return e;
     }
+
+    public EnemyChase SpawnTrialEnemy(char kind = 'D')
+    {
+        if (!IsCombatActive) return null;
+        var e = SpawnEnemy(PrefabFor(kind), kind);
+        if (e != null) e.ConfigureEncounter(kind, regionIndex, false);
+        return e;
+    }
+
 	private bool TryOffscreenSpawn(out Vector3 position)
 	{
 		float halfH = viewCamera.orthographicSize;
@@ -641,17 +571,15 @@ public class WaveSpawner : MonoBehaviour
 				high = Mathf.Min(high, vertical ? max.y : max.x);
 			}
 			if (low > high) continue;
-            int firstSample=Random.Range(0,16);
-            for(int sample=0;sample<16;sample++)
+            int firstSample = Random.Range(0, 16);
+            for (int sample = 0; sample < 16; sample++)
             {
-                float other = Mathf.Lerp(low,high,((sample+firstSample)%16+.5f)/16f);
+                float other = Mathf.Lerp(low, high, ((sample + firstSample) % 16 + .5f) / 16f);
                 position = vertical ? new Vector3(fixedValue, other, player.position.z) : new Vector3(other, fixedValue, player.position.z);
-                if(TerrainCollision.IsFree(position,1.1f))return true;
+                if (TerrainCollision.IsFree(position, 1.1f)) return true;
             }
 		}
 		position = player.position;
 		return false;
 	}
 }
-
-

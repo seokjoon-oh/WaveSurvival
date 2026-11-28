@@ -12,82 +12,94 @@ public sealed class RiftGamble : MonoBehaviour
     public bool HasResult { get; private set; }
     public int Result { get; private set; } // 0 jackpot, 1 normal, 2 misfortune
     public int Contract { get; private set; }
-    private int rolledWave=-1;
+    private int rolledWave = -1;
     private bool revealing;
-    private GameObject canvasRoot,revealPanel,hud;
-    private TMP_Text compact,revealText;
+    private GameObject canvasRoot, revealPanel, hud;
+    private TMP_Text compact, revealText;
     private PlayerAutoAttack attack;
-    private static bool Applies => Active!=null && Active.Owned && Active.HasResult;
-    private static bool Positive => Applies && Active.Result!=2;
-    private static bool Negative => Applies && Active.Result!=0;
-    public static float DamageScale => Positive&&Active.Contract==0?1.30f:Positive&&Active.Contract==5?1.20f:Negative&&(Active.Contract==1||Active.Contract==4)?.85f:1f;
-    public static float AttackRateScale => Positive&&Active.Contract==1?1.35f:Negative&&Active.Contract==2?.85f:1f;
-    public static float MoveScale => Positive&&Active.Contract==2?1.25f:Negative&&(Active.Contract==0||Active.Contract==3)?.85f:1f;
-    public static float SizeScale => Positive&&Active.Contract==3?1.35f:Negative&&Active.Contract==5?.85f:1f;
-    public static float ExperienceScale => Positive&&Active.Contract==4?1.35f:1f;
+    private string lastCompactText;
+
+    private static bool Applies => Active != null && Active.Owned && Active.HasResult;
+    private static bool Positive => Applies && Active.Result != 2;
+    private static bool Negative => Applies && Active.Result != 0;
+    public static float DamageScale => Positive && Active.Contract == 0 ? 1.30f : Positive && Active.Contract == 5 ? 1.20f : Negative && (Active.Contract == 1 || Active.Contract == 4) ? .85f : 1f;
+    public static float AttackRateScale => Positive && Active.Contract == 1 ? 1.35f : Negative && Active.Contract == 2 ? .85f : 1f;
+    public static float MoveScale => Positive && Active.Contract == 2 ? 1.25f : Negative && (Active.Contract == 0 || Active.Contract == 3) ? .85f : 1f;
+    public static float SizeScale => Positive && Active.Contract == 3 ? 1.35f : Negative && Active.Contract == 5 ? .85f : 1f;
+    public static float ExperienceScale => Positive && Active.Contract == 4 ? 1.35f : 1f;
     public static float CritBonus => 0f;
     public static float CritMultiplierBonus => 0f;
-    public static int Outcome(float roll) => roll<.10f?0:roll<.90f?1:2;
-    public static string ContractName(int i) => new[]{"광전사의 계약","폭주","질풍","거인의 힘","탐구자의 계약","응축된 힘"}[Mathf.Clamp(i,0,5)];
-    private static string BonusText(int i) => new[]{"피해 +30%","공속 +35%","이속 +25%","크기 +35%","경험치 +35%","피해 +20%"}[i];
-    private static string PenaltyText(int i) => new[]{"이속 -15%","피해 -15%","공속 -15%","이속 -15%","피해 -15%","크기 -15%"}[i];
-    public string StatusText => !Owned?"미획득":!HasResult?"다음 웨이브 추첨 대기":
-        (Result==0?"대성공":Result==2?"대실패":"일반")+" · "+ContractName(Contract)+"\n"+
-        (Result!=2?"<color=#91DBAC>"+BonusText(Contract)+"</color>":"")+
-        (Result==1?" / ":"")+(Result!=0?"<color=#F0A29B>"+PenaltyText(Contract)+"</color>":"");
-    private void Awake(){Active=this;attack=GetComponent<PlayerAutoAttack>();}
-    public void Acquire(){Owned=true;} // Deliberately no immediate roll or reroll on acquisition.
-    public void ResetForRun(){Owned=false;ClearWave();rolledWave=-1;}
-    public void ClearWave(){HasResult=false;}
-    public bool RollForWave(int key,float roll,int contract)
+    public static int Outcome(float roll) => roll < .10f ? 0 : roll < .90f ? 1 : 2;
+    public static string ContractName(int i) => new[] { "광전사의 계약", "폭주", "질풍", "거인의 힘", "탐구자의 계약", "응축된 힘" }[Mathf.Clamp(i, 0, 5)];
+    private static string BonusText(int i) => new[] { "피해 +30%", "공속 +35%", "이속 +25%", "크기 +35%", "경험치 +35%", "피해 +20%" }[i];
+    private static string PenaltyText(int i) => new[] { "이속 -15%", "피해 -15%", "공속 -15%", "이속 -15%", "피해 -15%", "크기 -15%" }[i];
+    public string StatusText => !Owned ? "미획득" : !HasResult ? "다음 웨이브 추첨 대기" :
+        (Result == 0 ? "대성공" : Result == 2 ? "대실패" : "일반") + " · " + ContractName(Contract) + "\n" +
+        (Result != 2 ? "<color=#91DBAC>" + BonusText(Contract) + "</color>" : "") +
+        (Result == 1 ? " / " : "") + (Result != 0 ? "<color=#F0A29B>" + PenaltyText(Contract) + "</color>" : "");
+
+    private void Awake() { Active = this; attack = GetComponent<PlayerAutoAttack>(); }
+    public void Acquire() { Owned = true; } // Deliberately no immediate roll or reroll on acquisition.
+    public void ResetForRun() { Owned = false; ClearWave(); rolledWave = -1; lastCompactText = null; }
+    public void ClearWave() { HasResult = false; }
+
+    public bool RollForWave(int key, float roll, int contract)
     {
-        if(!Owned||rolledWave==key)return false;
-        rolledWave=key;Contract=Mathf.Clamp(contract,0,5);Result=Outcome(roll);HasResult=true;return true;
+        if (!Owned || rolledWave == key) return false;
+        rolledWave = key; Contract = Mathf.Clamp(contract, 0, 5); Result = Outcome(roll); HasResult = true; return true;
     }
+
     public IEnumerator RevealForWave(int key)
     {
-        if(!RollForWave(key,Random.value,Random.Range(0,6)))yield break;
-        var gm=GameManager.Instance;if(gm==null||gm.IsGameOver)yield break;
-        revealing=true;gm.SetRiftReveal(true);
-        if(revealPanel!=null){revealPanel.SetActive(true);revealText.text="<size=34>균열의 도박</size>\n\n"+StatusText+"\n\n<size=16>이 웨이브 종료까지 적용 · 다시 뽑기 불가</size>";}
-        float time=0;
-        while(time<1.4f && gm!=null && !gm.IsGameOver){time+=Time.unscaledDeltaTime;yield return null;}
-        revealing=false;if(revealPanel!=null)revealPanel.SetActive(false);
-        if(gm!=null)gm.SetRiftReveal(false);
+        if (!RollForWave(key, Random.value, Random.Range(0, 6))) yield break;
+        var gm = GameManager.Instance; if (gm == null || gm.IsGameOver) yield break;
+        revealing = true; gm.SetRiftReveal(true);
+        if (revealPanel != null) { revealPanel.SetActive(true); revealText.text = "<size=34>균열의 도박</size>\n\n" + StatusText + "\n\n<size=16>이 웨이브 종료까지 적용 · 다시 뽑기 불가</size>"; }
+        float time = 0;
+        while (time < 1.4f && gm != null && !gm.IsGameOver) { time += Time.unscaledDeltaTime; yield return null; }
+        revealing = false; if (revealPanel != null) revealPanel.SetActive(false);
+        if (gm != null) gm.SetRiftReveal(false);
     }
+
     private void Start()
     {
-        canvasRoot=new GameObject("Rift Gamble Canvas",typeof(RectTransform),typeof(Canvas),typeof(CanvasScaler));
-        var canvas=canvasRoot.GetComponent<Canvas>();canvas.renderMode=RenderMode.ScreenSpaceOverlay;canvas.sortingOrder=65;
-        var scaler=canvasRoot.GetComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;scaler.referenceResolution=new Vector2(1280,720);scaler.matchWidthOrHeight=.5f;
+        canvasRoot = new GameObject("Rift Gamble Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+        var canvas = canvasRoot.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 65;
+        var scaler = canvasRoot.GetComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; scaler.referenceResolution = new Vector2(1280, 720); scaler.matchWidthOrHeight = .5f;
         // Below the class/weapon count, not on the pause button or the centre wave label.
-        var area=Rect("Compact Gamble",canvasRoot.transform,new Vector2(.70f,.817f),new Vector2(.865f,.918f));hud=area.gameObject;
-        var bg=area.gameObject.AddComponent<Image>();bg.color=new Color(.045f,.025f,.08f,.78f);bg.raycastTarget=false;
-        compact=Text(Rect("Status",area,new Vector2(.04f,.02f),new Vector2(.96f,.98f)),12);
-        compact.enableAutoSizing=true;compact.fontSizeMin=10;compact.fontSizeMax=12;
-        var reveal=Rect("Wave Contract Reveal",canvasRoot.transform,new Vector2(.29f,.32f),new Vector2(.71f,.69f));revealPanel=reveal.gameObject;
-        var panel=reveal.gameObject.AddComponent<Image>();panel.color=new Color(.06f,.035f,.11f,.98f);panel.raycastTarget=false;
-        revealText=Text(Rect("Result",reveal,new Vector2(.04f,.04f),new Vector2(.96f,.96f)),23);
-        revealPanel.SetActive(false);hud.SetActive(false);MobileSafeArea.Attach(canvas);
+        var area = Rect("Compact Gamble", canvasRoot.transform, new Vector2(.70f, .817f), new Vector2(.865f, .918f)); hud = area.gameObject;
+        var bg = area.gameObject.AddComponent<Image>(); bg.color = new Color(.045f, .025f, .08f, .78f); bg.raycastTarget = false;
+        compact = Text(Rect("Status", area, new Vector2(.04f, .02f), new Vector2(.96f, .98f)), 12);
+        compact.enableAutoSizing = true; compact.fontSizeMin = 10; compact.fontSizeMax = 12;
+        var reveal = Rect("Wave Contract Reveal", canvasRoot.transform, new Vector2(.29f, .32f), new Vector2(.71f, .69f)); revealPanel = reveal.gameObject;
+        var panel = reveal.gameObject.AddComponent<Image>(); panel.color = new Color(.06f, .035f, .11f, .98f); panel.raycastTarget = false;
+        revealText = Text(Rect("Result", reveal, new Vector2(.04f, .04f), new Vector2(.96f, .96f)), 23);
+        revealPanel.SetActive(false); hud.SetActive(false); MobileSafeArea.Attach(canvas);
     }
+
     private void LateUpdate()
     {
-        if(hud==null)return;var gm=GameManager.Instance;
-        bool visible=attack!=null&&attack.IsConfigured&&gm!=null&&!gm.IsGameplayBlocked;
-        hud.SetActive(visible);
-        compact.text="<color=#CCB3F0>균열의 도박 · "+(Owned?"보유":"미획득")+"</color>\n<size=10>대성공 10% · 일반 80% · 실패 10%</size>"+(Owned?"\n"+StatusText:"");
-        if(gm!=null&&gm.IsGameOver){ClearWave();if(revealPanel!=null)revealPanel.SetActive(false);}
+        if (hud == null) return; var gm = GameManager.Instance;
+        bool visible = attack != null && attack.IsConfigured && gm != null && !gm.IsGameplayBlocked;
+        if (hud.activeSelf != visible) hud.SetActive(visible);
+        if (visible)
+        {
+            string next = "<color=#CCB3F0>균열의 도박 · " + (Owned ? "보유" : "미획득") + "</color>\n<size=10>대성공 10% · 일반 80% · 실패 10%</size>" + (Owned ? "\n" + StatusText : "");
+            if (lastCompactText != next) { compact.text = next; lastCompactText = next; }
+        }
+        if (gm != null && gm.IsGameOver) { ClearWave(); if (revealPanel != null) revealPanel.SetActive(false); }
     }
-    private static RectTransform Rect(string name,Transform parent,Vector2 min,Vector2 max)
-    {var go=new GameObject(name,typeof(RectTransform));go.transform.SetParent(parent,false);var r=(RectTransform)go.transform;r.anchorMin=min;r.anchorMax=max;r.offsetMin=r.offsetMax=Vector2.zero;return r;}
-    private static TMP_Text Text(RectTransform rect,int size)
-    {var t=rect.gameObject.AddComponent<TextMeshProUGUI>();t.font=SurvivorUIFont.Resolve(null);t.fontSize=size;t.color=new Color(.94f,.90f,1);t.alignment=TextAlignmentOptions.Center;t.raycastTarget=false;return t;}
+
+    private static RectTransform Rect(string name, Transform parent, Vector2 min, Vector2 max)
+    { var go = new GameObject(name, typeof(RectTransform)); go.transform.SetParent(parent, false); var r = (RectTransform)go.transform; r.anchorMin = min; r.anchorMax = max; r.offsetMin = r.offsetMax = Vector2.zero; return r; }
+    private static TMP_Text Text(RectTransform rect, int size)
+    { var t = rect.gameObject.AddComponent<TextMeshProUGUI>(); t.font = SurvivorUIFont.Resolve(null); t.fontSize = size; t.color = new Color(.94f, .90f, 1); t.alignment = TextAlignmentOptions.Center; t.raycastTarget = false; return t; }
     private void OnDisable()
     {
-        ClearWave();if(canvasRoot!=null)canvasRoot.SetActive(false);
-        if(revealing&&GameManager.Instance!=null)GameManager.Instance.SetRiftReveal(false);revealing=false;
-        if(Active==this)Active=null;
+        ClearWave(); if (canvasRoot != null) canvasRoot.SetActive(false);
+        if (revealing && GameManager.Instance != null) GameManager.Instance.SetRiftReveal(false); revealing = false;
+        if (Active == this) Active = null;
     }
-    private void OnEnable(){Active=this;if(canvasRoot!=null)canvasRoot.SetActive(true);}
-    private void OnDestroy(){if(Active==this)Active=null;if(canvasRoot!=null)Destroy(canvasRoot);}
+    private void OnEnable() { Active = this; if (canvasRoot != null) canvasRoot.SetActive(true); }
+    private void OnDestroy() { if (Active == this) Active = null; if (canvasRoot != null) Destroy(canvasRoot); }
 }
