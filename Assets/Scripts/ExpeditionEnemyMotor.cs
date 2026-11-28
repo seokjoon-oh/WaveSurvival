@@ -1,242 +1,642 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// One motor owns each campaign enemy. Every attack step locks its geometry before the tell.
+// Post-death telegraphed blast for Region 2 Heavy/Brute enemies so melee/close-range players stay alert on kill.
+public sealed class DeathNovaHazard : MonoBehaviour
+{
+    private PlayerHealth hero;
+    private CombatTelegraph tell;
+    private float radius, duration, remaining;
+
+    public static void Spawn(Vector2 pos, float radius, float duration, PlayerHealth target)
+    {
+        var go = new GameObject("Death Nova Hazard");
+        go.transform.position = pos;
+        var h = go.AddComponent<DeathNovaHazard>();
+        h.hero = target; h.radius = radius; h.duration = duration; h.remaining = duration;
+        h.tell = CombatTelegraph.WarningSector(pos, Vector2.right, radius, 360f, new Color(1f, 0.35f, 0.15f));
+    }
+
+    private void Update()
+    {
+        var gm = GameManager.Instance;
+        if (gm != null && gm.IsGameOver) { if (tell != null) tell.Release(); Destroy(gameObject); return; }
+        if (gm != null && gm.IsGameplayBlocked) return;
+        remaining -= Time.deltaTime;
+        if (tell != null) tell.SetProgress(1f - remaining / Mathf.Max(0.01f, duration));
+        if (remaining <= 0f)
+        {
+            if (hero != null && hero.CurrentHealth > 0 && Vector2.Distance(hero.transform.position, transform.position) <= radius)
+                hero.TakeDamage(1);
+            if (tell != null) tell.Impact();
+            ClassShotEffect.ShowExplosion(transform.position, radius, new Color(1f, 0.42f, 0.12f, 0.85f));
+            Destroy(gameObject);
+        }
+    }
+}
+
+// Persistent ground hazard spawned by Ember midboss/boss patterns to restrict movement lanes.
+public sealed class BossHazardZone : MonoBehaviour
+{
+    private PlayerHealth hero;
+    private CombatTelegraph visual;
+    private float radius, remaining, tickTimer;
+
+    public static void Spawn(Vector2 position, float radius, float duration, PlayerHealth target)
+    {
+        var go = new GameObject("Boss Hazard Zone");
+        go.transform.position = position;
+        var zone = go.AddComponent<BossHazardZone>();
+        zone.hero = target;
+        zone.radius = radius;
+        zone.remaining = duration;
+        zone.tickTimer = 0.25f;
+        zone.visual = CombatTelegraph.Sector(position, Vector2.right, radius, 360f, new Color(1f, 0.36f, 0.1f, 0.85f), duration);
+    }
+
+    private void Update()
+    {
+        var gm = GameManager.Instance;
+        if (gm != null && gm.IsGameOver) { Destroy(gameObject); return; }
+        if (gm != null && gm.IsGameplayBlocked) return;
+        remaining -= Time.deltaTime;
+        if (remaining <= 0f) { Destroy(gameObject); return; }
+        tickTimer -= Time.deltaTime;
+        if (tickTimer <= 0f)
+        {
+            tickTimer = 0.50f;
+            if (hero != null && hero.CurrentHealth > 0 && Vector2.Distance(hero.transform.position, transform.position) <= radius)
+                hero.TakeDamage(1);
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (visual != null) visual.Release();
+    }
+}
+
+// One motor owns each campaign enemy. Every attack step locks its geometry before the tell resolves.
 [DisallowMultipleComponent]
 public class ExpeditionEnemyMotor : MonoBehaviour
 {
-    private enum State { Pursue, Tell, Dash, Leap, Recover }
+    private enum State { Pursue, Tell, Dash, Leap, Backstep, Recover }
     private State state;
-    private static readonly HashSet<ExpeditionEnemyMotor> attacking=new HashSet<ExpeditionEnemyMotor>();
+    private static readonly HashSet<ExpeditionEnemyMotor> attacking = new HashSet<ExpeditionEnemyMotor>();
     private Vector2 chainOrigin;
     private float flankSide;
     private EnemyChase enemy;
     private PlayerHealth hero;
     private char role;
-    private int region,cycle,remaining,chainIndex;
-    private float clock,warning,dashDuration,routeAt;
-    private bool dashHit;
-    private Vector2 origin,aim,destination,waypoint;
+    private int region, cycle, remaining, chainIndex;
+    private float clock, warning, dashDuration, routeAt, contactTimer, backstepCooldown;
+    private bool dashHit, dashTrackingActive;
+    private int summonPhaseTriggered;
+    private Vector2 origin, aim, destination, waypoint;
     private EncounterPatterns.Kind pattern;
-    private readonly List<Vector2> centers=new List<Vector2>();
-    private readonly List<Vector2> rays=new List<Vector2>();
-    private readonly List<CombatTelegraph> tells=new List<CombatTelegraph>();
+    private readonly List<Vector2> centers = new List<Vector2>();
+    private readonly List<Vector2> rays = new List<Vector2>();
+    private readonly List<float> raySpeeds = new List<float>();
+    private readonly List<Vector2> beamEnds = new List<Vector2>();
+    private readonly List<CombatTelegraph> tells = new List<CombatTelegraph>();
     private SpriteRenderer art;
-    private Vector3 neutralScale,neutralPosition,lastPosition;
-    private float radius,arc,dashWidth;
-    public bool IsWinding => state!=State.Pursue;
-    public bool CanReceiveCrowdPush => state==State.Pursue || state==State.Recover;
-    private bool Boss => role=='B'||role=='M';
-    private bool Enraged => Boss&&enemy.HealthRatio<=.5f;
+    private Vector3 neutralScale, neutralPosition, lastPosition;
+    private float radius, innerSafeRadius, arc, dashWidth;
+    public bool IsWinding => state != State.Pursue;
+    public bool CanReceiveCrowdPush => state == State.Pursue || state == State.Recover;
+    private bool Boss => role == 'B' || role == 'M';
+    private bool Enraged => Boss && enemy.HealthRatio <= .5f;
     private Vector2 Pos => transform.position;
-    public void Configure(char value,int stage=0)
+
+    public void Configure(char value, int stage = 0)
     {
-        role=value;region=stage;enemy=GetComponent<EnemyChase>();enemy.UseExpeditionMotor(Boss);
-        foreach(var m in GetComponents<MonoBehaviour>())
-            if(m is ArenaBoss||m is BatLunge||m is EnemyCombatPattern)m.enabled=false;
-        // Old procedural boss blade must not survive alongside the new atlas character.
-        var blade=transform.Find("Gate blade");if(blade!=null)blade.gameObject.SetActive(false);
-        state=State.Pursue;clock=Random.Range(.7f,1.8f);
+        role = value; region = stage; enemy = GetComponent<EnemyChase>(); enemy.UseExpeditionMotor(Boss);
+        foreach (var m in GetComponents<MonoBehaviour>())
+            if (m is ArenaBoss || m is BatLunge || m is EnemyCombatPattern) m.enabled = false;
+        var blade = transform.Find("Gate blade"); if (blade != null) blade.gameObject.SetActive(false);
+        state = State.Pursue; clock = Random.Range(.45f, 1.25f); contactTimer = 0f; summonPhaseTriggered = 0;
     }
+
     private void Start()
     {
-        var p=GameObject.FindGameObjectWithTag("Player");if(p!=null)hero=p.GetComponent<PlayerHealth>();
-        var t=transform.Find("Visual/Body");art=t!=null?t.GetComponent<SpriteRenderer>():GetComponent<SpriteRenderer>();
-        if(art!=null){neutralScale=art.transform.localScale;neutralPosition=art.transform.localPosition;}
-        lastPosition=transform.position;
+        var p = GameObject.FindGameObjectWithTag("Player"); if (p != null) hero = p.GetComponent<PlayerHealth>();
+        var t = transform.Find("Visual/Body"); art = t != null ? t.GetComponent<SpriteRenderer>() : GetComponent<SpriteRenderer>();
+        if (art != null) { neutralScale = art.transform.localScale; neutralPosition = art.transform.localPosition; }
+        lastPosition = transform.position;
     }
+
+    private void UpdateContactHazard()
+    {
+        if (state == State.Dash || state == State.Leap) { contactTimer = 0f; return; }
+        bool heavyBody = Boss || role == 'H' || role == 'J' || role == 'D' || role == 'F' || role == 'U' || role == 'V';
+        float bodyReach = enemy.CrowdRadius + (Boss || role == 'H' || role == 'J' ? 0.32f : 0.26f);
+        float sqrDist = ((Vector2)hero.transform.position - Pos).sqrMagnitude;
+        if (sqrDist <= bodyReach * bodyReach)
+        {
+            contactTimer += Time.deltaTime;
+            // All enemies deal contact damage on body collision; shares 1.0s player invincibility so crowds never insta-melt.
+            float grace = heavyBody ? 0.08f : 0.15f;
+            if (contactTimer >= grace)
+            {
+                contactTimer = 0f;
+                hero.TakeDamage(1);
+            }
+        }
+        else
+        {
+            contactTimer = Mathf.Max(0f, contactTimer - Time.deltaTime * 2f);
+        }
+    }
+
     private void Update()
     {
-        if(enemy==null||!enemy.IsAlive||hero==null||hero.CurrentHealth<=0){Clear();return;}
-        if(GameManager.Instance!=null&&GameManager.Instance.IsGameplayBlocked)return;
-        clock-=Time.deltaTime;
-        if(state==State.Tell)
+        if (enemy == null || !enemy.IsAlive || hero == null || hero.CurrentHealth <= 0) { Clear(); return; }
+        if (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked) return;
+
+        // Phased tactical minion summons for Midboss (50%) and Region Boss (75% / 50% / 25%), capped at 4 live escorts.
+        if (Boss && WaveSpawner.Active != null)
         {
-            foreach(var tell in tells)if(tell!=null)tell.SetProgress(1-clock/warning);
-            if(clock<=0)Resolve();return;
-        }
-        if(state==State.Leap)
-        {
-            float progress=Mathf.Clamp01(1-clock/dashDuration);
-            Vector2 to=Vector2.Lerp(origin,destination,progress);
-            transform.position=new Vector3(to.x,to.y,transform.position.z);
-            if(clock<=0)
+            float ratio = enemy.HealthRatio;
+            int targetPhase = role == 'M'
+                ? (ratio <= 0.50f ? 1 : 0)
+                : (ratio <= 0.25f ? 3 : ratio <= 0.50f ? 2 : ratio <= 0.75f ? 1 : 0);
+            if (targetPhase > summonPhaseTriggered)
             {
-                if(Vector2.Distance(hero.transform.position,destination)<=radius)hero.TakeDamage(Boss?2:1);
+                summonPhaseTriggered = targetPhase;
+                int liveMinions = Mathf.Max(0, EnemyChase.Live.Count - 1);
+                if (liveMinions <= 4)
+                {
+                    CameraFollow2D.Shake(0.14f, 0.14f);
+                    ClassShotEffect.ShowExplosion(Pos, 3.2f, new Color(1f, 0.32f, 0.15f, 0.9f));
+                    if (role == 'M')
+                    {
+                        char escort = region == 0 ? 'F' : 'V';
+                        WaveSpawner.Active.SpawnBossMinion(escort, Pos);
+                        WaveSpawner.Active.SpawnBossMinion(escort, Pos);
+                    }
+                    else
+                    {
+                        char escort = region == 0 ? 'D' : 'V';
+                        WaveSpawner.Active.SpawnBossMinion(escort, Pos);
+                        WaveSpawner.Active.SpawnBossMinion(escort, Pos);
+                        if (targetPhase >= 3) WaveSpawner.Active.SpawnBossMinion('E', Pos);
+                    }
+                }
+            }
+        }
+
+        UpdateContactHazard();
+
+        // Megabonk-style Stopwatch powerup freezes normal enemies completely and slows bosses by 50%.
+        float dtScale = FieldPowerupState.IsFrozen ? (Boss ? 0.5f : 0f) : 1f;
+        if (dtScale <= 0f) return;
+        float dt = Time.deltaTime * dtScale;
+        if (backstepCooldown > 0f) backstepCooldown = Mathf.Max(0f, backstepCooldown - dt);
+
+        clock -= dt;
+        if (state == State.Tell)
+        {
+            float progress = Mathf.Clamp01(1f - clock / Mathf.Max(0.01f, warning));
+            // Brief early tracking during the first 22% of a normal Dash tell, then 100% locked for fair dodging.
+            if (dashTrackingActive && progress <= 0.22f && pattern == EncounterPatterns.Kind.Dash)
+            {
+                Vector2 newAim = ((Vector2)hero.transform.position - origin).normalized;
+                if (newAim.sqrMagnitude > 0.01f)
+                {
+                    aim = newAim;
+                    float reach = CombatFeedbackPolicy.DashReach(role, region);
+                    destination = StraightMove(origin, origin + aim * Mathf.Min(reach, Vector2.Distance(origin, hero.transform.position) + 1.2f));
+                    if (tells.Count == 1 && tells[0] != null)
+                    {
+                        tells[0].Release();
+                        Color c = Boss ? new Color(1, .38f, .12f) : role == 'D' ? new Color(1, .7f, .2f) : new Color(1, .55f, .32f);
+                        tells[0] = CombatTelegraph.WarningCapsule(origin, destination, dashWidth, c);
+                    }
+                }
+            }
+            else
+            {
+                dashTrackingActive = false;
+            }
+
+            foreach (var tell in tells) if (tell != null) tell.SetProgress(progress);
+            if (clock <= 0) Resolve(); return;
+        }
+        if (state == State.Leap)
+        {
+            float progress = Mathf.Clamp01(1 - clock / dashDuration);
+            Vector2 to = Vector2.Lerp(origin, destination, progress);
+            transform.position = new Vector3(to.x, to.y, transform.position.z);
+            if (clock <= 0)
+            {
+                if (Vector2.Distance(hero.transform.position, destination) <= radius) hero.TakeDamage(Boss ? 2 : 1);
+                if (Boss) CameraFollow2D.Shake(0.11f, 0.12f);
+                if (region == 1 && (Boss || role == 'J')) BossHazardZone.Spawn(destination, radius * 0.85f, Boss ? 4.0f : 3.0f, hero);
                 EndStep();
             }
             return;
         }
-        if(state==State.Dash)
+        if (state == State.Dash)
         {
-            Vector2 from=Pos;
-            // Straight-line blocked travel: no untelegraphed wall sliding during a dash.
-            Vector2 intended=Vector2.Lerp(origin,destination,Mathf.Clamp01(1-clock/dashDuration));
-            Vector2 to=StraightMove(from,intended);
-            transform.position=new Vector3(to.x,to.y,transform.position.z);
-            if(!dashHit&&CombatTelegraph.ContainsCapsule(hero.transform.position,from,to,dashWidth))
-            {dashHit=true;hero.TakeDamage(1);}
-            if(clock<=0 || Vector2.Distance(to,intended)>.02f)EndStep();return;
+            Vector2 from = Pos;
+            Vector2 intended = Vector2.Lerp(origin, destination, Mathf.Clamp01(1 - clock / dashDuration));
+            Vector2 to = StraightMove(from, intended);
+            transform.position = new Vector3(to.x, to.y, transform.position.z);
+            if (!dashHit && CombatTelegraph.ContainsCapsule(hero.transform.position, from, to, dashWidth))
+            { dashHit = true; hero.TakeDamage(1); }
+            if (clock <= 0 || Vector2.Distance(to, intended) > .02f)
+            {
+                if (region == 1 && !Boss && (role == 'U' || role == 'V'))
+                {
+                    int shots = role == 'V' ? 3 : 2;
+                    for (int k = 0; k < shots; k++)
+                    {
+                        float deg = role == 'U' ? (k == 0 ? 90f : -90f) : Random.Range(-55f, 55f);
+                        EnemyProjectile.Fire(Pos, Ray(deg), hero, 5.2f);
+                    }
+                }
+                EndStep();
+            }
+            return;
         }
-        if(state==State.Recover)
+        if (state == State.Backstep)
         {
-            if(clock<=0){state=State.Pursue;clock=Boss?.45f:Random.Range(.65f,1.2f);}return;
+            float progress = Mathf.Clamp01(1f - clock / Mathf.Max(0.01f, dashDuration));
+            Vector2 to = StraightMove(Pos, Vector2.Lerp(origin, destination, progress));
+            transform.position = new Vector3(to.x, to.y, transform.position.z);
+            if (clock <= 0f)
+            {
+                state = State.Pursue;
+                clock = Enraged ? 0.25f : 0.40f;
+            }
+            return;
         }
-        Vector2 delta=(Vector2)hero.transform.position-Pos;float distance=delta.magnitude;
-        var nextPattern=EncounterPatterns.Choose(role,region,cycle);
-        // A close enemy uses a readable melee tell instead of firing a dash through zero distance.
-        if((Boss && distance<2.3f) || (!Boss && distance<1.25f))
-            nextPattern=EncounterPatterns.Kind.Slash;
-        else if(Boss && nextPattern==EncounterPatterns.Kind.Slash && distance>3.3f)
-            nextPattern=EncounterPatterns.Kind.Dash;
-        float trigger=CombatFeedbackPolicy.StartRange(role,region,nextPattern);
-        float preferredStop=role=='E'?4.8f:role=='N'?1.0f:Boss?3.2f:4.5f;
-        float stop=Mathf.Min(preferredStop,trigger-.2f);
-        Vector2 target=hero.transform.position;
-        if(role=='E')
+        if (state == State.Recover)
         {
-            Vector2 radial=delta.sqrMagnitude>.001f?delta.normalized:Vector2.right;
-            Vector2 tangent=new Vector2(-radial.y,radial.x)*(GetEntityId().GetHashCode()%2==0?1:-1);
-            target=Pos+(distance>5.5f?radial:distance<3.4f?-radial:tangent)*2f;
+            if (clock <= 0) { state = State.Pursue; clock = Boss ? (Enraged ? .22f : .35f) : Random.Range(.45f, .90f); } return;
         }
-        else if(region==1&&role=='N'&&distance>2f)
-            target+=new Vector2(-delta.y,delta.x).normalized*(GetEntityId().GetHashCode()%2==0?1.3f:-1.3f);
-        if(distance>stop||role=='E')MoveToward(target);
-        // Trigger distance follows the selected attack, including short-range dash variants.
-        if(clock<=0&&distance<=trigger)
+
+        Vector2 delta = (Vector2)hero.transform.position - Pos; float distance = delta.magnitude;
+        // Crafty Boss AI ("얍삽한 보스"): if player hugs the boss closely, backstep away while dropping scatter shots & a trap!
+        if (Boss && backstepCooldown <= 0f && distance < 3.1f)
         {
-            if(EncounterPatterns.IsDash(nextPattern) && nextPattern!=EncounterPatterns.Kind.FlankDash &&
-                Vector2.Distance(Pos,StraightMove(Pos,(Vector2)hero.transform.position)) < distance-.45f)
-            { if(distance<=stop)MoveToward(target); clock=.15f; return; }
-            if(!ReserveAttack()){clock=.2f;return;}
-            chainOrigin=Pos;flankSide=Random.value<.5f?-1:1;
-            pattern=nextPattern;cycle++;
-            remaining=EncounterPatterns.Repeats(role,region,pattern,Enraged);chainIndex=0;BeginStep();
+            Vector2 away = delta.sqrMagnitude > 0.001f ? -delta.normalized : Vector2.left;
+            float sideAngle = (Random.value < 0.5f ? 1f : -1f) * Random.Range(20f, 48f);
+            Vector2 evadeDir = Quaternion.Euler(0, 0, sideAngle) * (Vector3)away;
+            Vector2 retreatSpot = StraightMove(Pos, Pos + evadeDir * 4.6f);
+            if (Vector2.Distance(Pos, retreatSpot) >= 1.8f)
+            {
+                backstepCooldown = Enraged ? 4.0f : 5.6f;
+                origin = Pos; destination = retreatSpot;
+                dashDuration = 0.26f; clock = dashDuration; state = State.Backstep;
+                // Leave 6 randomized scatter shots + a delayed blast behind to punish greedy melee/overlap.
+                for (int k = 0; k < 6; k++)
+                {
+                    float randDeg = Random.Range(0f, 360f);
+                    Vector2 rDir = new Vector2(Mathf.Cos(randDeg * Mathf.Deg2Rad), Mathf.Sin(randDeg * Mathf.Deg2Rad));
+                    EnemyProjectile.Fire(origin, rDir, hero, Random.Range(4.0f, 6.2f));
+                }
+                ClassShotEffect.ShowExplosion(origin, 1.6f, new Color(0.85f, 0.25f, 1f, 0.85f));
+                DeathNovaHazard.Spawn(origin, 1.75f, 0.72f, hero);
+                return;
+            }
+        }
+        var nextPattern = EncounterPatterns.Choose(role, region, cycle);
+        if ((Boss && distance < 2.3f) || (!Boss && distance < 1.25f))
+            nextPattern = EncounterPatterns.Kind.Slash;
+        else if (Boss && nextPattern == EncounterPatterns.Kind.Slash && distance > 3.3f)
+            nextPattern = EncounterPatterns.Kind.Dash;
+
+        float trigger = CombatFeedbackPolicy.StartRange(role, region, nextPattern);
+        float preferredStop = role == 'E' ? 4.8f : role == 'N' ? 1.0f : Boss ? 3.0f : 4.5f;
+        float stop = Mathf.Min(preferredStop, trigger - .2f);
+        Vector2 target = hero.transform.position;
+        if (role == 'E')
+        {
+            Vector2 radial = delta.sqrMagnitude > .001f ? delta.normalized : Vector2.right;
+            Vector2 tangent = new Vector2(-radial.y, radial.x) * (GetEntityId().GetHashCode() % 2 == 0 ? 1 : -1);
+            target = Pos + (distance > 5.5f ? radial : distance < 3.4f ? -radial : tangent) * 2f;
+        }
+        else if (region == 1 && role == 'N' && distance > 2f)
+            target += new Vector2(-delta.y, delta.x).normalized * (GetEntityId().GetHashCode() % 2 == 0 ? 1.3f : -1.3f);
+
+        if (distance > stop || role == 'E') MoveToward(target);
+
+        if (clock <= 0 && distance <= trigger)
+        {
+            if (EncounterPatterns.IsDash(nextPattern) && nextPattern != EncounterPatterns.Kind.FlankDash &&
+                Vector2.Distance(Pos, StraightMove(Pos, (Vector2)hero.transform.position)) < distance - .45f)
+            { if (distance <= stop) MoveToward(target); clock = .15f; return; }
+            if (!ReserveAttack()) { clock = .18f; return; }
+            chainOrigin = Pos; flankSide = Random.value < .5f ? -1 : 1;
+            pattern = nextPattern; cycle++;
+            remaining = EncounterPatterns.Repeats(role, region, pattern, Enraged); chainIndex = 0; BeginStep();
         }
     }
+
     private bool ReserveAttack()
     {
-        if(Boss)return true;
-        attacking.RemoveWhere(m=>m==null||!m.isActiveAndEnabled||m.enemy==null||!m.enemy.IsAlive);
-        if(attacking.Count >= (region==1?4:3))return false;
-        if(role=='E')foreach(var other in attacking)if(other.role=='E')return false;
-        attacking.Add(this);return true;
+        if (Boss) return true;
+        attacking.RemoveWhere(m => m == null || !m.isActiveAndEnabled || m.enemy == null || !m.enemy.IsAlive);
+        // Allow more simultaneous attackers so waves feel active and dangerous.
+        if (attacking.Count >= (region == 1 ? 7 : 5)) return false;
+        if (role == 'E')
+        {
+            int activeElites = 0;
+            foreach (var other in attacking) if (other.role == 'E') activeElites++;
+            if (activeElites >= 2) return false;
+        }
+        attacking.Add(this); return true;
     }
+
     private void MoveToward(Vector2 target)
     {
-        if(Time.time>=routeAt){waypoint=TerrainCollision.NextWaypoint(Pos,target,enemy.CrowdRadius);routeAt=Time.time+.4f;}
-        Vector2 step=Vector2.MoveTowards(Pos,waypoint,enemy.MoveSpeed*(Boss?1.15f:1f)*Time.deltaTime);
-        transform.position=TerrainCollision.Move(transform.position,new Vector3(step.x,step.y,transform.position.z),enemy.CrowdRadius);
-    }
-    private Vector2 StraightMove(Vector2 from,Vector2 to)
-    {
-        int count=Mathf.Max(1,Mathf.CeilToInt(Vector2.Distance(from,to)/.1f));Vector2 safe=from;
-        for(int i=1;i<=count;i++)
+        if (Time.time >= routeAt || (waypoint - Pos).sqrMagnitude < 0.0625f)
         {
-            Vector2 p=Vector2.Lerp(from,to,(float)i/count);
-            if(!TerrainCollision.IsFree(p,enemy.CrowdRadius))break;safe=p;
+            waypoint = TerrainCollision.NextWaypoint(Pos, target, enemy.CrowdRadius);
+            routeAt = Time.time + .35f;
+        }
+        float bossMult = Boss ? (Enraged ? 1.30f : 1.15f) : 1f;
+        Vector2 step = Vector2.MoveTowards(Pos, waypoint, enemy.MoveSpeed * bossMult * Time.deltaTime);
+        transform.position = TerrainCollision.Move(transform.position, new Vector3(step.x, step.y, transform.position.z), enemy.CrowdRadius);
+    }
+
+    private Vector2 StraightMove(Vector2 from, Vector2 to)
+    {
+        int count = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(from, to) / .1f)); Vector2 safe = from;
+        for (int i = 1; i <= count; i++)
+        {
+            Vector2 p = Vector2.Lerp(from, to, (float)i / count);
+            if (!TerrainCollision.IsFree(p, enemy.CrowdRadius)) break; safe = p;
         }
         return safe;
     }
-    private Vector2 Ray(float degrees) => Quaternion.Euler(0,0,degrees)*(Vector3)aim;
+
+    private Vector2 Ray(float degrees) => Quaternion.Euler(0, 0, degrees) * (Vector3)aim;
+
     private void BeginStep()
     {
-        Clear();state=State.Tell;origin=Pos;
-        aim=((Vector2)hero.transform.position-origin).normalized;if(aim.sqrMagnitude<.01f)aim=Vector2.right;
-        warning=EncounterPatterns.Warning(role,region,pattern);clock=warning;
-        Color color=Boss?new Color(1,.38f,.12f):role=='D'?new Color(1,.7f,.2f):new Color(1,.55f,.32f);
-        if(EncounterPatterns.IsDash(pattern))
+        Clear(); state = State.Tell; origin = Pos; dashTrackingActive = false; innerSafeRadius = 0f;
+        aim = ((Vector2)hero.transform.position - origin).normalized; if (aim.sqrMagnitude < .01f) aim = Vector2.right;
+        warning = EncounterPatterns.Warning(role, region, pattern);
+        if (Boss && Enraged) warning *= 0.88f;
+        if (!Boss && pattern == EncounterPatterns.Kind.Slash && Vector2.Distance(origin, hero.transform.position) < 1.15f)
+            warning = 0.45f;
+        clock = warning;
+        Color color = Boss ? new Color(1, .38f, .12f) : role == 'D' ? new Color(1, .7f, .2f) : new Color(1, .55f, .32f);
+
+        if (EncounterPatterns.IsDash(pattern))
         {
-            float reach=CombatFeedbackPolicy.DashReach(role,region);
-            destination=StraightMove(origin,origin+aim*Mathf.Min(reach,Vector2.Distance(origin,hero.transform.position)+1.2f));
-            if(pattern==EncounterPatterns.Kind.ReturnDash)
+            float reach = CombatFeedbackPolicy.DashReach(role, region);
+            destination = StraightMove(origin, origin + aim * Mathf.Min(reach, Vector2.Distance(origin, hero.transform.position) + 1.2f));
+            if (pattern == EncounterPatterns.Kind.ReturnDash)
             {
-                if(chainIndex==0)destination=StraightMove(origin,origin+aim*Mathf.Min(7f,Vector2.Distance(origin,hero.transform.position)+1.8f));
-                else destination=StraightMove(origin,chainOrigin);
+                if (chainIndex == 0) destination = StraightMove(origin, origin + aim * Mathf.Min(7f, Vector2.Distance(origin, hero.transform.position) + 1.8f));
+                else destination = StraightMove(origin, chainOrigin);
             }
-            else if(pattern==EncounterPatterns.Kind.FlankDash)
+            else if (pattern == EncounterPatterns.Kind.FlankDash)
             {
-                Vector2 side=new Vector2(-aim.y,aim.x)*flankSide;
-                destination=chainIndex==0?StraightMove(origin,origin+side*2.3f+aim*.7f):StraightMove(origin,origin+aim*Mathf.Min(7f,Vector2.Distance(origin,hero.transform.position)+1.1f));
-            }
-            dashWidth=Boss?.58f:role=='D'?.46f:.40f;
-            tells.Add(CombatTelegraph.WarningCapsule(origin,destination,dashWidth,color));
-        }
-        else if(pattern==EncounterPatterns.Kind.Leap)
-        {
-            destination=StraightMove(origin,Vector2.MoveTowards(origin,hero.transform.position,Boss?7f:5.5f));
-            radius=Boss?(Enraged?2.0f:1.7f):1.35f;
-            tells.Add(CombatTelegraph.WarningSector(destination,Vector2.right,radius,360,new Color(.95f,.65f,.15f)));
-        }
-        else if(pattern==EncounterPatterns.Kind.Slash)
-        {
-            radius=Boss?2.65f:1.45f;arc=Boss?(region==1?160f:130f):(region==1?120f:95f);
-            tells.Add(CombatTelegraph.WarningSector(origin,aim,radius,arc,color));
-        }
-        else if(pattern==EncounterPatterns.Kind.Fan||pattern==EncounterPatterns.Kind.Nova)
-        {
-            if(pattern==EncounterPatterns.Kind.Fan)
-            {
-                int half=Boss?(region==1?3:2):1;
-                for(int i=-half;i<=half;i++)rays.Add(Ray(i*19f+(chainIndex%2==1?12f:0f)));
+                Vector2 side = new Vector2(-aim.y, aim.x) * flankSide;
+                destination = chainIndex == 0 ? StraightMove(origin, origin + side * 2.3f + aim * .7f) : StraightMove(origin, origin + aim * Mathf.Min(7f, Vector2.Distance(origin, hero.transform.position) + 1.1f));
             }
             else
             {
-                int count=region==1?(Enraged?20:16):12;
-                float gap=chainIndex*35f;
-                for(int i=0;i<count;i++){float a=i*360f/count;if(Mathf.Abs(Mathf.DeltaAngle(gap,a))>=30f)rays.Add(Ray(a));}
+                dashTrackingActive = true;
             }
-            foreach(var ray in rays)tells.Add(CombatTelegraph.WarningCapsule(origin,origin+ray*4.5f,.08f,color));
+            if (Vector2.Distance(origin, destination) < 0.85f)
+            {
+                dashTrackingActive = false;
+                pattern = EncounterPatterns.Kind.Slash;
+                radius = Boss ? 2.65f : 1.45f; arc = Boss ? 160f : 110f;
+                tells.Add(CombatTelegraph.WarningSector(origin, aim, radius, arc, color));
+                return;
+            }
+            dashWidth = Boss ? .58f : role == 'D' ? .46f : .40f;
+            tells.Add(CombatTelegraph.WarningCapsule(origin, destination, dashWidth, color));
+        }
+        else if (pattern == EncounterPatterns.Kind.Leap)
+        {
+            destination = StraightMove(origin, Vector2.MoveTowards(origin, hero.transform.position, Boss ? 7f : 5.5f));
+            radius = Boss ? (Enraged ? 2.15f : 1.8f) : 1.4f;
+            tells.Add(CombatTelegraph.WarningSector(destination, Vector2.right, radius, 360, new Color(.95f, .65f, .15f)));
+        }
+        else if (pattern == EncounterPatterns.Kind.Slash)
+        {
+            bool spinSlash = role == 'M' && region == 0;
+            radius = Boss ? 2.75f : 1.45f;
+            arc = spinSlash ? 360f : Boss ? (region == 1 ? 160f : 130f) : (region == 1 ? 120f : 95f);
+            tells.Add(CombatTelegraph.WarningSector(origin, aim, radius, arc, color));
+        }
+        else if (pattern == EncounterPatterns.Kind.MeteorRain)
+        {
+            radius = Enraged ? 1.55f : 1.35f;
+            int count = role == 'B' ? (Enraged ? 7 : 5) : 4;
+            Vector2 centerPt = hero.transform.position;
+            centers.Add(centerPt);
+            for (int i = 1; i < count; i++)
+            {
+                Vector2 randSpot = centerPt + Random.insideUnitCircle * 5.2f;
+                if (TerrainCollision.IsFree(randSpot, 0.5f)) centers.Add(randSpot);
+            }
+            foreach (var c in centers) tells.Add(CombatTelegraph.WarningSector(c, Vector2.right, radius, 360f, new Color(1f, .25f, .05f)));
+        }
+        else if (pattern == EncounterPatterns.Kind.DoubleRing)
+        {
+            // Step 0: inner blast (0 ~ 3.2) -> Step 1: outer ring blast (2.6 ~ 6.8), forcing out-then-in footwork!
+            if (chainIndex % 2 == 0)
+            {
+                innerSafeRadius = 0f;
+                radius = 3.2f;
+                tells.Add(CombatTelegraph.WarningSector(origin, Vector2.right, radius, 360f, new Color(1f, .32f, .10f)));
+            }
+            else
+            {
+                innerSafeRadius = 2.6f;
+                radius = Enraged ? 7.0f : 6.4f;
+                tells.Add(CombatTelegraph.WarningSector(origin, Vector2.right, radius, 360f, new Color(1f, .18f, .28f)));
+                tells.Add(CombatTelegraph.Sector(origin, Vector2.right, innerSafeRadius, 360f, new Color(.35f, 1f, .65f), warning + 0.18f));
+            }
+        }
+        else if (pattern == EncounterPatterns.Kind.MeteorRain)
+        {
+            foreach (var p in centers)
+            {
+                if (Vector2.Distance(hero.transform.position, p) <= radius) hero.TakeDamage(Boss ? 2 : 1);
+                BossHazardZone.Spawn(p, radius * 0.9f, 3.6f, hero);
+            }
+            CameraFollow2D.Shake(0.13f, 0.13f);
+        }
+        else if (pattern == EncounterPatterns.Kind.ShockwaveRing || pattern == EncounterPatterns.Kind.DoubleRing)
+        {
+            // Donut shockwave: outer ring hurts (2.3 ~ 6.2), inner circle (< 2.3) is a safe zone to reward dodging inward.
+            innerSafeRadius = 2.3f;
+            radius = Enraged ? 6.6f : 6.0f;
+            tells.Add(CombatTelegraph.WarningSector(origin, Vector2.right, radius, 360f, new Color(1f, .28f, .18f)));
+            tells.Add(CombatTelegraph.Sector(origin, Vector2.right, innerSafeRadius, 360f, new Color(.35f, 1f, .65f), warning + 0.18f));
+        }
+        else if (pattern == EncounterPatterns.Kind.CrossBeam)
+        {
+            // Four long arena-splitting beams (+ then X on repeat).
+            dashWidth = 0.52f;
+            float baseAngle = chainIndex % 2 == 0 ? 0f : 45f;
+            for (int i = 0; i < 4; i++)
+            {
+                Vector2 dir = Ray(baseAngle + i * 90f);
+                Vector2 end = origin + dir * 10.5f;
+                beamEnds.Add(end);
+                tells.Add(CombatTelegraph.WarningCapsule(origin, end, dashWidth, new Color(1f, .32f, .14f)));
+            }
+        }
+        else if (pattern == EncounterPatterns.Kind.RandomScatter)
+        {
+            int count = Boss ? (Enraged ? 18 : 13) : 8;
+            for (int i = 0; i < count; i++)
+            {
+                float randAngle = Random.Range(0f, 360f);
+                rays.Add(Ray(randAngle));
+                raySpeeds.Add(Random.Range(region == 1 ? 4.4f : 3.6f, region == 1 ? 6.8f : 5.8f));
+            }
+            foreach (var ray in rays) tells.Add(CombatTelegraph.WarningCapsule(origin, origin + ray * 3.8f, .075f, new Color(1f, .45f, .75f)));
+        }
+        else if (pattern == EncounterPatterns.Kind.Fan || pattern == EncounterPatterns.Kind.Nova || pattern == EncounterPatterns.Kind.SpiralNova)
+        {
+            if (pattern == EncounterPatterns.Kind.Fan)
+            {
+                int half = Boss ? (region == 1 ? 3 : 2) : (region == 1 ? 2 : 1);
+                for (int i = -half; i <= half; i++) rays.Add(Ray(i * 19f + (chainIndex % 2 == 1 ? 12f : 0f)));
+            }
+            else if (pattern == EncounterPatterns.Kind.SpiralNova)
+            {
+                int count = region == 1 ? (Enraged ? 16 : 12) : (Enraged ? 14 : 10);
+                float spin = chainIndex * 22f;
+                for (int i = 0; i < count; i++) rays.Add(Ray(i * 360f / count + spin));
+            }
+            else
+            {
+                int count = region == 1 ? (Enraged ? 20 : 16) : 12;
+                float gap = chainIndex * 35f;
+                for (int i = 0; i < count; i++) { float a = i * 360f / count; if (Mathf.Abs(Mathf.DeltaAngle(gap, a)) >= 30f) rays.Add(Ray(a)); }
+            }
+            foreach (var ray in rays) tells.Add(CombatTelegraph.WarningCapsule(origin, origin + ray * 4.5f, .08f, color));
+        }
+        else if (pattern == EncounterPatterns.Kind.FlameZone)
+        {
+            radius = role == 'B' ? 1.65f : 1.4f;
+            Vector2 p = hero.transform.position;
+            centers.Add(p);
+            Vector2 side = new Vector2(-aim.y, aim.x);
+            if (TerrainCollision.IsFree(p + side * 2.8f, 0.5f)) centers.Add(p + side * 2.8f);
+            if (TerrainCollision.IsFree(p - side * 2.8f, 0.5f)) centers.Add(p - side * 2.8f);
+            foreach (var c in centers) tells.Add(CombatTelegraph.WarningSector(c, Vector2.right, radius, 360, new Color(1f, .35f, .08f)));
+        }
+        else if (pattern == EncounterPatterns.Kind.StaggerSlam)
+        {
+            radius = Enraged ? 1.85f : 1.55f;
+            Vector2 targetPoint = hero.transform.position;
+            centers.Add(targetPoint);
+            Vector2 lead = targetPoint + aim * 2.2f;
+            if (TerrainCollision.IsFree(lead, 0.5f)) centers.Add(lead);
+            foreach (var c in centers) tells.Add(CombatTelegraph.WarningSector(c, Vector2.right, radius, 360, new Color(1f, .28f, .55f)));
         }
         else
         {
-            radius=Boss?(pattern==EncounterPatterns.Kind.Cross?1.15f:Enraged?2.1f:1.8f):(region==1?1.5f:1.25f);
-            Vector2 point=hero.transform.position;
+            radius = Boss ? (pattern == EncounterPatterns.Kind.Cross ? 1.25f : Enraged ? 2.2f : 1.85f) : (region == 1 ? 1.55f : 1.3f);
+            Vector2 point = hero.transform.position;
             centers.Add(point);
-            if(pattern==EncounterPatterns.Kind.Cross)
+            if (pattern == EncounterPatterns.Kind.Cross)
             {
-                Vector2 side=new Vector2(-aim.y,aim.x);
-                centers.Add(point+side*3.2f);centers.Add(point-side*3.2f);
-                if(role=='B'){centers.Add(point+aim*3.2f);centers.Add(point-aim*3.2f);}
+                Vector2 side = new Vector2(-aim.y, aim.x);
+                centers.Add(point + side * 3.2f); centers.Add(point - side * 3.2f);
+                if (role == 'B' || role == 'H') { centers.Add(point + aim * 3.2f); centers.Add(point - aim * 3.2f); }
             }
-            foreach(var p in centers)tells.Add(CombatTelegraph.WarningSector(p,Vector2.right,radius,360,color));
+            foreach (var p in centers) tells.Add(CombatTelegraph.WarningSector(p, Vector2.right, radius, 360, color));
         }
     }
+
     private void Resolve()
     {
-        if(EncounterPatterns.IsDash(pattern))
-        {state=State.Dash;dashDuration=Boss?.48f:.36f;clock=dashDuration;dashHit=false;return;}
-        if(pattern==EncounterPatterns.Kind.Leap)
-        {state=State.Leap;dashDuration=.45f;clock=dashDuration;return;}
-        if(pattern==EncounterPatterns.Kind.Slash)
+        if (EncounterPatterns.IsDash(pattern))
+        { state = State.Dash; dashDuration = Boss ? .44f : .34f; clock = dashDuration; dashHit = false; return; }
+        if (pattern == EncounterPatterns.Kind.Leap)
+        { state = State.Leap; dashDuration = .42f; clock = dashDuration; return; }
+        if (pattern == EncounterPatterns.Kind.Slash)
         {
-            if(CombatTelegraph.ContainsSector(hero.transform.position,origin,aim,radius,arc))hero.TakeDamage(1);
+            if (CombatTelegraph.ContainsSector(hero.transform.position, origin, aim, radius, arc)) hero.TakeDamage(1);
         }
-        else if(rays.Count>0)
-            foreach(var ray in rays)EnemyProjectile.Fire(origin,ray,hero,region==1?5.8f:4.6f);
-        else foreach(var p in centers)
-            if(Vector2.Distance(hero.transform.position,p)<=radius){hero.TakeDamage(Boss?2:1);break;}
+        else if (pattern == EncounterPatterns.Kind.ShockwaveRing)
+        {
+            float dist = Vector2.Distance(hero.transform.position, origin);
+            if (dist >= innerSafeRadius && dist <= radius) hero.TakeDamage(2);
+            CameraFollow2D.Shake(0.12f, 0.12f);
+        }
+        else if (pattern == EncounterPatterns.Kind.CrossBeam)
+        {
+            for (int i = 0; i < beamEnds.Count; i++)
+            {
+                if (CombatTelegraph.ContainsCapsule(hero.transform.position, origin, beamEnds[i], dashWidth))
+                { hero.TakeDamage(2); break; }
+            }
+            CameraFollow2D.Shake(0.11f, 0.10f);
+        }
+        else if (rays.Count > 0)
+        {
+            float defaultSpd = pattern == EncounterPatterns.Kind.SpiralNova ? (region == 1 ? 5.6f : 4.6f) : (region == 1 ? 6.2f : 5.0f);
+            for (int i = 0; i < rays.Count; i++)
+            {
+                float spd = i < raySpeeds.Count ? raySpeeds[i] : defaultSpd;
+                EnemyProjectile.Fire(origin, rays[i], hero, spd);
+            }
+        }
+        else if (pattern == EncounterPatterns.Kind.FlameZone)
+        {
+            foreach (var p in centers)
+            {
+                if (Vector2.Distance(hero.transform.position, p) <= radius) hero.TakeDamage(1);
+                BossHazardZone.Spawn(p, radius, 4.2f, hero);
+            }
+            CameraFollow2D.Shake(0.08f, 0.08f);
+        }
+        else
+        {
+            foreach (var p in centers)
+            {
+                if (Vector2.Distance(hero.transform.position, p) <= radius) { hero.TakeDamage(Boss ? 2 : 1); break; }
+            }
+            if (Boss && region == 1 && pattern == EncounterPatterns.Kind.Cross)
+            {
+                foreach (var p in centers) BossHazardZone.Spawn(p, radius * 0.8f, 3.2f, hero);
+            }
+            if (Boss) CameraFollow2D.Shake(0.09f, 0.09f);
+        }
         EndStep();
     }
+
     private void EndStep()
     {
-        foreach(var t in tells)if(t!=null)t.Impact();tells.Clear();centers.Clear();rays.Clear();
-        remaining--;chainIndex++;
-        if(remaining>0){BeginStep();return;}
-        attacking.Remove(this);state=State.Recover;clock=Boss?(Enraged?.85f:1.15f):role=='D'?1.1f:.85f;
+        foreach (var t in tells) if (t != null) t.Impact(); tells.Clear(); centers.Clear(); rays.Clear(); raySpeeds.Clear(); beamEnds.Clear();
+        remaining--; chainIndex++;
+        if (remaining > 0) { BeginStep(); return; }
+        attacking.Remove(this); state = State.Recover;
+        clock = Boss ? (Enraged ? .45f : .68f) : role == 'D' ? .80f : .60f;
     }
+
     private void LateUpdate()
     {
-        if(art==null||hero==null||(GameManager.Instance!=null&&GameManager.Instance.IsGameplayBlocked))return;
-        bool moving=(transform.position-lastPosition).sqrMagnitude>.00001f;lastPosition=transform.position;
-        float t=state==State.Tell?Mathf.Clamp01(1-clock/warning):0;
-        float stretch=state==State.Dash?.16f:-t*.08f;
-        float height=state==State.Leap?1.4f*Mathf.Sin(Mathf.Clamp01(1-clock/dashDuration)*Mathf.PI):0;
-        art.transform.localScale=Vector3.Scale(neutralScale,new Vector3(1+stretch,1-stretch,1));
-        if(art.transform!=transform)art.transform.localPosition=neutralPosition+Vector3.up*(height+(moving?.045f*Mathf.Abs(Mathf.Sin(Time.time*11)):0));
-        art.flipX=hero.transform.position.x<transform.position.x;
+        if (art == null || hero == null || (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked)) return;
+        bool moving = (transform.position - lastPosition).sqrMagnitude > .00001f; lastPosition = transform.position;
+        float t = state == State.Tell ? Mathf.Clamp01(1 - clock / warning) : 0;
+        float stretch = state == State.Dash ? .16f : -t * .08f;
+        float height = state == State.Leap ? 1.4f * Mathf.Sin(Mathf.Clamp01(1 - clock / dashDuration) * Mathf.PI) : 0;
+        art.transform.localScale = Vector3.Scale(neutralScale, new Vector3(1 + stretch, 1 - stretch, 1));
+        if (art.transform != transform) art.transform.localPosition = neutralPosition + Vector3.up * (height + (moving ? .045f * Mathf.Abs(Mathf.Sin(Time.time * 11)) : 0));
+        art.flipX = hero.transform.position.x < transform.position.x;
+        if (Boss) art.color = Enraged ? new Color(1f, 0.58f, 0.52f, 1f) : Color.white;
     }
-    private void Clear(){foreach(var t in tells)if(t!=null)Destroy(t.gameObject);tells.Clear();centers.Clear();rays.Clear();}
-    private void OnDisable(){attacking.Remove(this);Clear();}
-}
 
+    private void Clear()
+    {
+        foreach (var t in tells) if (t != null) t.Release();
+        tells.Clear(); centers.Clear(); rays.Clear(); raySpeeds.Clear(); beamEnds.Clear();
+    }
+    private void OnDisable() { attacking.Remove(this); Clear(); }
+}

@@ -21,16 +21,16 @@ public sealed class WeaponStatsGrid
         var area=Rect("Four Weapon Stats",parent,min,max);
         selectionHeading=Text("Heading",area,font,new Vector2(0,.89f),new Vector2(.79f,1),16);
         var autoRect=Rect("Automatic Display",area,new Vector2(.81f,.88f),Vector2.one);
-        automaticImage=autoRect.gameObject.AddComponent<Image>();automaticImage.color=new Color(.15f,.25f,.28f);
+        automaticImage=autoRect.gameObject.AddComponent<Image>();SurvivorUITheme.ApplyButton(automaticImage,SurvivorUITheme.ButtonIron);
         var autoButton=autoRect.gameObject.AddComponent<Button>();autoButton.targetGraphic=automaticImage;
         var nav=autoButton.navigation;nav.mode=UnityEngine.UI.Navigation.Mode.None;autoButton.navigation=nav;
         autoButton.onClick.AddListener(()=>{if(currentAttack!=null){currentAttack.SelectRepresentative(-1);Refresh(currentAttack);}});
-        Text("Label",autoRect,font,new Vector2(.07f,0),new Vector2(.98f,1),15).text="자동 선택";
+        var autoLabel=Text("Label",autoRect,font,Vector2.zero,Vector2.one,16);autoLabel.text="자동 선택";autoLabel.alignment=TextAlignmentOptions.Center;
         for(int i=0;i<PlayerAutoAttack.MaxWeapons;i++)
         {
             float left=i*.253f;
             var card=Rect("Weapon Slot "+(i+1),area,new Vector2(left,0),new Vector2(left+.241f,.86f));
-            var background=card.gameObject.AddComponent<Image>();background.color=new Color(.065f,.085f,.10f);background.raycastTarget=true;
+            var background=card.gameObject.AddComponent<Image>();SurvivorUITheme.ApplyPanel(background,SurvivorUITheme.StonePanel);background.raycastTarget=true;
             selectors[i]=card.gameObject.AddComponent<Button>();selectors[i].targetGraphic=background;
             var navigation=selectors[i].navigation;navigation.mode=Navigation.Mode.None;selectors[i].navigation=navigation;
             int index=i;selectors[i].onClick.AddListener(()=>
@@ -48,7 +48,7 @@ public sealed class WeaponStatsGrid
         currentAttack=attack;
         bool automatic=attack!=null && attack.IsRepresentativeAutomatic;
         selectionHeading.text="장착 무기 · 눌러서 손에 들기 / "+(automatic?"자동 선택 중":"금색 무기 고정");
-        automaticImage.color=automatic?new Color(.4f,.32f,.15f):new Color(.15f,.25f,.28f);
+        automaticImage.color=automatic?SurvivorUITheme.ButtonGold:SurvivorUITheme.ButtonIron;
         for(int i=0;i<PlayerAutoAttack.MaxWeapons;i++)
         {
             var w=attack!=null?attack.WeaponAt(i):null;
@@ -92,7 +92,7 @@ public sealed class WeaponStatsGrid
     private static TMP_Text Text(string name,Transform parent,TMP_FontAsset font,Vector2 min,Vector2 max,int size)
     {
         var t=Rect(name,parent,min,max).gameObject.AddComponent<TextMeshProUGUI>();
-        t.font=font;t.fontSize=size;t.color=new Color(.93f,.91f,.84f);t.alignment=TextAlignmentOptions.TopLeft;
+        t.font=font;t.fontSize=size;SurvivorUITheme.ApplyTextShadow(t);t.alignment=TextAlignmentOptions.TopLeft;
         t.raycastTarget=false;t.enableAutoSizing=true;t.fontSizeMin=12;t.fontSizeMax=size;
         return t;
     }

@@ -23,16 +23,32 @@ public static class ExpeditionArt
         var bodyTransform = enemy.transform.Find("Visual/Body");
         var body = bodyTransform != null ? bodyTransform.GetComponent<SpriteRenderer>() : enemy.GetComponent<SpriteRenderer>();
         if (body == null) return;
-        int col = role == 'B' ? 3 : role == 'M' || role == 'H' ? 2 : role == 'F' || role == 'E' ? 1 : 0;
-        if (region == 1 && role == 'F') col = 0;
-        if (region == 1 && role == 'N') col = 1;
-        float size = role == 'B' ? 3.0f : role == 'M' ? 2.3f : role == 'H' ? 1.7f : 1.35f;
-        body.sprite = role=='D'||role=='E'?Cell("PatternEnemyAtlas",2,2,region,role=='D'?0:1,1.65f):Cell("EnemyAtlas",4,2,col,region,size);
-        if(role=='U'||role=='V'||role=='J')
-            body.sprite=Cell("EmberHuntersAtlas",2,2,role=='V'?1:0,role=='J'?1:0,role=='J'?2.0f:1.65f);
+        Color tint = Color.white;
+        if (region >= 2)
+        {
+            // Dedicated Endless Void Rift monsters (4-column EndlessEnemyAtlas).
+            int col = role == 'B' ? 3
+                : role == 'M' || role == 'H' || role == 'J' ? 2
+                : role == 'E' || role == 'V' || role == 'U' ? 1
+                : 0;
+            float size = role == 'B' ? 3.15f : role == 'M' ? 2.35f : role == 'J' ? 2.0f : role == 'H' ? 1.75f : role == 'D' || role == 'E' || role == 'U' || role == 'V' ? 1.65f : 1.38f;
+            body.sprite = Cell("EndlessEnemyAtlas", 4, 1, col, 0, size);
+            if (role == 'F' || role == 'D') tint = new Color(0.76f, 0.96f, 1.0f, 1f);
+            else if (role == 'U' || role == 'J') tint = new Color(1.0f, 0.80f, 1.0f, 1f);
+        }
+        else
+        {
+            int col = role == 'B' ? 3 : role == 'M' || role == 'H' ? 2 : role == 'F' || role == 'E' ? 1 : 0;
+            if (region == 1 && role == 'F') col = 0;
+            if (region == 1 && role == 'N') col = 1;
+            float size = role == 'B' ? 3.0f : role == 'M' ? 2.3f : role == 'H' ? 1.7f : 1.35f;
+            body.sprite = role=='D'||role=='E'?Cell("PatternEnemyAtlas",2,2,region,role=='D'?0:1,1.65f):Cell("EnemyAtlas",4,2,col,region,size);
+            if(role=='U'||role=='V'||role=='J')
+                body.sprite=Cell("EmberHuntersAtlas",2,2,role=='V'?1:0,role=='J'?1:0,role=='J'?2.0f:1.65f);
+        }
         var parentScale = body.transform.parent != null ? body.transform.parent.lossyScale : Vector3.one;
         body.transform.localScale = new Vector3(1f/Mathf.Max(.001f,Mathf.Abs(parentScale.x)),1f/Mathf.Max(.001f,Mathf.Abs(parentScale.y)),1f);
-        body.color = Color.white; body.sortingOrder = 12;
+        body.color = tint; body.sortingOrder = 12;
         var animator = body.GetComponent<Animator>(); if (animator != null) animator.enabled = false;
         foreach (var sr in enemy.GetComponentsInChildren<SpriteRenderer>()) if (sr != body) sr.enabled = false;
     }

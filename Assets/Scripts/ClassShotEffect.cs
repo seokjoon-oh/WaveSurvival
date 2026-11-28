@@ -1,37 +1,319 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class ClassShotEffect : MonoBehaviour
 {
+    private enum EffectStyle { Ring, Muzzle, HitSpark, SlashCross, PoisonCloud, ArcaneBeam }
+    private EffectStyle style = EffectStyle.Ring;
     private SpriteRenderer ring;
+    private SpriteRenderer crossBar;
     private float radius;
+    private float beamLength;
     private float elapsed;
-    private const float Duration = 0.22f;
+    private float duration = 0.22f;
+    private Color baseColor = new Color(0.35f, 0.85f, 1f, 1f);
+    private Vector3 driftVelocity;
+    private static Sprite squareSprite;
+    private static Sprite softCloudSprite;
+
+    private static Sprite Square
+    {
+        get
+        {
+            if (squareSprite == null)
+                squareSprite = Sprite.Create(Texture2D.whiteTexture,
+                    new Rect(0, 0, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height),
+                    Vector2.one * 0.5f, Texture2D.whiteTexture.width);
+            return squareSprite;
+        }
+    }
+
+    private static Sprite SoftCloud
+    {
+        get
+        {
+            if (softCloudSprite != null) return softCloudSprite;
+            const int size = 48;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var pixels = new Color32[size * size];
+            float half = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float d = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
+                    byte a = (byte)Mathf.RoundToInt(d * d * 255f);
+                    pixels[y * size + x] = new Color32(255, 255, 255, a);
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            softCloudSprite = Sprite.Create(tex, new Rect(0, 0, size, size), Vector2.one * 0.5f, size);
+            return softCloudSprite;
+        }
+    }
+
+    private static ClassShotEffect Rent(Vector3 position)
+    {
+        var effect = ObjectPool.RentShotEffect();
+        if (effect == null)
+        {
+            var go = new GameObject("Combat VFX");
+            effect = go.AddComponent<ClassShotEffect>();
+        }
+        effect.EnsureRing();
+        effect.transform.position = position;
+        effect.transform.rotation = Quaternion.identity;
+        effect.elapsed = 0f;
+        effect.driftVelocity = Vector3.zero;
+        if (effect.crossBar != null) effect.crossBar.enabled = false;
+        return effect;
+    }
 
     public static void ShowExplosion(Vector3 position, float blastRadius)
+        => ShowExplosion(position, blastRadius, new Color(0.35f, 0.85f, 1f, 1f));
+
+    public static void ShowExplosion(Vector3 position, float blastRadius, Color color)
     {
-        var go = new GameObject("Magic Explosion");
-        go.transform.position = position;
-        var effect = go.AddComponent<ClassShotEffect>();
-        effect.radius = Mathf.Max(0.1f, blastRadius);
-        effect.ring = go.AddComponent<SpriteRenderer>();
+        var effect = Rent(position);
+        effect.style = EffectStyle.Ring;
         effect.ring.sprite = SurvivorSprites.Ring();
         effect.ring.sortingOrder = 19;
+        effect.radius = Mathf.Max(0.1f, blastRadius);
+        effect.duration = 0.22f;
+        effect.baseColor = color;
         effect.ApplyFrame();
+    }
+
+    public static void ShowDeathBurst(Vector3 position, Color color)
+    {
+        ShowExplosion(position, 0.55f, color);
+        ShowHitSpark(position, color, 0.65f);
+    }
+
+    // Weapon-specific muzzle flash / cast burst at the firing point.
+    public static void ShowMuzzleFlash(Vector3 position, Vector2 direction, SurvivorClassKind kind, WeaponAttackType attackType)
+    {
+        Vector2 dir = direction.sqrMagnitude > 0.001f ? direction.normalized : Vector2.right;
+        Vector3 pos = position + (Vector3)(dir * 0.42f);
+        var effect = Rent(pos);
+        effect.style = EffectStyle.Muzzle;
+        effect.duration = 0.11f;
+        effect.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
+
+        if (attackType == WeaponAttackType.Rocket)
+        {
+            effect.ring.sprite = SurvivorSprites.Ring();
+            effect.radius = 0.52f;
+            effect.baseColor = new Color(1f, 0.55f, 0.16f, 0.95f);
+        }
+        else if (attackType == WeaponAttackType.PoisonArrow)
+        {
+            effect.ring.sprite = Square;
+            effect.radius = 0.34f;
+            effect.baseColor = new Color(0.45f, 1f, 0.35f, 0.85f);
+        }
+        else if (attackType == WeaponAttackType.ChainLightning)
+        {
+            effect.ring.sprite = SurvivorSprites.Ring();
+            effect.radius = 0.45f;
+            effect.baseColor = new Color(0.55f, 0.88f, 1f, 0.95f);
+        }
+        else if (kind == SurvivorClassKind.Gunner)
+        {
+            effect.ring.sprite = Square;
+            effect.radius = 0.32f;
+            effect.baseColor = new Color(1f, 0.86f, 0.38f, 0.95f);
+        }
+        else if (kind == SurvivorClassKind.Archer)
+        {
+            effect.ring.sprite = Square;
+            effect.radius = 0.28f;
+            effect.baseColor = new Color(0.75f, 1f, 0.78f, 0.8f);
+        }
+        else
+        {
+            effect.ring.sprite = SurvivorSprites.Ring();
+            effect.radius = 0.38f;
+            effect.baseColor = new Color(0.68f, 0.48f, 1f, 0.9f);
+        }
+        effect.ring.sortingOrder = 22;
+        effect.ApplyFrame();
+    }
+
+    // Crisp directional impact spark when a projectile/lightning/poison hits an enemy.
+    public static void ShowHitSpark(Vector3 position, Color color, float size = 0.42f)
+    {
+        var effect = Rent(position);
+        effect.style = EffectStyle.HitSpark;
+        effect.ring.sprite = Square;
+        effect.ring.sortingOrder = 23;
+        effect.radius = size;
+        effect.duration = 0.13f;
+        effect.baseColor = color;
+        effect.transform.rotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 90f));
+        effect.driftVelocity = (Vector3)(Random.insideUnitCircle * 1.1f);
+        effect.ApplyFrame();
+    }
+
+    // X-shaped slash impact spark for Knight melee hits.
+    public static void ShowSlashHit(Vector3 position, Color color, float size = 0.55f)
+    {
+        var effect = Rent(position);
+        effect.style = EffectStyle.SlashCross;
+        effect.ring.sprite = Square;
+        effect.ring.sortingOrder = 23;
+        if (effect.crossBar == null)
+        {
+            var barGo = new GameObject("Cross Bar");
+            barGo.transform.SetParent(effect.transform, false);
+            barGo.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            effect.crossBar = barGo.AddComponent<SpriteRenderer>();
+            effect.crossBar.sprite = Square;
+            effect.crossBar.sortingOrder = 23;
+        }
+        effect.crossBar.enabled = true;
+        effect.radius = size;
+        effect.duration = 0.14f;
+        effect.baseColor = color;
+        effect.transform.rotation = Quaternion.Euler(0f, 0f, Random.Range(-30f, 30f) + 45f);
+        effect.ApplyFrame();
+    }
+
+    // Spreading toxic green poison mist cloud + drifting wisps (pooled).
+    public static void ShowPoisonSpread(Vector3 position, float radius = 0.95f)
+    {
+        var cloud = Rent(position);
+        cloud.style = EffectStyle.PoisonCloud;
+        cloud.ring.sprite = SoftCloud;
+        cloud.ring.sortingOrder = 14;
+        cloud.radius = radius;
+        cloud.duration = 0.42f;
+        cloud.baseColor = new Color(0.28f, 0.95f, 0.30f, 0.46f);
+        cloud.driftVelocity = new Vector3(Random.Range(-0.18f, 0.18f), 0.32f, 0f);
+        cloud.ApplyFrame();
+
+        for (int i = 0; i < 3; i++)
+        {
+            Vector2 dir = Random.insideUnitCircle.normalized;
+            if (dir.sqrMagnitude < 0.01f) dir = Vector2.up;
+            var wisp = Rent(position + (Vector3)(dir * (radius * 0.18f)));
+            wisp.style = EffectStyle.PoisonCloud;
+            wisp.ring.sprite = SoftCloud;
+            wisp.ring.sortingOrder = 15;
+            wisp.radius = radius * Random.Range(0.32f, 0.48f);
+            wisp.duration = Random.Range(0.30f, 0.46f);
+            wisp.baseColor = i == 0 ? new Color(0.55f, 1f, 0.32f, 0.52f) : new Color(0.22f, 0.85f, 0.28f, 0.44f);
+            wisp.driftVelocity = new Vector3(dir.x * 1.15f, dir.y * 0.85f + 0.55f, 0f);
+            wisp.ApplyFrame();
+        }
+    }
+
+    // Lux-ultimate style piercing arcane laser beam (outer violet glow + blinding cyan-white core + caster ring).
+    public static void ShowArcaneBeam(Vector3 origin, Vector2 direction, float length, float width)
+    {
+        Vector2 dir = direction.sqrMagnitude > 0.001f ? direction.normalized : Vector2.right;
+        float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+        Vector3 mid = origin + (Vector3)(dir * (length * 0.5f));
+
+        // Outer arcane glow beam
+        var outer = Rent(mid);
+        outer.style = EffectStyle.ArcaneBeam;
+        outer.ring.sprite = Square;
+        outer.ring.sortingOrder = 22;
+        outer.beamLength = length;
+        outer.radius = width * 1.45f;
+        outer.duration = 0.48f;
+        outer.baseColor = new Color(0.45f, 0.35f, 1.0f, 0.72f);
+        outer.transform.rotation = Quaternion.Euler(0f, 0f, angle);
+        outer.ApplyFrame();
+
+        // Blinding inner laser core
+        var core = Rent(mid);
+        core.style = EffectStyle.ArcaneBeam;
+        core.ring.sprite = Square;
+        core.ring.sortingOrder = 24;
+        core.beamLength = length;
+        core.radius = width * 0.58f;
+        core.duration = 0.40f;
+        core.baseColor = new Color(0.86f, 0.98f, 1.0f, 0.98f);
+        core.transform.rotation = Quaternion.Euler(0f, 0f, angle);
+        core.ApplyFrame();
+
+        // Caster arcane burst ring
+        ShowExplosion(origin + (Vector3)(dir * 0.45f), 1.35f, new Color(0.55f, 0.75f, 1.0f, 0.95f));
     }
 
     private void Update()
     {
         if (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked) return;
         elapsed += Time.deltaTime;
-        if (elapsed >= Duration) { Destroy(gameObject); return; }
+        if (elapsed >= duration)
+        {
+            ObjectPool.ReleaseShotEffect(this);
+            return;
+        }
+        if (driftVelocity.sqrMagnitude > 0.0001f) transform.position += driftVelocity * Time.deltaTime;
         ApplyFrame();
+    }
+
+    private void EnsureRing()
+    {
+        if (ring == null) ring = GetComponent<SpriteRenderer>();
+        if (ring == null)
+        {
+            ring = gameObject.AddComponent<SpriteRenderer>();
+            ring.sortingOrder = 22;
+        }
     }
 
     private void ApplyFrame()
     {
-        float progress = Mathf.Clamp01(elapsed / Duration);
-        transform.localScale = Vector3.one * radius * 2f * Mathf.Lerp(0.45f, 1f, progress);
-        ring.color = new Color(0.35f, 0.85f, 1f, 1f - progress);
+        EnsureRing();
+        if (ring == null) return;
+        float progress = Mathf.Clamp01(elapsed / Mathf.Max(0.01f, duration));
+        float alpha = (1f - progress) * baseColor.a;
+        Color c = new Color(baseColor.r, baseColor.g, baseColor.b, alpha);
+        ring.color = c;
+
+        if (style == EffectStyle.Ring)
+        {
+            transform.localScale = Vector3.one * radius * 2f * Mathf.Lerp(0.45f, 1f, progress);
+        }
+        else if (style == EffectStyle.Muzzle)
+        {
+            float sx = radius * Mathf.Lerp(1.35f, 0.35f, progress);
+            float sy = radius * Mathf.Lerp(0.55f, 0.15f, progress);
+            transform.localScale = new Vector3(sx, sy, 1f);
+        }
+        else if (style == EffectStyle.SlashCross)
+        {
+            float len = radius * Mathf.Lerp(0.5f, 1.35f, progress);
+            float thick = radius * 0.16f * (1f - progress * 0.6f);
+            transform.localScale = new Vector3(len, thick, 1f);
+            if (crossBar != null)
+            {
+                crossBar.color = c;
+                crossBar.transform.localScale = new Vector3(thick / Mathf.Max(0.01f, len), len / Mathf.Max(0.01f, thick), 1f);
+            }
+        }
+        else if (style == EffectStyle.PoisonCloud)
+        {
+            float s = radius * 2f * Mathf.Lerp(0.38f, 1.45f, progress);
+            transform.localScale = new Vector3(s, s, 1f);
+        }
+        else if (style == EffectStyle.ArcaneBeam)
+        {
+            // Brief dramatic swell then razor-sharp fade-out.
+            float pulse = progress < 0.22f ? Mathf.Lerp(0.45f, 1.25f, progress / 0.22f) : Mathf.Lerp(1.25f, 0.08f, (progress - 0.22f) / 0.78f);
+            transform.localScale = new Vector3(beamLength, radius * pulse, 1f);
+        }
+        else // HitSpark
+        {
+            float s = radius * Mathf.Lerp(1.1f, 0.25f, progress);
+            transform.localScale = new Vector3(s, s * 0.45f, 1f);
+        }
     }
 }
-

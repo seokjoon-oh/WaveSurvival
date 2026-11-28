@@ -12,10 +12,13 @@ public class ExperienceGem : MonoBehaviour
     private const float TravelSpeed = 12f;
     private static readonly HashSet<ExperienceGem> live = new HashSet<ExperienceGem>();
     private static Material trailMaterial;
+    private TrailRenderer trail;
     private bool sweeping;
     private float delay, sweepSpeed;
+
     private void OnEnable() { live.Add(this); }
     private void OnDisable() { live.Remove(this); }
+
     public static void AttractAll(PlayerExperience target)
     {
         int index = 0;
@@ -23,7 +26,7 @@ public class ExperienceGem : MonoBehaviour
         {
             if (gem == null || gem.collected || gem.receiver != target) continue;
             gem.sweeping = true; gem.attracted = true;
-            if (gem.GetComponent<TrailRenderer>() == null)
+            if (gem.trail == null)
             {
                 if (trailMaterial == null)
                 {
@@ -32,17 +35,19 @@ public class ExperienceGem : MonoBehaviour
                 }
                 if (trailMaterial != null)
                 {
-                    var trail = gem.gameObject.AddComponent<TrailRenderer>();
-                    trail.sharedMaterial = trailMaterial; trail.time = 0.12f;
-                    trail.startWidth = 0.09f; trail.endWidth = 0f;
-                    trail.startColor = new Color(0.3f, 0.9f, 1f, 0.7f); trail.endColor = Color.clear;
-                    trail.minVertexDistance = 0.06f; trail.sortingOrder = 3;
+                    gem.trail = gem.gameObject.AddComponent<TrailRenderer>();
+                    gem.trail.sharedMaterial = trailMaterial; gem.trail.time = 0.12f;
+                    gem.trail.startWidth = 0.09f; gem.trail.endWidth = 0f;
+                    gem.trail.startColor = new Color(0.3f, 0.9f, 1f, 0.7f); gem.trail.endColor = Color.clear;
+                    gem.trail.minVertexDistance = 0.06f; gem.trail.sortingOrder = 3;
                 }
             }
+            if (gem.trail != null) { gem.trail.Clear(); gem.trail.emitting = true; }
             gem.delay = Mathf.Min(0.45f, index++ * 0.012f);
             gem.sweepSpeed = Mathf.Max(12f, Vector2.Distance(gem.transform.position, target.transform.position) / 0.8f);
         }
     }
+
     public static bool HasUncollected(PlayerExperience target)
     {
         foreach (var gem in live) if (gem != null && !gem.collected && gem.receiver == target) return true;
@@ -71,16 +76,26 @@ public class ExperienceGem : MonoBehaviour
                 Vector2.one * 0.5f, size);
         }
 
-        var go = new GameObject("Experience Gem");
-        go.transform.position = position;
-        go.transform.localScale = Vector3.one * 0.28f;
-        var renderer = go.AddComponent<SpriteRenderer>();
-        renderer.sprite = gemSprite;
-        renderer.color = new Color(0.3f, 0.9f, 1f);
-        renderer.sortingOrder = 4;
-        var gem = go.AddComponent<ExperienceGem>();
+        var gem = ObjectPool.RentGem();
+        if (gem == null)
+        {
+            var go = new GameObject("Experience Gem");
+            go.transform.localScale = Vector3.one * 0.28f;
+            var renderer = go.AddComponent<SpriteRenderer>();
+            renderer.sprite = gemSprite;
+            renderer.color = new Color(0.3f, 0.9f, 1f);
+            renderer.sortingOrder = 4;
+            gem = go.AddComponent<ExperienceGem>();
+        }
+        gem.transform.position = position;
         gem.receiver = target;
         gem.amount = value;
+        gem.attracted = false;
+        gem.collected = false;
+        gem.sweeping = false;
+        gem.delay = 0f;
+        gem.sweepSpeed = TravelSpeed;
+        if (gem.trail != null) { gem.trail.emitting = false; gem.trail.Clear(); }
     }
 
     private void Update()
@@ -102,6 +117,6 @@ public class ExperienceGem : MonoBehaviour
 
         collected = true;
         receiver.AddExperience(amount);
-        Destroy(gameObject);
+        ObjectPool.ReleaseGem(this);
     }
 }
