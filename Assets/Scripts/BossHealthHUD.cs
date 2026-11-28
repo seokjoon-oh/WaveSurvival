@@ -74,7 +74,7 @@ public class BossHealthHUD : MonoBehaviour
         wave = Object.FindAnyObjectByType<WaveSpawner>();
         var panel = Rect("Boss Encounter", canvasRoot.transform, new Vector2(.28f, .82f), new Vector2(.72f, .895f));
         bossPanel = panel.gameObject;
-        Paint(panel, new Color(.035f, .025f, .04f, .94f));
+        var bp = panel.gameObject.AddComponent<Image>(); bp.raycastTarget = false; SurvivorUITheme.ApplyPanel(bp, new Color(0.12f, 0.07f, 0.09f, 0.96f));
         bossTitle = Rect("Boss Name", panel, new Vector2(.025f, .43f), new Vector2(.975f, .98f)).gameObject.AddComponent<TextMeshProUGUI>();
         bossTitle.font = SurvivorUIFont.Resolve(TMP_Settings.defaultFontAsset);
         bossTitle.fontSize = 19; bossTitle.enableAutoSizing = true; bossTitle.fontSizeMin = 12; bossTitle.fontSizeMax = 19;

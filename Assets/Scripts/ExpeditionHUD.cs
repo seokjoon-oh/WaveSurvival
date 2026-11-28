@@ -31,7 +31,7 @@ public class ExpeditionHUD : MonoBehaviour
         scaler.referenceResolution = new Vector2(1280, 720); scaler.matchWidthOrHeight = .5f;
         content = Rect("Vitals and Loadout", root.transform, Vector2.zero, Vector2.one).gameObject;
         var panel = Rect("Character Vitals", content.transform, new Vector2(.018f, .835f), new Vector2(.235f, .98f));
-        Paint(panel, new Color(.025f, .032f, .04f, .84f));
+        SurvivorUITheme.ApplyPanel(Paint(panel, SurvivorUITheme.StonePanel), SurvivorUITheme.StonePanel);
         title = Label("Character", panel, new Vector2(.045f, .80f), new Vector2(.96f, .98f), 20, TextAlignmentOptions.MidlineLeft);
         hpFill = Bar(panel, "Health", .57f, .77f, new Color(.69f, .12f, .15f), out hpImage, out hpLabel);
         damageTrail = Rect("Recent Damage", hpFill.parent, Vector2.zero, Vector2.one); Paint(damageTrail, new Color(.94f, .68f, .35f));
@@ -43,7 +43,7 @@ public class ExpeditionHUD : MonoBehaviour
         {
             float left = .23f + i * .14f;
             var box = Rect("Weapon " + (i + 1), content.transform, new Vector2(left, .025f), new Vector2(left + .132f, .115f));
-            var boxImage = Paint(box, new Color(.035f, .043f, .052f, .94f)); boxImage.raycastTarget = true;
+            var boxImage = Paint(box, SurvivorUITheme.StonePanel); SurvivorUITheme.ApplyPanel(boxImage, SurvivorUITheme.StonePanel); boxImage.raycastTarget = true;
             var select = box.gameObject.AddComponent<Button>(); select.targetGraphic = boxImage;
             var nav = select.navigation; nav.mode = UnityEngine.UI.Navigation.Mode.None; select.navigation = nav;
             int slot = i; select.onClick.AddListener(() => { if (attack.WeaponAt(slot) != null) attack.SelectRepresentative(slot); });
@@ -53,7 +53,7 @@ public class ExpeditionHUD : MonoBehaviour
             weaponLabels[i] = Label("Name", box, new Vector2(.33f, .12f), new Vector2(.97f, .91f), 16, TextAlignmentOptions.MidlineLeft);
         }
         var autoRect = Rect("Automatic Weapon", content.transform, new Vector2(.68f, .12f), new Vector2(.782f, .16f));
-        var autoImage = Paint(autoRect, new Color(.12f, .20f, .23f, .94f)); autoImage.raycastTarget = true;
+        var autoImage = Paint(autoRect, SurvivorUITheme.ButtonIron); SurvivorUITheme.ApplyButton(autoImage, SurvivorUITheme.ButtonIron); autoImage.raycastTarget = true;
         var autoButton = autoRect.gameObject.AddComponent<Button>(); autoButton.targetGraphic = autoImage;
         var autoNav = autoButton.navigation; autoNav.mode = Navigation.Mode.None; autoButton.navigation = autoNav;
         autoButton.onClick.AddListener(() => attack.SelectRepresentative(-1));
@@ -136,7 +136,7 @@ public class ExpeditionHUD : MonoBehaviour
     {
         var t = Rect(name, parent, min, max).gameObject.AddComponent<TextMeshProUGUI>();
         t.font = SurvivorUIFont.Resolve(TMP_Settings.defaultFontAsset); t.fontSize = size; t.enableAutoSizing = true; t.fontSizeMin = 11; t.fontSizeMax = size;
-        t.alignment = align; t.raycastTarget = false; t.color = new Color(.94f, .91f, .83f); return t;
+        t.alignment = align; t.raycastTarget = false; SurvivorUITheme.ApplyTextShadow(t); return t;
     }
     private static Image Paint(RectTransform rect, Color color) { var i = rect.gameObject.AddComponent<Image>(); i.color = color; i.raycastTarget = false; return i; }
     private static RectTransform Rect(string name, Transform parent, Vector2 min, Vector2 max)

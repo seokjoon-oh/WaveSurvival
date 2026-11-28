@@ -186,7 +186,10 @@ public class EnemyChase : MonoBehaviour
             DeathNovaHazard.Spawn(transform.position, 1.85f, 0.78f, playerHealth);
         Killed?.Invoke(this);
         if (grantsEncounterReward && PlayerExperience.Active != null && (EncounterRole == 'M' || EncounterRole == 'B'))
+        {
             PlayerExperience.Active.GrantReward(EncounterRole == 'B' ? "보스 처치" : "중간보스 처치", EncounterRole == 'B' ? 2 : 1);
+            if (playerHealth != null) BossTreasureChest.Spawn(transform.position, playerHealth, PlayerExperience.Active);
+        }
 
         if (PlayerExperience.Active != null)
         {

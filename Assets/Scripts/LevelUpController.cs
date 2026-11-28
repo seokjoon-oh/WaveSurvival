@@ -388,10 +388,10 @@ public class LevelUpController : MonoBehaviour
             if (visible)
             {
                 cardLabels[i].text = CardText(choices[i], i + 1);
-                buttons[i].targetGraphic.color = choices[i].Kind == Upgrade.Gamble ? new Color(.22f, .12f, .33f)
-                    : choices[i].Kind == Upgrade.Evolve ? new Color(.13f, .28f, .28f)
-                    : choices[i].Kind == Upgrade.Acquire ? new Color(.28f, .21f, .11f)
-                    : choices[i].Slot >= 0 ? new Color(.11f, .15f, .22f) : new Color(.09f, .17f, .19f);
+                buttons[i].targetGraphic.color = choices[i].Kind == Upgrade.Gamble ? SurvivorUITheme.CardGamble
+                    : choices[i].Kind == Upgrade.Evolve ? SurvivorUITheme.CardEvolve
+                    : choices[i].Kind == Upgrade.Acquire ? SurvivorUITheme.CardAcquire
+                    : choices[i].Slot >= 0 ? SurvivorUITheme.CardWeapon : SurvivorUITheme.CardCommon;
             }
         }
         if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
@@ -653,7 +653,7 @@ public class LevelUpController : MonoBehaviour
     private TMP_Text MakeText(RectTransform rect, int size, TextAlignmentOptions alignment, int minSize = 14)
     {
         var label = rect.gameObject.AddComponent<TextMeshProUGUI>();
-        label.font = uiFont; label.fontSize = size; label.color = Color.white;
+        label.font = uiFont; label.fontSize = size; SurvivorUITheme.ApplyTextShadow(label);
         label.alignment = alignment; label.raycastTarget = false;
         label.enableAutoSizing = true; label.fontSizeMin = minSize; label.fontSizeMax = size;
         return label;
@@ -673,7 +673,7 @@ public class LevelUpController : MonoBehaviour
 
         var overlay = MakeRect("Level Up Panel", canvasRoot.transform, Vector2.zero, Vector2.one);
         modal = overlay.gameObject;
-        MakeImage(overlay, new Color(0.025f, 0.04f, 0.065f, 1f), true);
+        MakeImage(overlay, SurvivorUITheme.Backdrop, true);
         heading = MakeText(MakeRect("Heading", overlay, new Vector2(0.31f, 0.875f),
             new Vector2(0.98f, 0.96f)), 32, TextAlignmentOptions.Center, 16);
         for (int i = 0; i < 3; i++)
@@ -681,7 +681,7 @@ public class LevelUpController : MonoBehaviour
             float left = 0.315f + i * 0.225f;
             var card = MakeRect("Upgrade Card " + (i + 1), overlay,
                 new Vector2(left, 0.45f), new Vector2(left + 0.215f, 0.79f));
-            var background = MakeImage(card, new Color(.10f, .13f, .16f), true);
+            var background = MakeImage(card, SurvivorUITheme.CardCommon, true); SurvivorUITheme.ApplyCard(background, SurvivorUITheme.CardCommon);
             var button = card.gameObject.AddComponent<Button>();
             buttons[i] = button; button.targetGraphic = background;
             var navigation = button.navigation; navigation.mode = Navigation.Mode.None; button.navigation = navigation;
@@ -696,21 +696,21 @@ public class LevelUpController : MonoBehaviour
         }
 
         var rerollRect = MakeRect("Reroll Choices", overlay, new Vector2(.74f, .80f), new Vector2(.98f, .865f));
-        var rerollImage = MakeImage(rerollRect, new Color(.15f, .25f, .28f), true);
+        var rerollImage = MakeImage(rerollRect, SurvivorUITheme.ButtonIron, true); SurvivorUITheme.ApplyButton(rerollImage, SurvivorUITheme.ButtonIron);
         rerollButton = rerollRect.gameObject.AddComponent<Button>(); rerollButton.targetGraphic = rerollImage;
         var rerollNavigation = rerollButton.navigation; rerollNavigation.mode = Navigation.Mode.None; rerollButton.navigation = rerollNavigation;
         rerollButton.onClick.AddListener(RerollChoices);
         rerollLabel = MakeText(MakeRect("Label", rerollRect, new Vector2(.03f, .05f), new Vector2(.97f, .95f)), 18, TextAlignmentOptions.Center, 14);
 
         var skipRect = MakeRect("Skip Acquisition", overlay, new Vector2(.315f, .80f), new Vector2(.72f, .865f));
-        var skipImage = MakeImage(skipRect, new Color(.20f, .22f, .27f), true);
+        var skipImage = MakeImage(skipRect, SurvivorUITheme.ButtonIron, true); SurvivorUITheme.ApplyButton(skipImage, SurvivorUITheme.ButtonIron);
         skipButton = skipRect.gameObject.AddComponent<Button>(); skipButton.targetGraphic = skipImage;
         var skipNav = skipButton.navigation; skipNav.mode = Navigation.Mode.None; skipButton.navigation = skipNav;
         skipButton.onClick.AddListener(SkipAcquisition);
         MakeText(MakeRect("Label", skipRect, new Vector2(.03f, .05f), new Vector2(.97f, .95f)), 18, TextAlignmentOptions.Center, 14).text = "무기 건너뛰기 · 다른 강화 선택";
 
         var replaceRect = MakeRect("Replace Weapon", overlay, new Vector2(.315f, .80f), new Vector2(.72f, .865f));
-        var replaceImage = MakeImage(replaceRect, new Color(.30f, .23f, .12f), true);
+        var replaceImage = MakeImage(replaceRect, SurvivorUITheme.ButtonGold, true); SurvivorUITheme.ApplyButton(replaceImage, SurvivorUITheme.ButtonGold);
         replaceButton = replaceRect.gameObject.AddComponent<Button>(); replaceButton.targetGraphic = replaceImage;
         var repNav = replaceButton.navigation; repNav.mode = Navigation.Mode.None; replaceButton.navigation = repNav;
         replaceButton.onClick.AddListener(ToggleReplacementMode);
@@ -719,7 +719,7 @@ public class LevelUpController : MonoBehaviour
 
         ownedWeapons = new WeaponStatsGrid(overlay, uiFont, new Vector2(.315f, .025f), new Vector2(.98f, .435f));
         var statsPanel = MakeRect("Current Character Stats", overlay, new Vector2(.02f, .06f), new Vector2(.29f, .94f));
-        MakeImage(statsPanel, new Color(.06f, .09f, .12f));
+        SurvivorUITheme.ApplyPanel(MakeImage(statsPanel, SurvivorUITheme.StonePanel), SurvivorUITheme.StonePanel);
         statsLabel = MakeText(MakeRect("Stats", statsPanel, new Vector2(.06f, .04f), new Vector2(.94f, .96f)), 20, TextAlignmentOptions.TopLeft, 13);
 
         BuildReplaceConfirmPanel(overlay);
@@ -735,7 +735,7 @@ public class LevelUpController : MonoBehaviour
         var border = MakeRect("Replace Confirm Border", backdrop, new Vector2(.175f, .135f), new Vector2(.825f, .865f));
         MakeImage(border, new Color(.62f, .51f, .30f, 1f), false);
         var panel = MakeRect("Replace Confirm Panel", backdrop, new Vector2(.18f, .14f), new Vector2(.82f, .86f));
-        MakeImage(panel, new Color(.05f, .07f, .10f, 1f), true);
+        SurvivorUITheme.ApplyPanel(MakeImage(panel, SurvivorUITheme.StonePanel, true), SurvivorUITheme.StonePanel);
         replaceCompareText = MakeText(MakeRect("Compare", panel, new Vector2(.05f, .56f), new Vector2(.95f, .94f)), 21, TextAlignmentOptions.TopLeft, 14);
         for (int i = 0; i < PlayerAutoAttack.MaxWeapons; i++)
         {
@@ -750,13 +750,13 @@ public class LevelUpController : MonoBehaviour
             replaceSlotLabels[i] = MakeText(MakeRect("Label", slotRect, new Vector2(.06f, .06f), new Vector2(.94f, .94f)), 17, TextAlignmentOptions.Center, 13);
         }
         var okRect = MakeRect("Confirm Replace", panel, new Vector2(.52f, .06f), new Vector2(.92f, .18f));
-        var okImg = MakeImage(okRect, new Color(.18f, .42f, .25f), true);
+        var okImg = MakeImage(okRect, SurvivorUITheme.ButtonGreen, true); SurvivorUITheme.ApplyButton(okImg, SurvivorUITheme.ButtonGreen);
         replaceConfirmButton = okRect.gameObject.AddComponent<Button>(); replaceConfirmButton.targetGraphic = okImg;
         replaceConfirmButton.onClick.AddListener(ConfirmReplacement);
         MakeText(MakeRect("Label", okRect, Vector2.zero, Vector2.one), 20, TextAlignmentOptions.Center, 15).text = "교체 확정";
 
         var cancelRect = MakeRect("Cancel Replace", panel, new Vector2(.08f, .06f), new Vector2(.48f, .18f));
-        var cancelImg = MakeImage(cancelRect, new Color(.25f, .20f, .22f), true);
+        var cancelImg = MakeImage(cancelRect, SurvivorUITheme.ButtonCrimson, true); SurvivorUITheme.ApplyButton(cancelImg, SurvivorUITheme.ButtonCrimson);
         var cancelBtn = cancelRect.gameObject.AddComponent<Button>(); cancelBtn.targetGraphic = cancelImg;
         cancelBtn.onClick.AddListener(() => replaceConfirmPanel.SetActive(false));
         MakeText(MakeRect("Label", cancelRect, Vector2.zero, Vector2.one), 20, TextAlignmentOptions.Center, 15).text = "취소";

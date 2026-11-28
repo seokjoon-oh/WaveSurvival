@@ -142,6 +142,15 @@ public class GameManager : MonoBehaviour
 		}
 	}
 
+    public void SetEndlessWave(int waveNum, bool preparing)
+    {
+        if (waveText != null)
+        {
+            LayoutWaveLabel();
+            waveText.text = "무한 균열\n" + (preparing ? $"준비 중 · WAVE {waveNum}" : $"ENDLESS WAVE {waveNum}");
+        }
+    }
+
 	public void FinishGame(bool cleared)
 	{
 		if (IsGameOver) return;
@@ -156,7 +165,7 @@ public class GameManager : MonoBehaviour
 		if (resultPanel != null)
 		{
             resultPanel.SetActive(true);
-            LayoutResultPanel();
+            LayoutResultPanel(cleared);
 		}
 
 		if (resultText != null)
@@ -174,26 +183,60 @@ public class GameManager : MonoBehaviour
 	}
 
     private bool resultLayoutApplied;
-    private void LayoutResultPanel()
+    private UnityEngine.UI.Button endlessButton;
+    private void LayoutResultPanel(bool showEndless)
     {
-        if (resultLayoutApplied || resultPanel == null) return;
-        resultLayoutApplied = true;
-        var panelImg = resultPanel.GetComponent<UnityEngine.UI.Image>();
-        if (panelImg != null) panelImg.color = new Color(0.02f, 0.035f, 0.055f, 0.90f);
-        if (resultText != null)
+        if (resultPanel == null) return;
+        if (!resultLayoutApplied)
         {
-            var r = resultText.rectTransform;
-            r.anchorMin = new Vector2(0.18f, 0.36f);
-            r.anchorMax = new Vector2(0.82f, 0.88f);
-            r.offsetMin = r.offsetMax = Vector2.zero;
+            resultLayoutApplied = true;
+            var panelImg = resultPanel.GetComponent<UnityEngine.UI.Image>();
+            if (panelImg != null) panelImg.color = SurvivorUITheme.Backdrop;
+            if (resultText != null)
+            {
+                var r = resultText.rectTransform;
+                r.anchorMin = new Vector2(0.18f, 0.36f);
+                r.anchorMax = new Vector2(0.82f, 0.88f);
+                r.offsetMin = r.offsetMax = Vector2.zero;
+            }
+            var go = new GameObject("Continue Endless Button", typeof(RectTransform));
+            go.transform.SetParent(resultPanel.transform, false);
+            var rect = (RectTransform)go.transform;
+            rect.anchorMin = new Vector2(0.52f, 0.16f);
+            rect.anchorMax = new Vector2(0.80f, 0.29f);
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            var img = go.AddComponent<UnityEngine.UI.Image>();
+            SurvivorUITheme.ApplyButton(img, SurvivorUITheme.ButtonGreen);
+            endlessButton = go.AddComponent<UnityEngine.UI.Button>();
+            endlessButton.targetGraphic = img;
+            endlessButton.onClick.AddListener(ContinueEndlessMode);
+            var lblGo = new GameObject("Label", typeof(RectTransform));
+            lblGo.transform.SetParent(go.transform, false);
+            var lr = (RectTransform)lblGo.transform;
+            lr.anchorMin = Vector2.zero; lr.anchorMax = Vector2.one; lr.offsetMin = lr.offsetMax = Vector2.zero;
+            var lbl = lblGo.AddComponent<TextMeshProUGUI>();
+            lbl.font = SurvivorUIFont.Resolve(resultText != null ? resultText.font : null);
+            lbl.text = "무한 모드 계속하기";
+            lbl.fontSize = 24; lbl.enableAutoSizing = true; lbl.fontSizeMin = 15; lbl.fontSizeMax = 24;
+            lbl.alignment = TextAlignmentOptions.Center; lbl.color = Color.white; lbl.raycastTarget = false;
         }
         var restartBtn = resultPanel.GetComponentInChildren<UnityEngine.UI.Button>(true);
-        if (restartBtn != null && restartBtn.transform is RectTransform btnRect)
+        if (restartBtn != null && restartBtn != endlessButton && restartBtn.transform is RectTransform btnRect)
         {
-            btnRect.anchorMin = new Vector2(0.36f, 0.16f);
-            btnRect.anchorMax = new Vector2(0.64f, 0.29f);
+            btnRect.anchorMin = showEndless ? new Vector2(0.20f, 0.16f) : new Vector2(0.36f, 0.16f);
+            btnRect.anchorMax = showEndless ? new Vector2(0.48f, 0.29f) : new Vector2(0.64f, 0.29f);
             btnRect.offsetMin = btnRect.offsetMax = Vector2.zero;
         }
+        if (endlessButton != null) endlessButton.gameObject.SetActive(showEndless);
+    }
+
+    public void ContinueEndlessMode()
+    {
+        if (!IsGameOver || WaveSpawner.Active == null) return;
+        IsGameOver = false;
+        if (resultPanel != null) resultPanel.SetActive(false);
+        Time.timeScale = 1f;
+        WaveSpawner.Active.BeginEndlessMode();
     }
 
 	public void RestartGame()

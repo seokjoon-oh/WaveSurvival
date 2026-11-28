@@ -90,7 +90,8 @@ public class ExpeditionEnemyMotor : MonoBehaviour
     private char role;
     private int region, cycle, remaining, chainIndex;
     private float clock, warning, dashDuration, routeAt, contactTimer, backstepCooldown;
-    private bool dashHit, triggeredEnrageSummon, dashTrackingActive;
+    private bool dashHit, dashTrackingActive;
+    private int summonPhaseTriggered;
     private Vector2 origin, aim, destination, waypoint;
     private EncounterPatterns.Kind pattern;
     private readonly List<Vector2> centers = new List<Vector2>();
@@ -113,7 +114,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         foreach (var m in GetComponents<MonoBehaviour>())
             if (m is ArenaBoss || m is BatLunge || m is EnemyCombatPattern) m.enabled = false;
         var blade = transform.Find("Gate blade"); if (blade != null) blade.gameObject.SetActive(false);
-        state = State.Pursue; clock = Random.Range(.45f, 1.25f); contactTimer = 0f; triggeredEnrageSummon = false;
+        state = State.Pursue; clock = Random.Range(.45f, 1.25f); contactTimer = 0f; summonPhaseTriggered = 0;
     }
 
     private void Start()
@@ -127,15 +128,14 @@ public class ExpeditionEnemyMotor : MonoBehaviour
     private void UpdateContactHazard()
     {
         if (state == State.Dash || state == State.Leap) { contactTimer = 0f; return; }
-        bool hasBodyHazard = Boss || role == 'H' || role == 'J' || role == 'D' || role == 'F' || role == 'U' || role == 'V';
-        if (!hasBodyHazard) { contactTimer = 0f; return; }
-
-        float bodyReach = enemy.CrowdRadius + (Boss || role == 'H' || role == 'J' ? 0.30f : 0.24f);
+        bool heavyBody = Boss || role == 'H' || role == 'J' || role == 'D' || role == 'F' || role == 'U' || role == 'V';
+        float bodyReach = enemy.CrowdRadius + (Boss || role == 'H' || role == 'J' ? 0.32f : 0.26f);
         float sqrDist = ((Vector2)hero.transform.position - Pos).sqrMagnitude;
         if (sqrDist <= bodyReach * bodyReach)
         {
             contactTimer += Time.deltaTime;
-            float grace = Boss || role == 'H' || role == 'J' ? 0.22f : 0.32f;
+            // All enemies deal contact damage on body collision; shares 1.0s player invincibility so crowds never insta-melt.
+            float grace = heavyBody ? 0.08f : 0.15f;
             if (contactTimer >= grace)
             {
                 contactTimer = 0f;
@@ -153,17 +153,35 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         if (enemy == null || !enemy.IsAlive || hero == null || hero.CurrentHealth <= 0) { Clear(); return; }
         if (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked) return;
 
-        // Phase 2 Enrage transition for Region Bosses: shockwave + 2 escorts once at <= 50% HP.
-        if (role == 'B' && !triggeredEnrageSummon && Enraged)
+        // Phased tactical minion summons for Midboss (50%) and Region Boss (75% / 50% / 25%), capped at 4 live escorts.
+        if (Boss && WaveSpawner.Active != null)
         {
-            triggeredEnrageSummon = true;
-            CameraFollow2D.Shake(0.16f, 0.16f);
-            ClassShotEffect.ShowExplosion(Pos, 3.2f, new Color(1f, 0.32f, 0.15f, 0.9f));
-            if (WaveSpawner.Active != null)
+            float ratio = enemy.HealthRatio;
+            int targetPhase = role == 'M'
+                ? (ratio <= 0.50f ? 1 : 0)
+                : (ratio <= 0.25f ? 3 : ratio <= 0.50f ? 2 : ratio <= 0.75f ? 1 : 0);
+            if (targetPhase > summonPhaseTriggered)
             {
-                char escort = region == 0 ? 'D' : 'V';
-                WaveSpawner.Active.SpawnBossMinion(escort, Pos);
-                WaveSpawner.Active.SpawnBossMinion(escort, Pos);
+                summonPhaseTriggered = targetPhase;
+                int liveMinions = Mathf.Max(0, EnemyChase.Live.Count - 1);
+                if (liveMinions <= 4)
+                {
+                    CameraFollow2D.Shake(0.14f, 0.14f);
+                    ClassShotEffect.ShowExplosion(Pos, 3.2f, new Color(1f, 0.32f, 0.15f, 0.9f));
+                    if (role == 'M')
+                    {
+                        char escort = region == 0 ? 'F' : 'V';
+                        WaveSpawner.Active.SpawnBossMinion(escort, Pos);
+                        WaveSpawner.Active.SpawnBossMinion(escort, Pos);
+                    }
+                    else
+                    {
+                        char escort = region == 0 ? 'D' : 'V';
+                        WaveSpawner.Active.SpawnBossMinion(escort, Pos);
+                        WaveSpawner.Active.SpawnBossMinion(escort, Pos);
+                        if (targetPhase >= 3) WaveSpawner.Active.SpawnBossMinion('E', Pos);
+                    }
+                }
             }
         }
 
@@ -213,7 +231,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             {
                 if (Vector2.Distance(hero.transform.position, destination) <= radius) hero.TakeDamage(Boss ? 2 : 1);
                 if (Boss) CameraFollow2D.Shake(0.11f, 0.12f);
-                if (Boss && region == 1) BossHazardZone.Spawn(destination, radius * 0.85f, 4.0f, hero);
+                if (region == 1 && (Boss || role == 'J')) BossHazardZone.Spawn(destination, radius * 0.85f, Boss ? 4.0f : 3.0f, hero);
                 EndStep();
             }
             return;
@@ -226,7 +244,20 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             transform.position = new Vector3(to.x, to.y, transform.position.z);
             if (!dashHit && CombatTelegraph.ContainsCapsule(hero.transform.position, from, to, dashWidth))
             { dashHit = true; hero.TakeDamage(1); }
-            if (clock <= 0 || Vector2.Distance(to, intended) > .02f) EndStep(); return;
+            if (clock <= 0 || Vector2.Distance(to, intended) > .02f)
+            {
+                if (region == 1 && !Boss && (role == 'U' || role == 'V'))
+                {
+                    int shots = role == 'V' ? 3 : 2;
+                    for (int k = 0; k < shots; k++)
+                    {
+                        float deg = role == 'U' ? (k == 0 ? 90f : -90f) : Random.Range(-55f, 55f);
+                        EnemyProjectile.Fire(Pos, Ray(deg), hero, 5.2f);
+                    }
+                }
+                EndStep();
+            }
+            return;
         }
         if (state == State.Backstep)
         {
@@ -265,6 +296,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
                     Vector2 rDir = new Vector2(Mathf.Cos(randDeg * Mathf.Deg2Rad), Mathf.Sin(randDeg * Mathf.Deg2Rad));
                     EnemyProjectile.Fire(origin, rDir, hero, Random.Range(4.0f, 6.2f));
                 }
+                ClassShotEffect.ShowExplosion(origin, 1.6f, new Color(0.85f, 0.25f, 1f, 0.85f));
                 DeathNovaHazard.Spawn(origin, 1.75f, 0.72f, hero);
                 return;
             }
@@ -395,7 +427,46 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             arc = spinSlash ? 360f : Boss ? (region == 1 ? 160f : 130f) : (region == 1 ? 120f : 95f);
             tells.Add(CombatTelegraph.WarningSector(origin, aim, radius, arc, color));
         }
-        else if (pattern == EncounterPatterns.Kind.ShockwaveRing)
+        else if (pattern == EncounterPatterns.Kind.MeteorRain)
+        {
+            radius = Enraged ? 1.55f : 1.35f;
+            int count = role == 'B' ? (Enraged ? 7 : 5) : 4;
+            Vector2 centerPt = hero.transform.position;
+            centers.Add(centerPt);
+            for (int i = 1; i < count; i++)
+            {
+                Vector2 randSpot = centerPt + Random.insideUnitCircle * 5.2f;
+                if (TerrainCollision.IsFree(randSpot, 0.5f)) centers.Add(randSpot);
+            }
+            foreach (var c in centers) tells.Add(CombatTelegraph.WarningSector(c, Vector2.right, radius, 360f, new Color(1f, .25f, .05f)));
+        }
+        else if (pattern == EncounterPatterns.Kind.DoubleRing)
+        {
+            // Step 0: inner blast (0 ~ 3.2) -> Step 1: outer ring blast (2.6 ~ 6.8), forcing out-then-in footwork!
+            if (chainIndex % 2 == 0)
+            {
+                innerSafeRadius = 0f;
+                radius = 3.2f;
+                tells.Add(CombatTelegraph.WarningSector(origin, Vector2.right, radius, 360f, new Color(1f, .32f, .10f)));
+            }
+            else
+            {
+                innerSafeRadius = 2.6f;
+                radius = Enraged ? 7.0f : 6.4f;
+                tells.Add(CombatTelegraph.WarningSector(origin, Vector2.right, radius, 360f, new Color(1f, .18f, .28f)));
+                tells.Add(CombatTelegraph.Sector(origin, Vector2.right, innerSafeRadius, 360f, new Color(.35f, 1f, .65f), warning + 0.18f));
+            }
+        }
+        else if (pattern == EncounterPatterns.Kind.MeteorRain)
+        {
+            foreach (var p in centers)
+            {
+                if (Vector2.Distance(hero.transform.position, p) <= radius) hero.TakeDamage(Boss ? 2 : 1);
+                BossHazardZone.Spawn(p, radius * 0.9f, 3.6f, hero);
+            }
+            CameraFollow2D.Shake(0.13f, 0.13f);
+        }
+        else if (pattern == EncounterPatterns.Kind.ShockwaveRing || pattern == EncounterPatterns.Kind.DoubleRing)
         {
             // Donut shockwave: outer ring hurts (2.3 ~ 6.2), inner circle (< 2.3) is a safe zone to reward dodging inward.
             innerSafeRadius = 2.3f;
@@ -431,7 +502,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         {
             if (pattern == EncounterPatterns.Kind.Fan)
             {
-                int half = Boss ? (region == 1 ? 3 : 2) : 1;
+                int half = Boss ? (region == 1 ? 3 : 2) : (region == 1 ? 2 : 1);
                 for (int i = -half; i <= half; i++) rays.Add(Ray(i * 19f + (chainIndex % 2 == 1 ? 12f : 0f)));
             }
             else if (pattern == EncounterPatterns.Kind.SpiralNova)
@@ -559,6 +630,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         art.transform.localScale = Vector3.Scale(neutralScale, new Vector3(1 + stretch, 1 - stretch, 1));
         if (art.transform != transform) art.transform.localPosition = neutralPosition + Vector3.up * (height + (moving ? .045f * Mathf.Abs(Mathf.Sin(Time.time * 11)) : 0));
         art.flipX = hero.transform.position.x < transform.position.x;
+        if (Boss) art.color = Enraged ? new Color(1f, 0.58f, 0.52f, 1f) : Color.white;
     }
 
     private void Clear()

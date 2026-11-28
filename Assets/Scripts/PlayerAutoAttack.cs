@@ -146,10 +146,28 @@ public class PlayerAutoAttack : MonoBehaviour
         get { int n = 0; foreach (var w in weapons) if (w.Kind == CurrentClass) n++; return Mathf.Max(1, n); }
     }
 
+    private static string SynergyEvolutionName(EquippedWeapon primary, EquippedWeapon partner)
+    {
+        if (primary.AttackType == WeaponAttackType.Rocket && partner.Kind == SurvivorClassKind.Mage && partner.Choice == 1) return "운석 포격";
+        if (primary.AttackType == WeaponAttackType.PoisonArrow && partner.AttackType == WeaponAttackType.ChainLightning) return "역병 뇌전";
+        if (primary.AttackType == WeaponAttackType.ChainLightning && partner.AttackType == WeaponAttackType.PoisonArrow) return "역병 뇌전";
+        if (primary.AttackType == WeaponAttackType.Reaper && partner.Kind == SurvivorClassKind.Knight && partner.Choice == 1) return "영혼 수확자";
+        if (primary.Kind == SurvivorClassKind.Archer && primary.Choice == 3 && partner.Kind == SurvivorClassKind.Gunner && partner.Choice == 3) return "폭풍 연발";
+        if (primary.Kind == SurvivorClassKind.Gunner && primary.Choice == 2 && partner.Kind == SurvivorClassKind.Archer && partner.Choice == 2) return "천공 관통포";
+        if (primary.Kind == SurvivorClassKind.Knight && primary.Choice == 2 && partner.Kind == SurvivorClassKind.Mage && partner.Choice == 1) return "화염 대검";
+        return null;
+    }
+
     public string EvolutionFor(int slot)
     {
         var w = WeaponAt(slot);
         if (w == null || w.Rank < 5 || w.Evolved) return null;
+        foreach (var other in weapons)
+        {
+            if (other == w || other.Rank < 3) continue;
+            string synergy = SynergyEvolutionName(w, other);
+            if (synergy != null) return synergy;
+        }
         foreach (var other in weapons)
             if (other != w && other.Kind != w.Kind && other.Rank >= 3)
                 return (w.Kind == SurvivorClassKind.Knight ? "폭풍 " :
@@ -245,7 +263,7 @@ public class PlayerAutoAttack : MonoBehaviour
         kind == SurvivorClassKind.Mage ? definition.attackInterval * 1.15f : definition.attackInterval;
     public string PacingDescription(SurvivorClassKind kind)
     {
-        if (kind == SurvivorClassKind.Knight) return "무기별 3타 연계 · 스킬: 5초간 흡혈 확률 증가";
+        if (kind == SurvivorClassKind.Knight) return "무기별 3타 연계 · 스킬: 5초간 범위+35% · 공속 가속 · 보호막 충전";
         if (kind == SurvivorClassKind.Archer) return "적 무리 자동 조준 · 관통 사격 · 스킬: 화살 폭풍";
         if (kind == SurvivorClassKind.Mage) return "경험치와 시간으로 충전 · 스킬: 범위 폭발";
         return "적중으로 충전 · 스킬: 4초간 빠른 연사";
@@ -391,14 +409,15 @@ public class PlayerAutoAttack : MonoBehaviour
         PlayMeleeSlash(w.AttackType == WeaponAttackType.Reaper || finisher);
         var hitRoll = w.RollHit();
         int rolledDamage = hitRoll.Amount;
+        float reach = w.MeleeReach * (skills != null && w.Kind == CurrentClass ? skills.KnightMeleeReachScale : 1f);
         if (w.AttackType == WeaponAttackType.Reaper)
         {
-            PlayerMeleeSwing.Spawn(transform, direction, w.MeleeReach, 360f, rolledDamage, w.SustainWindow, 0, slot, new Color(0.55f, 1f, 0.72f));
+            PlayerMeleeSwing.Spawn(transform, direction, reach, 360f, rolledDamage, w.SustainWindow, 0, slot, new Color(0.55f, 1f, 0.72f));
             return;
         }
         if (w.Evolved && finisher)
         {
-            Vector3 center = transform.position + (Vector3)direction * w.MeleeReach * .6f;
+            Vector3 center = transform.position + (Vector3)direction * reach * .6f;
             CombatTelegraph.Sector(center, Vector2.right, 1.35f, 360f, new Color(.45f, .9f, 1f), .22f);
             EnemySpatialGrid.QueryCircle(center, 1.35f, targets);
             for (int i = 0; i < targets.Count; i++)
@@ -409,12 +428,12 @@ public class PlayerAutoAttack : MonoBehaviour
         }
         if (finisher && w.Choice == 3 && w.ThrustLevel > 0)
         {
-            PlayerMeleeSwing.SpawnThrust(transform, direction, w.MeleeReach * (1.6f + .2f * w.ThrustLevel),
+            PlayerMeleeSwing.SpawnThrust(transform, direction, reach * (1.6f + .2f * w.ThrustLevel),
                 .35f * w.Size, CombatNumbers.LegacyCeil(rolledDamage, 1.5f + .25f * w.ThrustLevel), w.SustainWindow, hitRoll.CriticalTier, slot);
             return;
         }
         float arc = finisher ? 360f : (w.SwordStyle == 1 ? 90f : 110f) + w.Caliber * 10f;
-        PlayerMeleeSwing.Spawn(transform, direction, w.MeleeReach, arc,
+        PlayerMeleeSwing.Spawn(transform, direction, reach, arc,
             finisher ? CombatNumbers.LegacyCeil(rolledDamage, 1.5f) : rolledDamage, w.SustainWindow, hitRoll.CriticalTier, slot);
     }
 

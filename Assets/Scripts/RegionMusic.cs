@@ -19,7 +19,7 @@ public sealed class RegionMusic : MonoBehaviour
         var p=GameObject.FindGameObjectWithTag("Player");
         if(p!=null){frontEnd=p.GetComponent<SurvivorFrontEnd>();attack=p.GetComponent<PlayerAutoAttack>();}
         AudioClip battle=stageOneBattle;
-        var sources=Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None);
+        var sources=Object.FindObjectsByType<AudioSource>();
         // Prefer the exact user-named clip, not any arbitrary looping ambience.
         if(battle==null&&legacyMusic!=null)battle=legacyMusic.clip;
         if(battle==null)battle=Resources.Load<AudioClip>("Expedition/Music/BattleLoop");

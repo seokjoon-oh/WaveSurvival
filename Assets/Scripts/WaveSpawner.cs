@@ -146,6 +146,10 @@ public class WaveSpawner : MonoBehaviour
 	private readonly List<EnemyChase> aliveEnemies = new List<EnemyChase>();
 
 	private int currentWave;
+    private bool isEndlessMode;
+    private int endlessWave;
+    private float autoStartTimer;
+    public bool IsEndlessMode => isEndlessMode;
 	private float waveStartedAt;
 	private bool isPreparing;
     private bool isCombatActive;
@@ -203,11 +207,20 @@ public class WaveSpawner : MonoBehaviour
 	{
         if (isInitialized) RefreshPreparationUI();
         var gm = GameManager.Instance;
-        if (IsPreparing && gm != null && !gm.IsGameplayBlocked &&
-            gm.LastUpgradeSelectionFrame != Time.frameCount && SurvivorInput.GetKeyDown(KeyCode.Space))
+        if (IsPreparing && gm != null && !gm.IsGameplayBlocked && gm.LastUpgradeSelectionFrame != Time.frameCount)
         {
-            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
-            StartNextWave();
+            if (SurvivorInput.GetKeyDown(KeyCode.Space))
+            {
+                if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+                StartNextWave();
+            }
+            else if (autoStartTimer > 0f)
+            {
+                autoStartTimer -= Time.deltaTime;
+                if (startWaveLabel != null)
+                    startWaveLabel.text = $"전투 시작 ({Mathf.CeilToInt(Mathf.Max(0f, autoStartTimer))}초)";
+                if (autoStartTimer <= 0f) StartNextWave();
+            }
         }
 		if (!isInitialized || !IsFinished || finishUIHandled) return;
 
@@ -255,7 +268,7 @@ public class WaveSpawner : MonoBehaviour
         if (startWaveButton.gameObject.activeSelf != visible)
             startWaveButton.gameObject.SetActive(visible);
         startWaveButton.interactable = visible;
-        if (startWaveLabel != null) startWaveLabel.text = "전투 시작";
+        if (startWaveLabel != null && autoStartTimer <= 0f) startWaveLabel.text = "전투 시작";
         if (buildHintText != null && buildHintText.gameObject != startWaveButton.gameObject)
             buildHintText.gameObject.SetActive(visible && showTurretHints);
     }
@@ -265,7 +278,9 @@ public class WaveSpawner : MonoBehaviour
 		if (IsFinished) return;
 		isPreparing = true;
         isCombatActive = false;
-		GameManager.Instance.SetPreparing(currentWave + 1, totalWaves);
+        autoStartTimer = 3.0f;
+        if (isEndlessMode) GameManager.Instance.SetEndlessWave(endlessWave + 1, true);
+        else GameManager.Instance.SetPreparing(currentWave + 1, totalWaves);
         RefreshPreparationUI();
 		RefreshTurretHint();
 	}
@@ -284,7 +299,7 @@ public class WaveSpawner : MonoBehaviour
 	public void StartNextWave()
 	{
 		if (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked) return;
-		if (!IsPreparing || currentWave >= totalWaves ||
+		if (!IsPreparing || (!isEndlessMode && currentWave >= totalWaves) ||
             (GameManager.Instance != null && GameManager.Instance.LastUpgradeSelectionFrame == Time.frameCount)) return;
 		if (spawnOutsideCamera && !TryOffscreenSpawn(out _))
 		{
@@ -298,9 +313,18 @@ public class WaveSpawner : MonoBehaviour
 		startWaveButton.gameObject.SetActive(false);
 		if (buildHintText != null) buildHintText.text = "";
 
-		currentWave++;
-		waveStartedAt = Time.time;
-		GameManager.Instance.SetWave(currentWave, totalWaves);
+		if (isEndlessMode)
+        {
+            endlessWave++;
+            waveStartedAt = Time.time;
+            GameManager.Instance.SetEndlessWave(endlessWave, false);
+        }
+        else
+        {
+            currentWave++;
+            waveStartedAt = Time.time;
+            GameManager.Instance.SetWave(currentWave, totalWaves);
+        }
 		StartCoroutine(RunWave());
 	}
 
@@ -310,8 +334,12 @@ public class WaveSpawner : MonoBehaviour
         if (gamble != null) yield return gamble.RevealForWave(regionIndex * 100 + currentWave);
         if (IsFinished) yield break;
         isCombatActive = true; waveStartedAt = Time.time;
-        string pattern = Pattern(currentWave - 1);
-        if (useTwoRegionCampaign) pattern = CombatFeedbackPolicy.SeparateCampaignBosses(pattern);
+        string pattern = isEndlessMode
+            ? (endlessWave % 2 == 0 ? "B" : "M") + Repeat("NDUVJ", Mathf.Min(22, 10 + endlessWave * 2)) + "EEE"
+            : Pattern(currentWave - 1);
+        if (useTwoRegionCampaign || isEndlessMode) pattern = CombatFeedbackPolicy.SeparateCampaignBosses(pattern);
+        if (player != null && (isEndlessMode || currentWave == 3 || currentWave == 5 || currentWave == 7))
+            FieldShrine.TrySpawn(player, regionIndex);
 		int enemyCount = pattern.Length;
 		Debug.Log($"Wave {currentWave}: {enemyCount} enemies ({pattern})");
 
@@ -332,6 +360,7 @@ public class WaveSpawner : MonoBehaviour
                 }
                 if (IsFinished) yield break;
                 EnemyProjectile.ClearAllActive();
+        FieldShrine.ClearAll();
                 var beforeBossXp = player.GetComponent<PlayerExperience>();
                 if (beforeBossXp != null)
                 {
@@ -385,6 +414,7 @@ public class WaveSpawner : MonoBehaviour
 		Debug.Log($"Wave {currentWave} completed / active play {Time.time - waveStartedAt:0.0}s");
         isCombatActive = false;
         EnemyProjectile.ClearAllActive();
+        FieldShrine.ClearAll();
 
         var xp = player != null ? player.GetComponent<PlayerExperience>() : null;
         if (xp != null)
@@ -399,7 +429,7 @@ public class WaveSpawner : MonoBehaviour
         if (xp == null && gamble != null) gamble.ClearWave();
         if (IsFinished) yield break;
 
-		if (currentWave >= totalWaves)
+		if (!isEndlessMode && currentWave >= totalWaves)
 		{
             if (useTwoRegionCampaign && regionIndex == 0)
             {
@@ -495,9 +525,10 @@ public class WaveSpawner : MonoBehaviour
             WaveTuning tuning = Tuning(Mathf.Clamp(currentWave - 1, 0, totalWaves - 1));
             float healthScale = kind == 'J' ? 1.8f : kind == 'U' ? 1.35f : kind == 'V' ? 1.1f : kind == 'D' ? 1.2f : kind == 'F' ? 1f : kind == 'H' ? 2f : kind == 'E' ? 4f : 1f;
             int baseHp = kind == 'B' ? CampaignBossHealth('B', regionIndex, finalBossHealth) : kind == 'M' ? CampaignBossHealth('M', regionIndex, finalBossHealth) : Mathf.CeilToInt(tuning.normalHealth * healthScale);
-            float difficultyScale = kind == 'B' ? (regionIndex == 0 ? 1.60f : 2.00f)
-                : kind == 'M' ? (regionIndex == 0 ? 1.40f : 1.65f)
-                : (regionIndex == 1 ? 1.45f : (currentWave >= 3 ? 1.25f : 1.0f));
+            float endlessScale = isEndlessMode ? Mathf.Pow(1.25f, endlessWave) : 1f;
+            float difficultyScale = (kind == 'B' ? (regionIndex == 0 ? 3.75f : 8.33f)
+                : kind == 'M' ? (regionIndex == 0 ? 2.50f : 7.21f)
+                : (regionIndex == 1 ? 2.65f : 1.65f)) * endlessScale;
             int health = Mathf.CeilToInt(baseHp * difficultyScale);
             int reward = kind == 'B' ? 30 : kind == 'M' ? 18 : kind == 'E' ? 8 : kind == 'H' ? 3 : (kind == 'D' || kind == 'U' || kind == 'J') ? 3 : (kind == 'F' || kind == 'V') ? 2 : 1;
             float speedScale = kind == 'B' ? 1f : tuning.speedMultiplier;
@@ -536,6 +567,21 @@ public class WaveSpawner : MonoBehaviour
         var e = SpawnEnemy(prefab, kind, spot);
         if (e != null) e.ConfigureEncounter(kind, regionIndex, false);
         return e;
+    }
+
+    public void BeginEndlessMode()
+    {
+        finishUIHandled = false;
+        isEndlessMode = true;
+        endlessWave = 0;
+        regionIndex = 1;
+        currentWave = totalWaves;
+        if (player != null)
+        {
+            var hp = player.GetComponent<PlayerHealth>();
+            if (hp != null) hp.Heal(hp.MaxHealth);
+        }
+        EnterPreparation();
     }
 
     public EnemyChase SpawnTrialEnemy(char kind = 'D')

@@ -57,7 +57,7 @@ public class PlayerMovement : MonoBehaviour
         {
             var enemy = live[i];
             if (enemy == null || !enemy.IsAlive) continue;
-            float minDist = 0.34f + enemy.CrowdRadius * 0.62f;
+            float minDist = 0.22f + enemy.CrowdRadius * 0.45f;
             Vector2 delta = playerPos - (Vector2)enemy.transform.position;
             float sqr = delta.sqrMagnitude;
             if (sqr >= minDist * minDist) continue;

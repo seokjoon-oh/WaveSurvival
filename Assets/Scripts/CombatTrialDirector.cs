@@ -42,10 +42,10 @@ public sealed class CombatTrialDirector : MonoBehaviour
         var c=ui.GetComponent<Canvas>();c.renderMode=RenderMode.ScreenSpaceOverlay;c.sortingOrder=46;
         var scaler=ui.GetComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;scaler.referenceResolution=new Vector2(1280,720);scaler.matchWidthOrHeight=.5f;
         var text=new GameObject("Trial Status",typeof(RectTransform));text.transform.SetParent(ui.transform,false);
-        label=text.AddComponent<TextMeshProUGUI>();label.font=SurvivorUIFont.Resolve(null);label.fontSize=21;
-        label.enableAutoSizing=true;label.fontSizeMin=15;label.fontSizeMax=21;label.color=new Color(.75f,1f,.82f);
+        label=text.AddComponent<TextMeshProUGUI>();label.font=SurvivorUIFont.Resolve(null);label.fontSize=17;
+        label.enableAutoSizing=true;label.fontSizeMin=12;label.fontSizeMax=17;label.color=new Color(.75f,1f,.82f);
         label.alignment=TextAlignmentOptions.Center;label.raycastTarget=false;
-        var r=label.rectTransform;r.anchorMin=new Vector2(.25f,.80f);r.anchorMax=new Vector2(.68f,.885f);r.offsetMin=r.offsetMax=Vector2.zero;
+        var r=label.rectTransform;r.anchorMin=new Vector2(.28f,.835f);r.anchorMax=new Vector2(.72f,.895f);r.offsetMin=r.offsetMax=Vector2.zero;
         var shadow=text.AddComponent<Shadow>();shadow.effectColor=Color.black;shadow.effectDistance=new Vector2(2,-2);
         MobileSafeArea.Attach(c);
     }

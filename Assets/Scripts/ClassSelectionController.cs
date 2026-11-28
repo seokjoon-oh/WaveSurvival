@@ -111,6 +111,7 @@ public class ClassSelectionController : MonoBehaviour
         visual.Configure(kind);
         attack.ConfigureClass(kind, definition);
         health.SetStartingHealth(definition.maxHealth);
+        if (kind == SurvivorClassKind.Knight) health.IncreaseShield(1);
         movement.SetStartingMoveSpeed(definition.moveSpeed);
         var xp = GetComponent<PlayerExperience>();
         if (xp != null && kind == SurvivorClassKind.Mage) xp.IncreaseExperienceBonus(25);
@@ -134,10 +135,7 @@ public class ClassSelectionController : MonoBehaviour
 
     private string KnightAbility()
     {
-        var passive = GetComponent<KnightSustain>();
-        if (passive == null) return "전방 자동 베기";
-        return "명중 시 " + (passive.BaseChance * 100f).ToString("0") + "% 확률로 체력 " + passive.HealAmount +
-            " 회복\n흡혈 대기 " + passive.Cooldown.ToString("0.#") + "초 · 연속 베기 포함 1회 판정";
+        return "강철 갑옷: 보호막 1 보유\n6초 비피격 시 보호막 자동 재생";
     }
     private string Description(SurvivorClassKind kind)
     {
@@ -166,7 +164,7 @@ public class ClassSelectionController : MonoBehaviour
         var label = rect.gameObject.AddComponent<TextMeshProUGUI>();
         label.font = uiFont;
         label.text = text;
-        label.color = Color.white;
+        SurvivorUITheme.ApplyTextShadow(label);
         label.alignment = TextAlignmentOptions.Center;
         label.enableAutoSizing = true;
         label.fontSizeMin = 14; label.fontSizeMax = size; label.fontSize = size;
@@ -192,7 +190,7 @@ public class ClassSelectionController : MonoBehaviour
         var panel = Rect("Choose Class", canvasRoot.transform, Vector2.zero, Vector2.one);
         selectionPanel = panel.gameObject;
         var background = panel.gameObject.AddComponent<Image>();
-        background.color = new Color(0.025f, 0.055f, 0.075f, 1f);
+        background.color = SurvivorUITheme.Backdrop;
         background.raycastTarget = true;
         Label(Rect("Title", panel, new Vector2(0.08f, 0.86f), new Vector2(0.92f, 0.98f)),
             "이번 전투의 직업을 선택하세요", 36);
@@ -206,8 +204,9 @@ public class ClassSelectionController : MonoBehaviour
             float bottom = i < 2 ? 0.49f : 0.11f;
             var card = Rect("Class Card " + i, panel, new Vector2(left, bottom), new Vector2(left + 0.40f, bottom + 0.35f));
             var picture = card.gameObject.AddComponent<Image>();
-            picture.color = kind == SurvivorClassKind.Knight ? new Color(0.28f, 0.26f, 0.15f) : kind == SurvivorClassKind.Archer ? new Color(0.13f, 0.28f, 0.19f) :
-                kind == SurvivorClassKind.Mage ? new Color(0.24f, 0.15f, 0.34f) : new Color(0.12f, 0.24f, 0.3f);
+            Color cTint = kind == SurvivorClassKind.Knight ? new Color(0.24f, 0.20f, 0.13f) : kind == SurvivorClassKind.Archer ? new Color(0.13f, 0.22f, 0.16f) :
+                kind == SurvivorClassKind.Mage ? new Color(0.21f, 0.13f, 0.27f) : new Color(0.14f, 0.18f, 0.24f);
+            SurvivorUITheme.ApplyCard(picture, cTint);
             var button = card.gameObject.AddComponent<Button>();
             button.targetGraphic = picture;
             int captured = i;

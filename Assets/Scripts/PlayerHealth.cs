@@ -12,6 +12,7 @@ public class PlayerHealth : MonoBehaviour
     public int DamageSequence { get; private set; }
     private float shieldRechargeAt,shieldTick;
     public void IncreaseShield(int amount) { if(amount<=0)return;ShieldCapacity+=amount;CurrentShield+=amount; }
+    public void RefillShield() { if (ShieldCapacity > 0 && CurrentHealth > 0) { CurrentShield = ShieldCapacity; shieldTick = 0f; } }
     private void Update()
     {
         if(CurrentHealth<=0 || CurrentShield>=ShieldCapacity || Time.time<shieldRechargeAt ||

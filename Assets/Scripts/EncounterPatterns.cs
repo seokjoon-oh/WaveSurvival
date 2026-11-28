@@ -1,7 +1,7 @@
 // Pure encounter policy. Dash variants have distinct, locked trajectories.
 public static class EncounterPatterns
 {
-    public enum Kind { Slash, Dash, Fan, Slam, Nova, Cross, ReturnDash, FlankDash, Leap, FlameZone, SpiralNova, StaggerSlam, ShockwaveRing, CrossBeam, RandomScatter }
+    public enum Kind { Slash, Dash, Fan, Slam, Nova, Cross, ReturnDash, FlankDash, Leap, FlameZone, SpiralNova, StaggerSlam, ShockwaveRing, CrossBeam, RandomScatter, MeteorRain, DoubleRing }
     public static bool IsDash(Kind kind) => kind == Kind.Dash || kind == Kind.ReturnDash || kind == Kind.FlankDash;
 
     public static Kind Choose(char role, int region, int cycle)
@@ -19,15 +19,15 @@ public static class EncounterPatterns
         {
             if (region == 0)
                 return cycle % 4 == 0 ? Kind.Dash : cycle % 4 == 1 ? Kind.RandomScatter : cycle % 4 == 2 ? Kind.ShockwaveRing : Kind.Cross;
-            return cycle % 4 == 0 ? Kind.FlankDash : cycle % 4 == 1 ? Kind.RandomScatter : cycle % 4 == 2 ? Kind.FlameZone : Kind.CrossBeam;
+            return cycle % 4 == 0 ? Kind.FlankDash : cycle % 4 == 1 ? Kind.MeteorRain : cycle % 4 == 2 ? Kind.FlameZone : Kind.CrossBeam;
         }
         if (region == 0)
             return cycle % 8 == 0 ? Kind.Dash : cycle % 8 == 1 ? Kind.Fan : cycle % 8 == 2 ? Kind.RandomScatter :
                 cycle % 8 == 3 ? Kind.SpiralNova : cycle % 8 == 4 ? Kind.ShockwaveRing : cycle % 8 == 5 ? Kind.CrossBeam :
                 cycle % 8 == 6 ? Kind.StaggerSlam : Kind.Slash;
-        return cycle % 8 == 0 ? Kind.ReturnDash : cycle % 8 == 1 ? Kind.Cross : cycle % 8 == 2 ? Kind.RandomScatter :
-            cycle % 8 == 3 ? Kind.FlameZone : cycle % 8 == 4 ? Kind.CrossBeam : cycle % 8 == 5 ? Kind.SpiralNova :
-            cycle % 8 == 6 ? Kind.ShockwaveRing : Kind.Leap;
+        return cycle % 8 == 0 ? Kind.ReturnDash : cycle % 8 == 1 ? Kind.Cross : cycle % 8 == 2 ? Kind.MeteorRain :
+            cycle % 8 == 3 ? Kind.FlameZone : cycle % 8 == 4 ? Kind.CrossBeam : cycle % 8 == 5 ? Kind.RandomScatter :
+            cycle % 8 == 6 ? Kind.DoubleRing : Kind.Leap;
     }
 
     public static int Repeats(char role, int region, Kind pattern, bool enraged)
@@ -38,6 +38,8 @@ public static class EncounterPatterns
         if (pattern == Kind.SpiralNova) return enraged ? 3 : 2;
         if (pattern == Kind.CrossBeam) return enraged ? 2 : 1;
         if (pattern == Kind.ShockwaveRing) return enraged ? 2 : 1;
+        if (pattern == Kind.DoubleRing) return 2;
+        if (pattern == Kind.MeteorRain) return enraged ? 2 : 1;
         if (pattern == Kind.FlameZone) return role == 'B' && enraged ? 2 : 1;
         if (pattern == Kind.Leap) return role == 'B' && enraged ? 2 : 1;
         if (role == 'B') return pattern == Kind.Dash ? (region == 1 ? 3 : 2) + (enraged ? 1 : 0) : region == 1 ? 2 : (enraged ? 2 : 1);
@@ -51,6 +53,8 @@ public static class EncounterPatterns
         if (pattern == Kind.Leap) return .88f;
         if (pattern == Kind.RandomScatter) return .68f;
         if (pattern == Kind.ShockwaveRing) return .90f;
+        if (pattern == Kind.DoubleRing) return .72f;
+        if (pattern == Kind.MeteorRain) return .88f;
         if (pattern == Kind.CrossBeam) return .85f;
         if (pattern == Kind.FlameZone) return .82f;
         if (pattern == Kind.StaggerSlam) return .70f;

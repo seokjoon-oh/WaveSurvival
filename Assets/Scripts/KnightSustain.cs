@@ -4,7 +4,7 @@ using UnityEngine;
 [RequireComponent(typeof(PlayerHealth), typeof(PlayerAutoAttack))]
 public class KnightSustain : MonoBehaviour
 {
-    [SerializeField, Range(0f, 1f)] private float lifeStealChance = 0.15f;
+    [SerializeField, Range(0f, 1f)] private float lifeStealChance = 0f;
     [SerializeField, Min(1)] private int healAmount = 1;
     [SerializeField, Min(0.1f)] private float recoveryCooldown = 4f;
     private PlayerHealth health;
@@ -48,6 +48,8 @@ public class KnightSustain : MonoBehaviour
     }
     private void TryRecover()
     {
+        // Lifesteal retired in favor of Iron Armor shield passive.
+        return;
         var gm = GameManager.Instance;
         if (attack == null || !attack.IsConfigured || attack.CurrentClass != SurvivorClassKind.Knight ||
             health == null || health.CurrentHealth <= 0 || health.CurrentHealth >= health.MaxHealth ||

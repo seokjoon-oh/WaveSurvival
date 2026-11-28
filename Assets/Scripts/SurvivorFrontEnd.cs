@@ -34,8 +34,6 @@ public class SurvivorFrontEnd : MonoBehaviour
         Button("일시정지", weaponHUD.transform, new Vector2(0.87f, 0.88f), new Vector2(0.98f, 0.96f),
             () => { if (GameManager.Instance != null) GameManager.Instance.PauseGame(); });
 
-        Button("스킬 설명",weaponHUD.transform,new Vector2(.018f,.785f),new Vector2(.13f,.83f),
-            ()=>{if(GameManager.Instance!=null){GameManager.Instance.PauseGame();ShowSkillDetails();}});
         titlePanel = Panel("Title");
         var titleFloor=Image(Rect("Stone Texture",titlePanel.transform,Vector2.zero,Vector2.one),new Color(.32f,.34f,.36f),false);
         titleFloor.sprite=ExpeditionArt.Cell("TerrainAtlas",2,2,0,0,6);titleFloor.type=UnityEngine.UI.Image.Type.Tiled;
