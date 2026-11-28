@@ -730,9 +730,13 @@ public class LevelUpController : MonoBehaviour
 
     private void BuildReplaceConfirmPanel(RectTransform parent)
     {
-        var panel = MakeRect("Replace Confirm Panel", parent, new Vector2(.18f, .14f), new Vector2(.82f, .86f));
-        replaceConfirmPanel = panel.gameObject;
-        MakeImage(panel, new Color(.04f, .06f, .09f, .98f), true);
+        var backdrop = MakeRect("Replace Confirm Backdrop", parent, Vector2.zero, Vector2.one);
+        replaceConfirmPanel = backdrop.gameObject;
+        MakeImage(backdrop, new Color(0f, 0f, 0f, .82f), true);
+        var border = MakeRect("Replace Confirm Border", backdrop, new Vector2(.175f, .135f), new Vector2(.825f, .865f));
+        MakeImage(border, new Color(.62f, .51f, .30f, 1f), false);
+        var panel = MakeRect("Replace Confirm Panel", backdrop, new Vector2(.18f, .14f), new Vector2(.82f, .86f));
+        MakeImage(panel, new Color(.05f, .07f, .10f, 1f), true);
         replaceCompareText = MakeText(MakeRect("Compare", panel, new Vector2(.05f, .56f), new Vector2(.95f, .94f)), 21, TextAlignmentOptions.TopLeft, 14);
         for (int i = 0; i < PlayerAutoAttack.MaxWeapons; i++)
         {

@@ -153,19 +153,48 @@ public class GameManager : MonoBehaviour
 
 		if (pausePanel != null) pausePanel.SetActive(false);
 
-		if (resultText != null)
+		if (resultPanel != null)
 		{
-            string header = cleared ? "<b>CLEAR!</b>" : "<b>GAME OVER</b>";
-            var attack = playerHealth != null ? playerHealth.GetComponent<PlayerAutoAttack>() : Object.FindAnyObjectByType<PlayerAutoAttack>();
-            string summary = attack != null && attack.IsConfigured ? "\n\n<size=65%>" + attack.BuildRunSummaryReport() + "</size>" : "";
-            resultText.enableAutoSizing = true;
-            resultText.fontSizeMin = 14;
-            resultText.text = header + summary;
+            resultPanel.SetActive(true);
+            LayoutResultPanel();
 		}
 
-		if (resultPanel != null) resultPanel.SetActive(true);
+		if (resultText != null)
+		{
+            string header = cleared ? "<size=140%><color=#7FFFA0><b>CLEAR!</b></color></size>" : "<size=140%><color=#F08C84><b>GAME OVER</b></color></size>";
+            var attack = playerHealth != null ? playerHealth.GetComponent<PlayerAutoAttack>() : Object.FindAnyObjectByType<PlayerAutoAttack>();
+            string summary = attack != null && attack.IsConfigured ? "\n\n<size=78%>" + attack.BuildRunSummaryReport() + "</size>" : "";
+            resultText.enableAutoSizing = true;
+            resultText.fontSizeMin = 16;
+            resultText.fontSizeMax = 28;
+            resultText.alignment = TextAlignmentOptions.Center;
+            resultText.text = header + summary;
+		}
 		Time.timeScale = 0f;
 	}
+
+    private bool resultLayoutApplied;
+    private void LayoutResultPanel()
+    {
+        if (resultLayoutApplied || resultPanel == null) return;
+        resultLayoutApplied = true;
+        var panelImg = resultPanel.GetComponent<UnityEngine.UI.Image>();
+        if (panelImg != null) panelImg.color = new Color(0.02f, 0.035f, 0.055f, 0.90f);
+        if (resultText != null)
+        {
+            var r = resultText.rectTransform;
+            r.anchorMin = new Vector2(0.18f, 0.36f);
+            r.anchorMax = new Vector2(0.82f, 0.88f);
+            r.offsetMin = r.offsetMax = Vector2.zero;
+        }
+        var restartBtn = resultPanel.GetComponentInChildren<UnityEngine.UI.Button>(true);
+        if (restartBtn != null && restartBtn.transform is RectTransform btnRect)
+        {
+            btnRect.anchorMin = new Vector2(0.36f, 0.16f);
+            btnRect.anchorMax = new Vector2(0.64f, 0.29f);
+            btnRect.offsetMin = btnRect.offsetMax = Vector2.zero;
+        }
+    }
 
 	public void RestartGame()
 	{
