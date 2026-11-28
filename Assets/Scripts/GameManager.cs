@@ -262,10 +262,28 @@ public class GameManager : MonoBehaviour
             if (showRankSubmit)
             {
                 rankSubmitted = false;
-                if (rankNameInput != null) rankNameInput.text = EndlessLeaderboard.SavedNickname;
-                if (rankSubmitBtn != null) rankSubmitBtn.interactable = true;
+                string savedNick = PlayerPrefs.GetString("WaveSurvival.PlayerNickname", "");
+                bool hasCustomNick = !string.IsNullOrWhiteSpace(savedNick) && savedNick != "모험가";
+                if (rankNameInput != null)
+                {
+                    rankNameInput.text = hasCustomNick ? savedNick : "";
+                    rankNameInput.gameObject.SetActive(!hasCustomNick);
+                }
+                if (rankSubmitBtn != null)
+                {
+                    rankSubmitBtn.interactable = true;
+                    rankSubmitBtn.gameObject.SetActive(!hasCustomNick);
+                }
                 int ew = WaveSpawner.Active != null ? WaveSpawner.Active.EndlessWave : 1;
-                if (rankStatusLabel != null) rankStatusLabel.text = $"<color=#FFD27D>무한 균열 WAVE {ew} 기록을 랭킹에 남기세요!</color>";
+                if (hasCustomNick)
+                {
+                    if (rankStatusLabel != null) rankStatusLabel.text = "<color=#C8C0B4>무한 모드 기록을 랭킹에 자동 등록 중...</color>";
+                    OnClickSubmitRank();
+                }
+                else
+                {
+                    if (rankStatusLabel != null) rankStatusLabel.text = $"<color=#FFD27D>무한 균열 WAVE {ew} 기록을 랭킹에 남기세요!</color>";
+                }
             }
         }
     }
@@ -360,12 +378,15 @@ public class GameManager : MonoBehaviour
         string cls = attack != null ? SurvivorClassDefinition.ClassName(attack.CurrentClass) : "모험가";
         int ew = WaveSpawner.Active != null ? WaveSpawner.Active.EndlessWave : 1;
         int secs = attack != null ? Mathf.Max(1, Mathf.RoundToInt(Time.time - attack.RunStartedAt)) : 1;
-        string nick = rankNameInput != null ? rankNameInput.text : EndlessLeaderboard.SavedNickname;
+        string nick = (rankNameInput != null && !string.IsNullOrWhiteSpace(rankNameInput.text)) ? rankNameInput.text : EndlessLeaderboard.SavedNickname;
         long totalDmg = attack != null ? attack.TotalDamageDealt : 0L;
+        string tagged = EndlessLeaderboard.FormatTaggedName(nick);
         EndlessLeaderboard.Submit(this, nick, cls, ew, secs, (ok, msg) =>
         {
             if (rankStatusLabel != null)
-                rankStatusLabel.text = (ok ? "<color=#7FFFA0>" : "<color=#F0A29B>") + msg + "</color>";
+                rankStatusLabel.text = ok
+                    ? $"<color=#7FFFA0>✓ {tagged} · 무한 {ew}웨이브 기록이 등록되었습니다!</color>"
+                    : "<color=#F0A29B>" + msg + "</color>";
         }, totalDmg);
     }
 
