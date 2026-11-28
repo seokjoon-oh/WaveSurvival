@@ -308,7 +308,7 @@ public class GameManager : MonoBehaviour
         phGo.transform.SetParent(vpGo.transform, false);
         var phr = (RectTransform)phGo.transform; phr.anchorMin = Vector2.zero; phr.anchorMax = Vector2.one; phr.offsetMin = phr.offsetMax = Vector2.zero;
         var ph = phGo.AddComponent<TextMeshProUGUI>();
-        ph.font = uiFont; ph.fontSize = 20; ph.text = "닉네임 입력 (최대 12자)"; ph.color = new Color(0.65f, 0.62f, 0.58f, 0.8f); ph.alignment = TextAlignmentOptions.MidlineLeft;
+        ph.font = uiFont; ph.fontSize = 20; ph.text = $"닉네임 (최대 7자 · #{EndlessLeaderboard.DeviceTag})"; ph.color = new Color(0.65f, 0.62f, 0.58f, 0.8f); ph.alignment = TextAlignmentOptions.MidlineLeft;
 
         var txGo = new GameObject("Text", typeof(RectTransform));
         txGo.transform.SetParent(vpGo.transform, false);
@@ -326,7 +326,11 @@ public class GameManager : MonoBehaviour
         rankNameInput.caretWidth = 2;
         rankNameInput.caretBlinkRate = 0.85f;
         rankNameInput.selectionColor = new Color(0.35f, 0.72f, 1f, 0.35f);
-        rankNameInput.characterLimit = 12;
+        rankNameInput.characterLimit = 7;
+        rankNameInput.enabled = false;
+        rankNameInput.enabled = true;
+        rankNameInput.onSelect.AddListener(_ => { if (inBg != null) inBg.color = new Color(0.20f, 0.17f, 0.12f, 0.98f); });
+        rankNameInput.onDeselect.AddListener(_ => { if (inBg != null) inBg.color = SurvivorUITheme.StonePanel; });
 
         // Submit button
         var bGo = new GameObject("Submit Rank Button", typeof(RectTransform));

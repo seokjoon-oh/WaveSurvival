@@ -12,11 +12,12 @@ public static class EndlessLeaderboard
 {
     // === 온라인 랭킹 연동 설정 (Supabase Project Settings -> API 에서 복사해 붙여넣으세요) ===
     public const string SupabaseUrl = "https://fbkxlwewffplwqcpsmcu.supabase.co";
-    public const string SupabaseAnonKey = "";  // 여기에 복사한 sb_publishable_... 키 붙여넣기
+    public const string SupabaseAnonKey = "sb_publishable_OsuPu9R_Eu2dLKWm5sHlCg_9iaFST_C";  // 여기에 복사한 sb_publishable_... 키 붙여넣기
     private const string TableName = "endless_leaderboard";
 
     private const string LocalListKey = "WaveSurvival.EndlessLeaderboard.V1";
     private const string NicknameKey = "WaveSurvival.PlayerNickname";
+    private const string DeviceTagKey = "WaveSurvival.DeviceTag";
 
     public static bool IsOnlineConfigured =>
         !string.IsNullOrWhiteSpace(SupabaseUrl) && !string.IsNullOrWhiteSpace(SupabaseAnonKey);
@@ -31,6 +32,23 @@ public static class EndlessLeaderboard
             PlayerPrefs.Save();
         }
     }
+
+    public static string DeviceTag
+    {
+        get
+        {
+            string tag = PlayerPrefs.GetString(DeviceTagKey, "");
+            if (tag.Length != 4)
+            {
+                tag = UnityEngine.Random.Range(1000, 10000).ToString();
+                PlayerPrefs.SetString(DeviceTagKey, tag);
+                PlayerPrefs.Save();
+            }
+            return tag;
+        }
+    }
+
+    public static string FormatTaggedName(string raw) => SanitizeName(raw) + "#" + DeviceTag;
 
     [Serializable]
     public class Entry
@@ -51,9 +69,9 @@ public static class EndlessLeaderboard
     public static string SanitizeName(string raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return "모험가";
-        string trimmed = raw.Trim().Replace("\n", "").Replace("\r", "").Replace("\"", "").Replace("\\", "");
+        string trimmed = raw.Trim().Replace("\n", "").Replace("\r", "").Replace("\"", "").Replace("\\", "").Replace("#", "");
         if (trimmed.Length == 0) return "모험가";
-        return trimmed.Length > 12 ? trimmed.Substring(0, 12) : trimmed;
+        return trimmed.Length > 7 ? trimmed.Substring(0, 7) : trimmed;
     }
 
     public static List<Entry> LoadLocal()
@@ -115,10 +133,11 @@ public static class EndlessLeaderboard
         long dmg = totalDamage < 0 ? 0 : totalDamage;
         string cleanName = SanitizeName(playerName);
         SavedNickname = cleanName;
+        string taggedName = FormatTaggedName(cleanName);
 
         var entry = new Entry
         {
-            player_name = cleanName,
+            player_name = taggedName,
             class_name = string.IsNullOrEmpty(className) ? "모험가" : className,
             endless_wave = wave,
             total_damage = dmg,

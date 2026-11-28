@@ -131,7 +131,7 @@ public class SurvivorFrontEnd : MonoBehaviour
     private void BuildTitleNicknameBox(Transform parent)
     {
         var hint = Label("Nickname Hint", parent, new Vector2(0.31f, 0.545f), new Vector2(0.65f, 0.595f),
-            "<color=#D8CFC0>닉네임을 입력하면 무한 모드 기록을 남길 수 있습니다 (선택)</color>", 14);
+            $"<color=#D8CFC0>닉네임 입력 시 내 태그(#{EndlessLeaderboard.DeviceTag})가 자동 부여됩니다 (선택)</color>", 14);
         hint.alignment = TextAlignmentOptions.Center;
 
         var inRect = Rect("Title Nickname Input", parent, new Vector2(0.33f, 0.475f), new Vector2(0.63f, 0.54f));
@@ -143,7 +143,7 @@ public class SurvivorFrontEnd : MonoBehaviour
 
         var phRect = Rect("Placeholder", vp, Vector2.zero, Vector2.one);
         var ph = phRect.gameObject.AddComponent<TextMeshProUGUI>();
-        ph.font = font; ph.fontSize = 18; ph.text = "닉네임 입력 (최대 12자)";
+        ph.font = font; ph.fontSize = 18; ph.text = "닉네임 입력 (최대 7자)";
         ph.color = new Color(0.65f, 0.62f, 0.58f, 0.8f); ph.alignment = TextAlignmentOptions.Center;
 
         var txRect = Rect("Text", vp, Vector2.zero, Vector2.one);
@@ -160,9 +160,13 @@ public class SurvivorFrontEnd : MonoBehaviour
         titleNicknameInput.caretWidth = 2;
         titleNicknameInput.caretBlinkRate = 0.85f;
         titleNicknameInput.selectionColor = new Color(0.35f, 0.72f, 1f, 0.35f);
-        titleNicknameInput.characterLimit = 12;
+        titleNicknameInput.characterLimit = 7;
+        titleNicknameInput.enabled = false;
+        titleNicknameInput.enabled = true;
         string saved = EndlessLeaderboard.SavedNickname;
         if (saved != "모험가") titleNicknameInput.text = saved;
+        titleNicknameInput.onSelect.AddListener(_ => { if (inBg != null) inBg.color = new Color(0.20f, 0.17f, 0.12f, 0.98f); });
+        titleNicknameInput.onDeselect.AddListener(_ => { if (inBg != null) inBg.color = SurvivorUITheme.StonePanel; });
         titleNicknameInput.onEndEdit.AddListener(v => { if (!string.IsNullOrWhiteSpace(v)) EndlessLeaderboard.SavedNickname = v; });
     }
 

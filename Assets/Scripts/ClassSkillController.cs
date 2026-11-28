@@ -84,7 +84,7 @@ public class ClassSkillController : MonoBehaviour
     }
     public void RecordMeleeHit()
     {
-        if (Alive && Unblocked && IsCombatActive && attack.CurrentClass == SurvivorClassKind.Knight) AddCharge(10f / Mathf.Max(1, attack.CompatibleWeaponCount));
+        if (Alive && Unblocked && IsCombatActive && attack.CurrentClass == SurvivorClassKind.Knight) AddCharge(3.5f / Mathf.Max(1, attack.CompatibleWeaponCount));
     }
     public void CollectArrow()
     {
