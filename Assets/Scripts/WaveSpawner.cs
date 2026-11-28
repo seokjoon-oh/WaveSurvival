@@ -141,6 +141,7 @@ public class WaveSpawner : MonoBehaviour
 	private float waveStartedAt;
 	private bool isPreparing;
     private bool isCombatActive;
+    public bool FinalBossIncoming { get; private set; }
     public bool IsCombatActive => isInitialized && isCombatActive && !IsFinished;
 	private bool isInitialized;
 	private bool finishUIHandled;
@@ -225,6 +226,7 @@ public class WaveSpawner : MonoBehaviour
         isCombatActive = false;
 
 		StopAllCoroutines();
+        FinalBossIncoming=false;
 
 		startWaveButton.interactable = false;
 		startWaveButton.gameObject.SetActive(false);
@@ -372,6 +374,7 @@ public class WaveSpawner : MonoBehaviour
         if(IsFinished)yield break;
         isCombatActive=true;waveStartedAt=Time.time;
         string pattern = Pattern(currentWave - 1);
+        if(useTwoRegionCampaign)pattern=CombatFeedbackPolicy.SeparateFinalBoss(pattern);
 		int enemyCount = pattern.Length;
 		Debug.Log($"Wave {currentWave}: {enemyCount} enemies ({pattern})");
 
@@ -384,6 +387,36 @@ public class WaveSpawner : MonoBehaviour
 
 			while (!IsFinished && GameManager.Instance.IsGameplayBlocked) yield return null;
 			if (IsFinished) yield break;
+            if(useTwoRegionCampaign && pattern[i]=='B')
+            {
+                // Keep the same wave/reward/gamble identity; only split its encounter phases.
+                while(!IsFinished)
+                {
+                    aliveEnemies.RemoveAll(e=>e==null || !e.IsAlive);
+                    if(!GameManager.Instance.IsGameplayBlocked && aliveEnemies.Count==0)break;
+                    yield return null;
+                }
+                if(IsFinished)yield break;
+                foreach(var shot in Object.FindObjectsByType<EnemyProjectile>(FindObjectsSortMode.None))Destroy(shot.gameObject);
+                var beforeBossXp=player.GetComponent<PlayerExperience>();
+                if(beforeBossXp!=null)
+                {
+                    beforeBossXp.SetWaveCollection(true);ExperienceGem.AttractAll(beforeBossXp);
+                    while(!IsFinished && ExperienceGem.HasUncollected(beforeBossXp))yield return null;
+                    beforeBossXp.SetWaveCollection(false);
+                    while(!IsFinished && (beforeBossXp.PendingUpgrades>0 || GameManager.Instance.IsGameplayBlocked))yield return null;
+                }
+                if(IsFinished)yield break;
+                FinalBossIncoming=true;
+                float intro=2f;
+                while(!IsFinished && intro>0f)
+                {
+                    if(!GameManager.Instance.IsGameplayBlocked)intro-=Time.deltaTime;
+                    yield return null;
+                }
+                FinalBossIncoming=false;
+                if(IsFinished)yield break;
+            }
 			if (!SpawnEnemy(PrefabFor(pattern[i]), pattern[i]))
 			{
 				// Never count an enemy that could not spawn as defeated.
@@ -619,4 +652,5 @@ public class WaveSpawner : MonoBehaviour
 		return false;
 	}
 }
+
 

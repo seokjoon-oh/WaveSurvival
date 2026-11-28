@@ -7,8 +7,8 @@ using UnityEngine;
 public class EnemyCrowdSeparation : MonoBehaviour
 {
     [SerializeField] private bool enableSeparation = true;
-    [SerializeField, Min(0f)] private float separationStrength = 12f;
-    [SerializeField, Min(0f)] private float maxPushSpeed = 4f;
+    [SerializeField, Min(0f)] private float separationStrength = 18f;
+    [SerializeField, Min(0f)] private float maxPushSpeed = 5f;
     private readonly List<EnemyChase> enemies = new List<EnemyChase>();
     private readonly List<Vector2> positions = new List<Vector2>();
     private readonly List<Vector2> pushes = new List<Vector2>();
@@ -90,7 +90,8 @@ public class EnemyCrowdSeparation : MonoBehaviour
             Vector3 position = enemies[i].transform.position + (Vector3)step;
             if (WorldBounds2D.Active != null)
                 position = WorldBounds2D.Active.Clamp(position, enemies[i].CrowdRadius);
-            enemies[i].transform.position = position;
+            enemies[i].transform.position = TerrainCollision.Move(enemies[i].transform.position, position, enemies[i].CrowdRadius);
         }
     }
 }
+

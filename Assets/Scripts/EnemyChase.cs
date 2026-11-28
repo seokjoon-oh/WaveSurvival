@@ -26,7 +26,7 @@ public class EnemyChase : MonoBehaviour
     public float MoveSpeed => moveSpeed;
     public void EnablePatternMotor(EnemyCombatPattern motor) { patternMotor = motor; specialMotor = true; }
 	public float CrowdRadius => isBoss ? Mathf.Max(0.9f, crowdRadius) : Mathf.Max(0.1f, crowdRadius);
-	public bool CanReceiveSeparation => IsAlive && (expeditionMotor == null ? !isBoss : !expeditionMotor.IsWinding) &&
+	public bool CanReceiveSeparation => IsAlive && (expeditionMotor == null ? !isBoss : expeditionMotor.CanReceiveCrowdPush) &&
 		(batMotor == null || !batMotor.enabled || batMotor.CanReceiveSeparation) &&
         (patternMotor == null || !patternMotor.enabled || patternMotor.CanReceiveSeparation);
 
@@ -67,6 +67,7 @@ public class EnemyChase : MonoBehaviour
     public void UseExpeditionMotor(bool boss)
     {
         specialMotor=true; isBoss=boss; expeditionMotor=GetComponent<ExpeditionEnemyMotor>();
+        if(boss) moveSpeed=CombatFeedbackPolicy.BossCruiseSpeed(EncounterRegion);
         if(boss)BossHealthHUD.Register(this);
     }
 	private void Awake()
@@ -189,4 +190,5 @@ public class EnemyChase : MonoBehaviour
 		Destroy(gameObject);
 	}
 }
+
 

@@ -32,6 +32,7 @@ public static class CombatStatsSummary
             var k=player.GetComponent<KnightSustain>();
             if(k!=null)b.Append("\n현재 ").Append((k.Chance*100).ToString("0")).Append("% · ").Append(k.HealAmount).Append(" 회복\n회복 간격 ").Append(k.Cooldown.ToString("0.#")).Append("초");
         }
+        if(a.Skills!=null)b.Append("\n\n").Append(a.Skills.BriefDescription);
         return b.ToString();
     }
     public static string Weapons(PlayerAutoAttack a)
@@ -42,3 +43,4 @@ public static class CombatStatsSummary
         return b.ToString();
     }
 }
+

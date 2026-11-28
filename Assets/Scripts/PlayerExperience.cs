@@ -29,7 +29,7 @@ public class PlayerExperience : MonoBehaviour
     }
     public bool IsCollectingWaveExperience { get; private set; }
     public void SetWaveCollection(bool active) { IsCollectingWaveExperience = active; Changed?.Invoke(); }
-    public float PickupRadius => Mathf.Max(.3f, pickupRadius * Mathf.Clamp(basePickupRadiusScale, .3f, 1f))
+    public float PickupRadius => Mathf.Max(CombatFeedbackPolicy.MinimumPickupRadius, pickupRadius * Mathf.Clamp(basePickupRadiusScale, .3f, 1f))
         + pickupRadiusBonus;
     public int RequiredExperience => (int)Math.Min(int.MaxValue,
         (long)Mathf.Max(1, firstLevelExperience) + (long)(Level - 1) * Mathf.Max(1, experienceIncreasePerLevel));
@@ -83,3 +83,4 @@ public class PlayerExperience : MonoBehaviour
     }
 #endif
 }
+

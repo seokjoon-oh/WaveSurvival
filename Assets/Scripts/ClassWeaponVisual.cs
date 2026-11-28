@@ -59,18 +59,43 @@ public class ClassWeaponVisual : MonoBehaviour
         // Display size stays readable while actual attack size grows without an upgrade cap.
         held.color=w.Evolved?new Color(.7f,1f,1f):Color.white;
     }
+    // Coordinates in the atlas cell, measured from its bottom-left corner.
+    // Align the actual grip with the glove, not the transparent cell's centre.
+    private static Vector2 BowGrip(int choice)
+    {
+        if(choice==1)return new Vector2(.36f,.46f);
+        if(choice==2)return new Vector2(.42f,.46f);
+        return new Vector2(.39f,.49f);
+    }
+    private static Vector2 GlovePoint(SurvivorClassKind kind)
+    {
+        if(kind==SurvivorClassKind.Archer)return new Vector2(.68f,.45f);
+        if(kind==SurvivorClassKind.Mage)return new Vector2(.66f,.47f);
+        if(kind==SurvivorClassKind.Knight)return new Vector2(.635f,.495f);
+        return new Vector2(.68f,.485f);
+    }
+    private static Vector3 SpritePoint(SpriteRenderer renderer,Vector2 point)
+    {
+        var sprite=renderer.sprite;
+        Vector3 local=new Vector3((point.x*sprite.rect.width-sprite.pivot.x)/sprite.pixelsPerUnit,
+            (point.y*sprite.rect.height-sprite.pivot.y)/sprite.pixelsPerUnit,0);
+        if(renderer.flipX)local.x=-local.x;
+        if(renderer.flipY)local.y=-local.y;
+        return local;
+    }
     private void LateUpdate()
     {
         if(!configured||bodyRenderer==null)return;
         RefreshHeld();
         var gm=GameManager.Instance;
-        if(gm!=null && gm.IsGameplayBlocked){previousPosition=transform.position;return;}
+        bool blocked=gm!=null && gm.IsGameplayBlocked;
+        if(blocked)previousPosition=transform.position;
         Vector2 aim=facing.Direction;
         if(Mathf.Abs(aim.x)>.05f)bodyRenderer.flipX=aim.x<0;
         bool moving=(transform.position-previousPosition).sqrMagnitude>.000001f;
         previousPosition=transform.position;
-        if(moving)walkPhase+=Time.deltaTime*13f;
-        recoil=Mathf.Max(0,recoil-Time.deltaTime);
+        if(moving && !blocked)walkPhase+=Time.deltaTime*13f;
+        if(!blocked)recoil=Mathf.Max(0,recoil-Time.deltaTime);
         Vector3 bob=Vector3.up*(moving?Mathf.Abs(Mathf.Sin(walkPhase))*.045f:0f);
         if(bodyRenderer.transform!=transform)
             bodyRenderer.transform.localPosition=restPosition+bob-(Vector3)recoilDirection*(recoil/.12f)*.035f;
@@ -82,10 +107,18 @@ public class ClassWeaponVisual : MonoBehaviour
         float size=displayed.Kind==SurvivorClassKind.Gunner?.72f:.90f;
         held.transform.localScale=new Vector3(size/Mathf.Max(.001f,Mathf.Abs(scale.x)),size/Mathf.Max(.001f,Mathf.Abs(scale.y)),1);
         // Bow's firing axis is perpendicular to the bow's long axis.
-        float spriteAngle=displayed.Kind==SurvivorClassKind.Archer && displayed.Choice!=3?-35f:
-            displayed.Kind==SurvivorClassKind.Gunner?(displayed.Choice==0?30f:displayed.Choice==3?32f:42f):45f;
+        float spriteAngle=CombatFeedbackPolicy.HeldSpriteAngle(displayed.Kind,displayed.Choice);
         held.flipY=left;
         held.transform.rotation=Quaternion.Euler(0,0,Mathf.Atan2(aim.y,aim.x)*Mathf.Rad2Deg-(left?-spriteAngle:spriteAngle));
+        if(displayed.Kind==SurvivorClassKind.Archer && displayed.Choice!=3 &&
+            held.sprite!=null && bodyRenderer.sprite!=null)
+        {
+            Vector3 glove=bodyRenderer.transform.TransformPoint(SpritePoint(bodyRenderer,GlovePoint(attack.CurrentClass)));
+            Vector3 gripOffset=held.transform.TransformVector(SpritePoint(held,BowGrip(displayed.Choice)));
+            // Recompute after rotation/scale/mirroring. Body recoil and bob already move the glove.
+            held.transform.position=glove-gripOffset;
+        }
         held.sortingOrder=aim.y>.35f?14:17;
     }
 }
+

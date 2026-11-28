@@ -30,6 +30,27 @@ public class ClassSkillController : MonoBehaviour
         ? Mathf.Clamp(gunnerBurstIntervalScale, .3f, 1f) : 1f;
     public float ExtraLifeStealChance => Alive && attack.CurrentClass == SurvivorClassKind.Knight && activeRemaining > 0f
         ? Mathf.Clamp01(knightExtraLifeStealChance) : 0f;
+    public string Description
+    {
+        get
+        {
+            var kind=attack!=null?attack.CurrentClass:SurvivorClassKind.Gunner;
+            string effect=kind==SurvivorClassKind.Knight ? knightDuration.ToString("0.#")+"초간 흡혈 확률 +"+(knightExtraLifeStealChance*100).ToString("0.#")+"%p" :
+                kind==SurvivorClassKind.Gunner ? gunnerDuration.ToString("0.#")+"초간 공격 간격 "+(Mathf.Clamp(gunnerBurstIntervalScale,.3f,1f)*100).ToString("0")+"%로 감소" :
+                kind==SurvivorClassKind.Archer ? "화살 5발씩 3회 연속 발사 · 최소 3명 관통" :
+                "대상 위치에 범위 폭발 · 사용 무기 피해의 5배";
+            string charge=kind==SurvivorClassKind.Knight ? "검으로 적 명중" : kind==SurvivorClassKind.Archer ? "화살 명중과 회수 화살 획득" :
+                kind==SurvivorClassKind.Mage ? "경험치 획득과 전투 시간 경과" : "총알 명중";
+            return "<b>"+SkillName+"</b>\n"+effect+"\n충전: "+charge+
+                "\n게이지 100%일 때 R 또는 스킬 버튼으로 사용"+
+                ((kind==SurvivorClassKind.Archer || kind==SurvivorClassKind.Mage)?"\n사거리 안에 공격할 적이 있어야 사용 가능":"")+
+                "\n충전 강화: 기본 충전량의 "+(ChargeMultiplier*100).ToString("0")+"%";
+        }
+    }
+    public string BriefDescription
+    {
+        get { var lines=Description.Split('\n');return string.Join("\n",lines,0,Mathf.Min(3,lines.Length)); }
+    }
     public string SkillName => NameFor(attack != null ? attack.CurrentClass : SurvivorClassKind.Gunner);
     public static string NameFor(SurvivorClassKind kind) => kind == SurvivorClassKind.Knight ? "혈기 폭발" :
         kind == SurvivorClassKind.Archer ? "화살 폭풍" : kind == SurvivorClassKind.Mage ? "마력 해방" : "과충전";
@@ -151,3 +172,4 @@ public class ClassSkillController : MonoBehaviour
         activeRemaining = 0f; volleysLeft = 0; RecoverableArrow.ClearFor(this);
     }
 }
+

@@ -34,6 +34,8 @@ public class SurvivorFrontEnd : MonoBehaviour
         Button("일시정지", weaponHUD.transform, new Vector2(0.87f, 0.88f), new Vector2(0.98f, 0.96f),
             () => { if (GameManager.Instance != null) GameManager.Instance.PauseGame(); });
 
+        Button("스킬 설명",weaponHUD.transform,new Vector2(.018f,.785f),new Vector2(.13f,.83f),
+            ()=>{if(GameManager.Instance!=null){GameManager.Instance.PauseGame();ShowSkillDetails();}});
         titlePanel = Panel("Title");
         var titleFloor=Image(Rect("Stone Texture",titlePanel.transform,Vector2.zero,Vector2.one),new Color(.32f,.34f,.36f),false);
         titleFloor.sprite=ExpeditionArt.Cell("TerrainAtlas",2,2,0,0,6);titleFloor.type=UnityEngine.UI.Image.Type.Tiled;
@@ -57,7 +59,8 @@ public class SurvivorFrontEnd : MonoBehaviour
         Button("조작법",pausePanel.transform,new Vector2(.651f,.12f),new Vector2(.811f,.21f),ShowControls);
         Button("처음 화면으로",pausePanel.transform,new Vector2(.819f,.12f),new Vector2(.979f,.21f),
             ()=>{if(GameManager.Instance!=null)GameManager.Instance.RestartGame();});
-        Label("Hint",pausePanel.transform,new Vector2(.1f,.025f),new Vector2(.9f,.085f),
+        Button("스킬 설명",pausePanel.transform,new Vector2(.315f,.025f),new Vector2(.475f,.085f),ShowSkillDetails);
+        Label("Hint",pausePanel.transform,new Vector2(.49f,.025f),new Vector2(.98f,.085f),
             "처음 화면으로 돌아가면 이번 전투의 진행 상황은 초기화됩니다.",18);
         pausePanel.SetActive(false);
         if (GameManager.Instance != null) GameManager.Instance.ConfigurePausePanel(pausePanel);
@@ -107,6 +110,13 @@ public class SurvivorFrontEnd : MonoBehaviour
         detailsPanel = Panel("Details");
         Label("Heading", detailsPanel.transform, new Vector2(0.1f, 0.73f), new Vector2(0.9f, 0.86f), heading, 40);
         Button("돌아가기", detailsPanel.transform, new Vector2(0.38f, 0.13f), new Vector2(0.62f, 0.23f), CloseDetails);
+    }
+    private void ShowSkillDetails()
+    {
+        if(attack==null || attack.Skills==null)return;
+        NewDetails("직업 스킬");
+        var description=Label("Skill Description",detailsPanel.transform,new Vector2(.15f,.29f),new Vector2(.85f,.70f),attack.Skills.Description,25);
+        description.alignment=TextAlignmentOptions.MidlineLeft;
     }
     private void ShowControls()
     {
@@ -184,3 +194,4 @@ public class SurvivorFrontEnd : MonoBehaviour
     private void OnEnable() { if (root != null) root.SetActive(true); }
     private void OnDestroy() { if (root != null) Destroy(root); }
 }
+

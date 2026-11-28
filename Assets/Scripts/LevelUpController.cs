@@ -38,6 +38,26 @@ public class LevelUpController : MonoBehaviour
     private readonly TMP_Text[] cardLabels = new TMP_Text[3];
     private TMP_Text statsLabel;
     private bool commonScreen;
+    private readonly UpgradeRerollBudget rerolls=new UpgradeRerollBudget();
+    private bool acquiredNewWeapon;
+    private Button rerollButton;
+    private TMP_Text rerollLabel;
+    public int RerollsRemaining => rerolls.Remaining;
+    public void ResetForRun()
+    {
+        rerolls.Reset();acquiredNewWeapon=false;selectionsOffered=0;sameScreenCount=0;
+        System.Array.Clear(levels,0,levels.Length);
+    }
+    private static bool SameChoice(Choice a,Choice b)
+        => a.Kind==b.Kind && a.Slot==b.Slot && a.Build==b.Build && a.WeaponKind==b.WeaponKind;
+    private void RerollChoices()
+    {
+        var gm=GameManager.Instance;
+        if(selecting || !initialized || !modal.activeSelf || gm==null || gm.IsGameOver || gm.IsPaused ||
+            gm.IsChoosingClass || !gm.IsChoosingUpgrade || experience.PendingUpgrades<=0)return;
+        if(!rerolls.TrySpend(Time.frameCount))return;
+        RollChoices(true);
+    }
     private int selectionsOffered, sameScreenCount;
     private bool previousCommon;
     private bool initialized;
@@ -122,13 +142,17 @@ public class LevelUpController : MonoBehaviour
 
     private int CurrentLevel(Choice choice) => choice.Slot >= 0 && attack.WeaponAt(choice.Slot) != null ? attack.WeaponAt(choice.Slot).Rank : levels[(int)choice.Kind];
     public bool IsCommonUpgradeScreen => commonScreen;
-    private void RollChoices()
+    private void BuildChoices(bool reroll)
     {
+        var previousChoices=new List<Choice>(choices);
         choices.Clear(); eligible.Clear();
         // Introduce both systems first, then randomly choose ONE category per screen.
+        if(!reroll)
+        {
         commonScreen = UpgradeScreenSchedule.IsCommon(selectionsOffered,previousCommon,sameScreenCount,Random.value);
         sameScreenCount = selectionsOffered > 0 && commonScreen == previousCommon ? sameScreenCount + 1 : 1;
         previousCommon = commonScreen; selectionsOffered++;
+        }
         if (commonScreen)
         {
             foreach(var kind in new[]{Upgrade.Attack,Upgrade.AttackSpeed,Upgrade.Spread,Upgrade.Size,
@@ -157,13 +181,33 @@ public class LevelUpController : MonoBehaviour
             var evolutions=eligible.FindAll(c=>c.Kind==Upgrade.Evolve);
             if(evolutions.Count>0){ choices.Add(evolutions[Random.Range(0,evolutions.Count)]); eligible.RemoveAll(c=>c.Kind==Upgrade.Evolve); }
             var acquisitions=eligible.FindAll(c=>c.Kind==Upgrade.Acquire);
-            if(acquisitions.Count>0){ choices.Add(acquisitions[Random.Range(0,acquisitions.Count)]); eligible.RemoveAll(c=>c.Kind==Upgrade.Acquire); }
+            if(acquisitions.Count>0)
+            {
+                var own=acquisitions.FindAll(c=>c.WeaponKind==attack.CurrentClass);
+                if(!acquiredNewWeapon && own.Count>0)acquisitions=own;
+                if(reroll)
+                {
+                    var fresh=acquisitions.FindAll(c=>!previousChoices.Exists(p=>SameChoice(c,p)));
+                    if(fresh.Count>0)acquisitions=fresh;
+                }
+                choices.Add(acquisitions[Random.Range(0,acquisitions.Count)]);
+                eligible.RemoveAll(c=>c.Kind==Upgrade.Acquire);
+            }
+        }
+        if(reroll)
+        {
+            var fresh=eligible.FindAll(c=>!previousChoices.Exists(p=>SameChoice(c,p)));
+            if(fresh.Count>=3-choices.Count){eligible.Clear();eligible.AddRange(fresh);}
         }
         while(choices.Count<3 && eligible.Count>0)
         {
             int index=Random.Range(0,eligible.Count); choices.Add(eligible[index]); eligible.RemoveAt(index);
         }
         if(choices.Count==0) choices.Add(new Choice(Upgrade.Continue));
+    }
+    private void RollChoices(bool reroll=false)
+    {
+        BuildChoices(reroll);
         heading.text=(commonScreen ? "비전서 · 공통 능력치 강화" : "무기 강화") +
             "\n<size=18>"+experience.CurrentReward.Source+(RewardPower>1?" · 강화량 "+RewardPower+"배":"")+" · 남은 선택 " + experience.PendingUpgrades + "회 · 1 / 2 / 3</size>";
         for (int i = 0; i < buttons.Length; i++)
@@ -179,6 +223,8 @@ public class LevelUpController : MonoBehaviour
         }
         if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
         RefreshOwnedLabel();
+        rerollLabel.text="다시 뽑기  "+rerolls.Remaining+" / 2";
+        rerollButton.interactable=rerolls.Remaining>0;
     }
     private string NameOf(Upgrade item)
     {
@@ -246,6 +292,7 @@ public class LevelUpController : MonoBehaviour
         Choice item = choices[index]; var w = attack.WeaponAt(item.Slot);
         if (item.Kind == Upgrade.Acquire && !attack.AcquireWeapon(item.WeaponKind, item.Build))
         { RollChoices(); selecting = false; return; }
+        if(item.Kind==Upgrade.Acquire)acquiredNewWeapon=true;
         if (item.Kind == Upgrade.Evolve && !attack.EvolveWeapon(item.Slot)) { RollChoices(); selecting = false; return; }
         int repeat=(item.Kind==Upgrade.Acquire||item.Kind==Upgrade.Evolve||item.Kind==Upgrade.Gamble)?1:RewardPower;
         for(int step=0;step<repeat;step++)
@@ -344,13 +391,13 @@ public class LevelUpController : MonoBehaviour
         var overlay = MakeRect("Level Up Panel", canvasRoot.transform, Vector2.zero, Vector2.one);
         modal = overlay.gameObject;
         MakeImage(overlay, new Color(0.025f, 0.04f, 0.065f, 1f), true);
-        heading = MakeText(MakeRect("Heading", overlay, new Vector2(0.31f, 0.84f),
+        heading = MakeText(MakeRect("Heading", overlay, new Vector2(0.31f, 0.875f),
             new Vector2(0.98f, 0.96f)), 34, TextAlignmentOptions.Center);
         for (int i = 0; i < 3; i++)
         {
             float left = 0.315f + i * 0.225f;
             var card = MakeRect("Upgrade Card " + (i + 1), overlay,
-                new Vector2(left, 0.46f), new Vector2(left + 0.21f, 0.81f));
+                new Vector2(left, 0.46f), new Vector2(left + 0.21f, 0.79f));
             var background = MakeImage(card, new Color(.10f,.13f,.16f), true);
             var button = card.gameObject.AddComponent<Button>();
             buttons[i] = button; button.targetGraphic = background;
@@ -364,6 +411,13 @@ public class LevelUpController : MonoBehaviour
             cardLabels[i] = MakeText(MakeRect("Text", card, new Vector2(0.07f, 0.07f),
                 new Vector2(0.93f, 0.93f)), 21, TextAlignmentOptions.MidlineLeft);
         }
+        var rerollRect=MakeRect("Reroll Choices",overlay,new Vector2(.72f,.80f),new Vector2(.98f,.865f));
+        var rerollImage=MakeImage(rerollRect,new Color(.15f,.25f,.28f),true);
+        rerollButton=rerollRect.gameObject.AddComponent<Button>();rerollButton.targetGraphic=rerollImage;
+        var rerollNavigation=rerollButton.navigation;rerollNavigation.mode=Navigation.Mode.None;rerollButton.navigation=rerollNavigation;
+        rerollButton.onClick.AddListener(RerollChoices);
+        rerollLabel=MakeText(MakeRect("Label",rerollRect,new Vector2(.03f,.05f),new Vector2(.97f,.95f)),18,TextAlignmentOptions.Center);
+        MakeText(MakeRect("Reroll Hint",overlay,new Vector2(.315f,.80f),new Vector2(.71f,.865f)),15,TextAlignmentOptions.MidlineLeft).text="같은 종류의 강화 다시 뽑기 · 한 판에 2회";
         ownedWeapons=new WeaponStatsGrid(overlay,uiFont,new Vector2(.315f,.025f),new Vector2(.98f,.435f));
         var statsPanel=MakeRect("Current Character Stats",overlay,new Vector2(.02f,.06f),new Vector2(.29f,.94f));
         MakeImage(statsPanel,new Color(.06f,.09f,.12f));
@@ -388,3 +442,4 @@ public class LevelUpController : MonoBehaviour
         if (canvasRoot != null) Destroy(canvasRoot);
     }
 }
+

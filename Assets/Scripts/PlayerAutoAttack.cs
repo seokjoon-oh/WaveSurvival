@@ -34,10 +34,18 @@ public class PlayerAutoAttack : MonoBehaviour
     public WeaponUpgradeProfile CommonUpgrades => sharedUpgrades;
     public void AddCommonCriticalChance() { }
     public void AddCommonCriticalDamage() { }
+    private int pinnedRepresentativeSlot = 0;
+    public bool IsRepresentativeAutomatic => pinnedRepresentativeSlot < 0;
+    public void SelectRepresentative(int slot)
+    {
+        if(slot < -1 || slot >= weapons.Count)return;
+        pinnedRepresentativeSlot=slot;RefreshWeaponVisuals();
+    }
     public int RepresentativeSlot
     {
         get
         {
+            if(pinnedRepresentativeSlot>=0 && pinnedRepresentativeSlot<weapons.Count)return pinnedRepresentativeSlot;
             int best=0;
             for(int i=1;i<weapons.Count;i++)
                 if(RepresentativeWeapon.Better(weapons[i],weapons[best])) best=i;
@@ -177,6 +185,8 @@ public class PlayerAutoAttack : MonoBehaviour
         attackRange = definition.attackRange; projectileSpeed = definition.projectileSpeed;
         sharedUpgrades = new WeaponUpgradeProfile();
         var gamble=GetComponent<RiftGamble>();if(gamble!=null)gamble.ResetForRun();
+        pinnedRepresentativeSlot=0;
+        var upgrades=GetComponent<LevelUpController>();if(upgrades!=null)upgrades.ResetForRun();
         weapons.Clear(); weapons.Add(new EquippedWeapon(kind, attackDamage, attackInterval, attackRange, projectileSpeed, sharedUpgrades));
         if (sustain != null) sustain.ResetForRun();
         if (skills != null) skills.ResetForRun();
@@ -343,3 +353,4 @@ public class PlayerAutoAttack : MonoBehaviour
         ClassShotEffect.ShowExplosion(center, radius); PlayShot(.5f);
     }
 }
+

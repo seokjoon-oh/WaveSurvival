@@ -6,9 +6,10 @@ public class TerrainMotionGuard : MonoBehaviour
     private EnemyChase enemy;
     private Transform hero;
     private ArenaBoss boss;
+    private ExpeditionEnemyMotor expedition;
     private Vector2 waypoint;
     private float routeAt;
-    private void Start(){previous=transform.position;enemy=GetComponent<EnemyChase>();boss=GetComponent<ArenaBoss>();var p=GameObject.FindGameObjectWithTag("Player");if(p!=null)hero=p.transform;}
+    private void Start(){previous=transform.position;enemy=GetComponent<EnemyChase>();boss=GetComponent<ArenaBoss>();expedition=GetComponent<ExpeditionEnemyMotor>();var p=GameObject.FindGameObjectWithTag("Player");if(p!=null)hero=p.transform;}
     private void LateUpdate()
     {
         if(enemy==null||!enemy.IsAlive)return;
@@ -16,7 +17,7 @@ public class TerrainMotionGuard : MonoBehaviour
         Vector3 intended=transform.position;
         float radius=Mathf.Clamp(enemy.CrowdRadius,.25f,.9f);
         Vector3 resolved=TerrainCollision.Move(previous,intended,radius);
-        if(hero!=null&&(enemy.CanReceiveSeparation||(boss!=null&&boss.enabled&&boss.IsApproaching))&&(!TerrainCollision.ClearSegment(previous,hero.position,radius)))
+        if(expedition==null && hero!=null&&(enemy.CanReceiveSeparation||(boss!=null&&boss.enabled&&boss.IsApproaching))&&(!TerrainCollision.ClearSegment(previous,hero.position,radius)))
         {
             if(Time.time>=routeAt||Vector2.Distance(previous,waypoint)<.2f)
             {waypoint=TerrainCollision.NextWaypoint(previous,hero.position,radius);routeAt=Time.time+.4f;}
@@ -26,3 +27,4 @@ public class TerrainMotionGuard : MonoBehaviour
         transform.position=resolved;previous=resolved;
     }
 }
+

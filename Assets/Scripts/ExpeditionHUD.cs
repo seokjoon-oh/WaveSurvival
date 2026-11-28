@@ -22,7 +22,7 @@ public class ExpeditionHUD : MonoBehaviour
     private void Start()
     {
         health=GetComponent<PlayerHealth>(); attack=GetComponent<PlayerAutoAttack>(); experience=GetComponent<PlayerExperience>();
-        root=new GameObject("Expedition HUD",typeof(RectTransform),typeof(Canvas),typeof(CanvasScaler));
+        root=new GameObject("Expedition HUD",typeof(RectTransform),typeof(Canvas),typeof(CanvasScaler),typeof(GraphicRaycaster));
         var canvas=root.GetComponent<Canvas>(); canvas.renderMode=RenderMode.ScreenSpaceOverlay; canvas.sortingOrder=45;
         var scaler=root.GetComponent<CanvasScaler>(); scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution=new Vector2(1280,720); scaler.matchWidthOrHeight=.5f;
@@ -40,12 +40,21 @@ public class ExpeditionHUD : MonoBehaviour
         {
             float left=.23f+i*.14f;
             var box=Rect("Weapon "+(i+1),content.transform,new Vector2(left,.025f),new Vector2(left+.132f,.115f));
-            Paint(box,new Color(.035f,.043f,.052f,.94f));
+            var boxImage=Paint(box,new Color(.035f,.043f,.052f,.94f));boxImage.raycastTarget=true;
+            var select=box.gameObject.AddComponent<Button>();select.targetGraphic=boxImage;
+            var nav=select.navigation;nav.mode=UnityEngine.UI.Navigation.Mode.None;select.navigation=nav;
+            int slot=i;select.onClick.AddListener(()=>{if(attack.WeaponAt(slot)!=null)attack.SelectRepresentative(slot);});
             weaponColors[i]=Paint(Rect("Rule",box,new Vector2(0,.96f),Vector2.one),Gold);
             var iconRect=Rect("Icon",box,new Vector2(.04f,.27f),new Vector2(.30f,.92f));
             weaponIcons[i]=Paint(iconRect,Color.white); weaponIcons[i].preserveAspect=true;
             weaponLabels[i]=Label("Name",box,new Vector2(.33f,.12f),new Vector2(.97f,.91f),16,TextAlignmentOptions.MidlineLeft);
         }
+        var autoRect=Rect("Automatic Weapon",content.transform,new Vector2(.68f,.12f),new Vector2(.782f,.16f));
+        var autoImage=Paint(autoRect,new Color(.12f,.20f,.23f,.94f));autoImage.raycastTarget=true;
+        var autoButton=autoRect.gameObject.AddComponent<Button>();autoButton.targetGraphic=autoImage;
+        var autoNav=autoButton.navigation;autoNav.mode=Navigation.Mode.None;autoButton.navigation=autoNav;
+        autoButton.onClick.AddListener(()=>attack.SelectRepresentative(-1));
+        Label("Auto Label",autoRect,Vector2.zero,Vector2.one,13,TextAlignmentOptions.Center).text="무기 자동 선택";
         regionBanner=Label("Region Banner",content.transform,new Vector2(.22f,.72f),new Vector2(.78f,.84f),28,TextAlignmentOptions.Center);
         var shadow=regionBanner.gameObject.AddComponent<Shadow>();shadow.effectColor=Color.black;shadow.effectDistance=new Vector2(2,-2);
         flash=Paint(Rect("Damage Edge",root.transform,Vector2.zero,Vector2.one),Color.clear);
@@ -80,7 +89,7 @@ public class ExpeditionHUD : MonoBehaviour
             var w=attack.WeaponAt(i); int key=w==null?-1:(int)w.Kind*4+w.Choice;
             if(key!=iconKeys[i]){iconKeys[i]=key;weaponIcons[i].sprite=w==null?null:ExpeditionArt.Cell("WeaponAtlas",4,4,w.Choice,(int)w.Kind,1);}
             weaponIcons[i].enabled=w!=null;
-            weaponLabels[i].text=w==null?"":w.Name+"\n<size=12>"+(w.Evolved?"진화 · ":"")+"Lv."+w.Rank+"</size>";
+            weaponLabels[i].text=w==null?"":w.Name+"\n<size=12>"+(w.Evolved?"진화 · ":"")+"Lv."+w.Rank+(i==attack.RepresentativeSlot?(attack.IsRepresentativeAutomatic?" · 자동":" · 고정"):"")+"</size>";
             weaponColors[i].color=w!=null&&i==attack.RepresentativeSlot?Gold:new Color(.23f,.29f,.31f);
         }
         var arena=ArenaFloorVisual.Active;
@@ -113,3 +122,4 @@ public class ExpeditionHUD : MonoBehaviour
     private void OnEnable(){if(root!=null)root.SetActive(true);}
     private void OnDestroy(){if(root!=null)Destroy(root);}
 }
+

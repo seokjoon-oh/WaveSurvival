@@ -25,6 +25,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
     private Vector3 neutralScale,neutralPosition,lastPosition;
     private float radius,arc,dashWidth;
     public bool IsWinding => state!=State.Pursue;
+    public bool CanReceiveCrowdPush => state==State.Pursue || state==State.Recover;
     private bool Boss => role=='B'||role=='M';
     private bool Enraged => Boss&&enemy.HealthRatio<=.5f;
     private Vector2 Pos => transform.position;
@@ -82,7 +83,15 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             if(clock<=0){state=State.Pursue;clock=Boss?.45f:Random.Range(.65f,1.2f);}return;
         }
         Vector2 delta=(Vector2)hero.transform.position-Pos;float distance=delta.magnitude;
-        float stop=role=='E'?4.8f:role=='N'?1.0f:Boss?3.8f:(role=='D'||role=='U'||role=='V')?4.5f:role=='J'?4f:role=='F'?2.8f:1.8f;
+        var nextPattern=EncounterPatterns.Choose(role,region,cycle);
+        // A close enemy uses a readable melee tell instead of firing a dash through zero distance.
+        if((Boss && distance<2.3f) || (!Boss && distance<1.25f))
+            nextPattern=EncounterPatterns.Kind.Slash;
+        else if(Boss && nextPattern==EncounterPatterns.Kind.Slash && distance>3.3f)
+            nextPattern=EncounterPatterns.Kind.Dash;
+        float trigger=CombatFeedbackPolicy.StartRange(role,region,nextPattern);
+        float preferredStop=role=='E'?4.8f:role=='N'?1.0f:Boss?3.2f:4.5f;
+        float stop=Mathf.Min(preferredStop,trigger-.2f);
         Vector2 target=hero.transform.position;
         if(role=='E')
         {
@@ -93,13 +102,15 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         else if(region==1&&role=='N'&&distance>2f)
             target+=new Vector2(-delta.y,delta.x).normalized*(GetEntityId().GetHashCode()%2==0?1.3f:-1.3f);
         if(distance>stop||role=='E')MoveToward(target);
-        float trigger=role=='N'?1.45f:role=='H'?2.5f:9f;
+        // Trigger distance follows the selected attack, including short-range dash variants.
         if(clock<=0&&distance<=trigger)
         {
+            if(EncounterPatterns.IsDash(nextPattern) && nextPattern!=EncounterPatterns.Kind.FlankDash &&
+                Vector2.Distance(Pos,StraightMove(Pos,(Vector2)hero.transform.position)) < distance-.45f)
+            { if(distance<=stop)MoveToward(target); clock=.15f; return; }
             if(!ReserveAttack()){clock=.2f;return;}
             chainOrigin=Pos;flankSide=Random.value<.5f?-1:1;
-            pattern=EncounterPatterns.Choose(role,region,cycle++);
-            if(Boss&&pattern==EncounterPatterns.Kind.Slash&&distance>3.3f)pattern=EncounterPatterns.Kind.Dash;
+            pattern=nextPattern;cycle++;
             remaining=EncounterPatterns.Repeats(role,region,pattern,Enraged);chainIndex=0;BeginStep();
         }
     }
@@ -136,7 +147,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         Color color=Boss?new Color(1,.38f,.12f):role=='D'?new Color(1,.7f,.2f):new Color(1,.55f,.32f);
         if(EncounterPatterns.IsDash(pattern))
         {
-            float reach=Boss?8f:role=='D'?(region==1?6f:5f):(region==1?4f:3.3f);
+            float reach=CombatFeedbackPolicy.DashReach(role,region);
             destination=StraightMove(origin,origin+aim*Mathf.Min(reach,Vector2.Distance(origin,hero.transform.position)+1.2f));
             if(pattern==EncounterPatterns.Kind.ReturnDash)
             {
@@ -228,3 +239,4 @@ public class ExpeditionEnemyMotor : MonoBehaviour
     private void Clear(){foreach(var t in tells)if(t!=null)Destroy(t.gameObject);tells.Clear();centers.Clear();rays.Clear();}
     private void OnDisable(){attacking.Remove(this);Clear();}
 }
+
