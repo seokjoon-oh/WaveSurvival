@@ -11,7 +11,7 @@ public class ClassSkillController : MonoBehaviour
     private PlayerHealth health;
     private PlayerExperience experience;
     private WaveSpawner wave;
-    private float gauge, activeRemaining, useCooldown, volleyTimer, sweepCharge;
+    private float gauge, activeRemaining, useCooldown, volleyTimer, sweepCharge, auraTimer;
     private int chargeLevel, volleysLeft;
     private bool wasInCombat;
     public float Gauge => gauge;
@@ -37,9 +37,9 @@ public class ClassSkillController : MonoBehaviour
         get
         {
             var kind=attack!=null?attack.CurrentClass:SurvivorClassKind.Gunner;
-            string effect=kind==SurvivorClassKind.Knight ? knightDuration.ToString("0.#")+"초간 베기 범위 +35% · 공속 가속" :
+            string effect=kind==SurvivorClassKind.Knight ? "가장 강한 적(보스 우선)에게 하늘에서 거대한 심판의 대검 낙하 · 무기 피해 4배 + 잃은 체력 비례 처형 추가 피해" :
                 kind==SurvivorClassKind.Gunner ? gunnerDuration.ToString("0.#")+"초간 연사 가속 · 탄환 +1발(2명 관통) · 주변 충격파 밀치기" :
-                kind==SurvivorClassKind.Archer ? "화살 5발씩 2회 연속 발사 · 최소 3명 관통" :
+                kind==SurvivorClassKind.Archer ? "화살 5발씩 2회 + 마무리 대형 관통 빛화살 발사" :
                 "밀집 지점/보스 방향으로 관통 마력 광선 발사 · 사용 무기 피해의 3배";
             string charge=kind==SurvivorClassKind.Knight ? "검으로 적 명중" : kind==SurvivorClassKind.Archer ? "화살 명중과 회수 화살 획득" :
                 kind==SurvivorClassKind.Mage ? "경험치 획득과 전투 시간 경과" : "총알 명중";
@@ -54,7 +54,7 @@ public class ClassSkillController : MonoBehaviour
         get { var lines=Description.Split('\n');return string.Join("\n",lines,0,Mathf.Min(3,lines.Length)); }
     }
     public string SkillName => NameFor(attack != null ? attack.CurrentClass : SurvivorClassKind.Gunner);
-    public static string NameFor(SurvivorClassKind kind) => kind == SurvivorClassKind.Knight ? "강철 폭풍" :
+    public static string NameFor(SurvivorClassKind kind) => kind == SurvivorClassKind.Knight ? "정의의 대검" :
         kind == SurvivorClassKind.Archer ? "화살 폭풍" : kind == SurvivorClassKind.Mage ? "마력 해방" : "과충전";
     public string Status => activeRemaining > 0f ? activeRemaining.ToString("0.0") + "초" : volleysLeft > 0 ? "발사 중" :
         gauge < 100f ? Mathf.FloorToInt(gauge) + "%" : !IsCombatActive ? "전투 대기" : useCooldown > 0f ? "준비 중" : !HasSkillTarget ? "대상 없음" : "사용 가능";
@@ -132,8 +132,7 @@ public class ClassSkillController : MonoBehaviour
         gauge = 0f; useCooldown = 1.25f;
         if (kind == SurvivorClassKind.Knight)
         {
-            activeRemaining = Mathf.Max(.1f, knightDuration);
-            attack.RefreshAttackTimer();
+            attack.CastKnightJudgement();
         }
         else if (kind == SurvivorClassKind.Gunner)
         {
@@ -160,12 +159,23 @@ public class ClassSkillController : MonoBehaviour
         useCooldown = Mathf.Max(0f, useCooldown - Time.deltaTime);
         if (attack.CurrentClass == SurvivorClassKind.Mage) AddCharge(2f * Time.deltaTime);
         if (SurvivorInput.GetKeyDown(KeyCode.R)) TryActivate();
+        if (IsGunnerOvercharged)
+        {
+            auraTimer -= Time.deltaTime;
+            if (auraTimer <= 0f)
+            {
+                auraTimer = 0.22f;
+                ClassShotEffect.ShowExplosion(transform.position, 1.05f, new Color(1f, 0.84f, 0.26f, 0.55f));
+                ClassShotEffect.ShowHitSpark(transform.position + (Vector3)(Random.insideUnitCircle * 0.65f), new Color(1f, 0.90f, 0.35f, 0.9f), 0.38f);
+            }
+        }
         if (volleysLeft > 0)
         {
             volleyTimer -= Time.deltaTime;
             if (volleyTimer <= 0f)
             {
-                attack.FireArcherSkillVolley(); volleysLeft--; volleyTimer = .18f;
+                bool finalVolley = volleysLeft == 1;
+                attack.FireArcherSkillVolley(finalVolley); volleysLeft--; volleyTimer = .18f;
             }
         }
     }

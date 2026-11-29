@@ -21,7 +21,7 @@ public sealed class WeaponDefinition
     public bool AlignGrip => Choice>=4 || Kind==SurvivorClassKind.Archer && AtlasColumn!=3;
     internal WeaponDefinition(SurvivorClassKind kind,int choice,WeaponAttackType type,int atlas)
     {Kind=kind;Choice=choice;AttackType=type;AtlasColumn=atlas;}
-    public Sprite Sprite => Choice>=4?ExpeditionArt.Cell("WeaponExpansionAtlas",2,2,(int)Kind%2,(int)Kind/2,1f):ExpeditionArt.Cell("WeaponAtlas",4,4,AtlasColumn,(int)Kind,1f);
+    public Sprite Sprite => Choice==5?ExpeditionArt.Cell("WeaponExpansionAtlas2",2,2,(int)Kind%2,(int)Kind/2,1f):Choice>=4?ExpeditionArt.Cell("WeaponExpansionAtlas",2,2,(int)Kind%2,(int)Kind/2,1f):ExpeditionArt.Cell("WeaponAtlas",4,4,AtlasColumn,(int)Kind,1f);
 }
 
 public static class WeaponDatabase
@@ -38,6 +38,10 @@ public static class WeaponDatabase
         result.Add(new WeaponDefinition(SurvivorClassKind.Archer,4,WeaponAttackType.PoisonArrow,0));
         result.Add(new WeaponDefinition(SurvivorClassKind.Mage,4,WeaponAttackType.ChainLightning,2));
         result.Add(new WeaponDefinition(SurvivorClassKind.Knight,4,WeaponAttackType.Reaper,2));
+        result.Add(new WeaponDefinition(SurvivorClassKind.Gunner,5,WeaponAttackType.Projectile,0));
+        result.Add(new WeaponDefinition(SurvivorClassKind.Archer,5,WeaponAttackType.Projectile,1));
+        result.Add(new WeaponDefinition(SurvivorClassKind.Mage,5,WeaponAttackType.Projectile,2));
+        result.Add(new WeaponDefinition(SurvivorClassKind.Knight,5,WeaponAttackType.Melee,3));
         return result;
     }
     public static WeaponDefinition Get(SurvivorClassKind kind,int choice)

@@ -20,7 +20,12 @@ public static class WeaponSpecialAttacks
             ClassShotEffect.ShowHitSpark(at, new Color(0.55f, 0.90f, 1f, 0.95f), 0.52f);
             int before = target.CurrentHealth;
             target.TakeDamage(weapon.Damage, 0, DamageVisualKind.Heavy, weaponSlot);
-            if (target.CurrentHealth < before && charge != null) charge.Record(target, !target.IsAlive);
+            if (target.CurrentHealth < before)
+            {
+                if (charge != null) charge.Record(target, !target.IsAlive);
+                if (weapon.Evolved && weapon.EvolutionName == "역병 뇌전" && target.IsAlive)
+                    PoisonStatus.Apply(target, Mathf.Max(60, weapon.Damage / 4), 3.0f, weaponSlot);
+            }
             from = at; target = null; float nearest = chainRange * chainRange;
 
             EnemySpatialGrid.QueryCircle(at, chainRange + 0.25f, candidates);
@@ -31,6 +36,22 @@ public static class WeaponSpecialAttacks
                 float distance = (candidate.transform.position - at).sqrMagnitude;
                 if (distance <= nearest) { nearest = distance; target = candidate; }
             }
+        }
+    }
+
+    // Mini 2-target lightning arc triggered by evolved 역병 뇌전 PoisonArrow hits.
+    public static void MiniArc(Vector3 origin, EnemyChase exclude, int damage, int weaponSlot)
+    {
+        EnemySpatialGrid.QueryCircle(origin, 3.6f, candidates);
+        int hits = 0;
+        for (int i = 0; i < candidates.Count && hits < 2; i++)
+        {
+            var foe = candidates[i];
+            if (foe == null || !foe.IsAlive || foe == exclude) continue;
+            WeaponLightningTrace.Show(origin, foe.transform.position);
+            ClassShotEffect.ShowHitSpark(foe.transform.position, new Color(0.45f, 1f, 0.72f, 0.9f), 0.45f);
+            foe.TakeDamage(damage, 0, DamageVisualKind.Heavy, weaponSlot);
+            hits++;
         }
     }
 }

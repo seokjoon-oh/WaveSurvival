@@ -316,7 +316,16 @@ public class LevelUpController : MonoBehaviour
             // Prefer two own-class weapons when available; guarantee at least one on every offer.
             for (int card = 0; card < 3 && eligible.Count > 0; card++)
             {
-                var pool = card < 2 ? eligible.FindAll(c => c.WeaponKind == attack.CurrentClass) : new List<Choice>(eligible);
+                List<Choice> pool;
+                if (card == 1 && attack.WeaponCount >= 2)
+                {
+                    pool = eligible.FindAll(c => attack.HasSynergyPartnerFor(c.WeaponKind, c.Build));
+                    if (pool.Count == 0) pool = eligible.FindAll(c => c.WeaponKind == attack.CurrentClass);
+                }
+                else
+                {
+                    pool = card < 2 ? eligible.FindAll(c => c.WeaponKind == attack.CurrentClass) : new List<Choice>(eligible);
+                }
                 if (pool.Count == 0) pool = new List<Choice>(eligible);
                 if (reroll)
                 {
@@ -478,7 +487,7 @@ public class LevelUpController : MonoBehaviour
             case Upgrade.Spread:
                 int count = w.AttackType == WeaponAttackType.ChainLightning ? w.ChainTargets : w.Kind == SurvivorClassKind.Knight ? 1 + w.Spread : w.Projectiles;
                 string unit = w.AttackType == WeaponAttackType.ChainLightning ? "명" : w.Kind == SurvivorClassKind.Knight ? "회" : "발";
-                detail = (w.AttackType == WeaponAttackType.ChainLightning ? "연쇄 공격 횟수" : w.Kind == SurvivorClassKind.Knight ? "연속 베기" : "발사 수") +
+                detail = (w.AttackType == WeaponAttackType.ChainLightning ? "연쇄 공격 횟수" : w.Kind == SurvivorClassKind.Knight ? (w.Choice == 3 ? "연속 찌르기" : "연속 베기") : "발사 수") +
                     "\n" + Arrow(count + unit, (count + power) + unit);
                 break;
             case Upgrade.Size:

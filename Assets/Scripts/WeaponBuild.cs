@@ -25,6 +25,7 @@ public sealed class WeaponBuild
             // Migration map for the original twelve specialised definitions.
             for(int k=0;k<4;k++)for(int c=1;c<=3;c++)lookup.Add(k+":"+c,All[k*3+c-1]);
             for(int k=0;k<4;k++)lookup.Add(k+":4",NewWeapons[k]);
+            for(int k=0;k<4;k++)lookup.Add(k+":5",ExpansionWeapons2[k]);
         }
         return lookup.TryGetValue((int)kind+":"+choice,out var value)?value:null;
     }
@@ -33,6 +34,12 @@ public sealed class WeaponBuild
         new WeaponBuild("맹독궁","최대 2명 관통 · 간격 ×1.35\n중독: 0.5초마다 피해 25%, 3초\n재적중 시 갱신 · 독 중첩 없음",1,1.35f,1,1,0,0,1,2,0,new Color(.5f,1,.35f)),
         new WeaponBuild("연쇄 번개","최대 3명 연쇄 · 간격 ×1.5\n연쇄 거리 3 · 대상당 1회 적중\n추가 공격 강화: 연쇄 대상 +1",1,1.5f,1,1,0,0,1,1,0,new Color(.5f,.85f,1)),
         new WeaponBuild("사신의 낫","매 공격 360도 회전 베기\n피해 ×1.5 · 간격 ×1.8\n사거리 ×1.25 · 연속 베기 가능",1.5f,1.8f,1.25f,1,0,0,1,1,0,new Color(.7f,1,.7f))
+    };
+    private static readonly WeaponBuild[] ExpansionWeapons2 = {
+        new WeaponBuild("화염탄 발사기","2발 화염탄 · 충돌 폭발 반경 1.1\n피해 ×1.5 · 간격 ×1.65\n근중거리 광역 화염 사격",1.5f,1.65f,.9f,1.05f,0,0,2,1,1.1f,new Color(1f,.42f,.14f)),
+        new WeaponBuild("빙결궁","얼음 화살 · 최대 3명 관통\n피해 ×1.4 · 간격 ×1.15\n강력한 밀치기 · 안정적 견제",1.4f,1.15f,1.1f,1.25f,0,0,1,3,0,new Color(.45f,.88f,1f)),
+        new WeaponBuild("성좌 구체","고위력 성좌 폭발 · 폭발 반경 2.2\n피해 ×2.5 · 간격 ×1.8\n넓은 범위의 묵직한 마력탄",2.5f,1.8f,1.1f,.85f,0,0,1,1,2.2f,new Color(.75f,.50f,1f)),
+        new WeaponBuild("전투 도끼","묵직한 광역 베기 · 사거리 ×1.3\n피해 ×1.7 · 간격 ×1.45\n3타 넓은 회전 도끼 베기",1.7f,1.45f,1.3f,1,0,0,1,1,0,new Color(1f,.72f,.32f))
     };
     // Reload/capacity fields stay for compatibility, but Phase 3 does not use ammunition.
     private static readonly WeaponBuild[] All = {

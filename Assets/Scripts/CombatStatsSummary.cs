@@ -20,7 +20,6 @@ public static class CombatStatsSummary
         if(xp!=null){b.Append("\n경험치 획득  ").Append(100+xp.ExperienceBonusPercent).Append("%");b.Append("\n획득 반경  ").Append(xp.PickupRadius.ToString("0.0"));}
         b.Append("\n\n<b>공통 강화 효과</b>\n공격력  +").Append(CombatNumbers.FromLegacy(c.Damage));
         b.Append("\n공격속도  +").Append((c.SpeedPower*100).ToString("0.#")).Append("%");
-        b.Append("\n추가 공격 횟수  +").Append(c.Spread);
         b.Append("\n공격 크기  +").Append(c.Size*10).Append("%p");
         if(a.Skills!=null)b.Append("\n스킬 충전 효율  ").Append((a.Skills.ChargeMultiplier*100).ToString("0")).Append("%");
         var gamble=player.GetComponent<RiftGamble>();

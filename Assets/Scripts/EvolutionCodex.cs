@@ -30,6 +30,10 @@ public static class EvolutionCodex
         new RecipeInfo("폭풍 연발", "속사궁 + 기관총", "빠른 활시위와 연사 화기가 함께 몰아칠 때"),
         new RecipeInfo("천공 관통포", "저격총 + 장궁", "장거리 저격 화기와 긴 활이 한 곳을 겨눌 때"),
         new RecipeInfo("화염 대검", "대검 + 폭렬 마법", "거대한 양손검에 폭발하는 마력이 깃들 때"),
+        new RecipeInfo("폭풍 산탄포", "샷건 + 산탄궁", "부채꼴 산탄과 다중 화살이 동시에 쏟아질 때"),
+        new RecipeInfo("성좌 레일건", "집중 마력탄 + 성좌 구체", "응축된 마력과 별빛 구체가 하나로 꿰뚫을 때"),
+        new RecipeInfo("빙결 화염포", "화염탄 발사기 + 빙결궁", "타오르는 화염탄과 얼음 화살이 충돌할 때"),
+        new RecipeInfo("광전사의 도끼", "전투 도끼 + 레이피어", "무거운 도끼에 예리한 연격이 더해질 때"),
     };
 
     private static HashSet<string> unlocked;

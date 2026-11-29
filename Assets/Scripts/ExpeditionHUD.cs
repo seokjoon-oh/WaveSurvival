@@ -5,40 +5,138 @@ using UnityEngine.UI;
 [DisallowMultipleComponent]
 public class ExpeditionHUD : MonoBehaviour
 {
+    private const int MaxPipIcons = 10;
     private PlayerHealth health;
     private PlayerAutoAttack attack;
     private PlayerExperience experience;
     private GameObject root, content;
-    private RectTransform hpFill, damageTrail, skillFill, xpFill;
-    private Image hpImage, skillImage, flash;
-    private TMP_Text title, hpLabel, skillLabel, xpLabel, regionBanner;
+    private RectTransform skillFill, xpFill;
+    private Image skillImage, flash;
+    private TMP_Text title, skillLabel, xpLabel, regionBanner;
+    private readonly Image[] crystalPips = new Image[MaxPipIcons];
+    private Image compactCrystalIcon, shieldIcon, shieldDivider;
+    private TMP_Text compactHpLabel;
     private readonly TMP_Text[] weaponLabels = new TMP_Text[4];
     private readonly Image[] weaponIcons = new Image[4];
     private readonly Image[] weaponColors = new Image[4];
     private readonly int[] iconKeys = { -1, -1, -1, -1 };
     private readonly string[] lastWeaponTexts = new string[4];
-    private string lastHpText, lastTitleText, lastSkillText, lastXpText;
-    private int lastRegion = -1;
-    private float bannerTime, flashTime, trailRatio = 1f;
+    private string lastTitleText, lastSkillText, lastXpText, lastCompactHp;
+    private int lastRegion = -1, lastHp = -1, lastMaxHp = -1, lastShield = -1, lastMaxShield = -1;
+    private float bannerTime, flashTime;
     private static readonly Color Gold = new Color(.62f, .51f, .30f);
+
+    private static Sprite crystalFullSprite, crystalEmptySprite, shieldFullSprite, shieldEmptySprite;
+
+    private static Sprite BuildPixelSprite(string[] grid, System.Collections.Generic.Dictionary<char, Color32> palette)
+    {
+        int h = grid.Length, w = grid[0].Length;
+        var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        var pixels = new Color32[w * h];
+        for (int r = 0; r < h; r++)
+        {
+            string row = grid[h - 1 - r];
+            for (int c = 0; c < w; c++)
+                pixels[r * w + c] = palette.TryGetValue(row[c], out var col) ? col : new Color32(0, 0, 0, 0);
+        }
+        tex.SetPixels32(pixels);
+        tex.Apply(false, true);
+        return Sprite.Create(tex, new Rect(0, 0, w, h), Vector2.one * 0.5f, h);
+    }
+
+    private static void EnsureVitalSprites()
+    {
+        if (crystalFullSprite != null) return;
+        string[] crystalGrid = {
+            "....O....",
+            "...OHO...",
+            "..OHLRO..",
+            ".OHLLRRO.",
+            "OHLLRRRDO",
+            "OFRRRRRDO",
+            "OFRRRRDO.",
+            ".OFRRDO..",
+            "..OFRDO..",
+            "...ODO...",
+            "....O....",
+        };
+        crystalFullSprite = BuildPixelSprite(crystalGrid, new System.Collections.Generic.Dictionary<char, Color32> {
+            {'O', new Color32(24,10,16,255)}, {'H', new Color32(255,215,220,255)}, {'L', new Color32(255,110,125,255)},
+            {'R', new Color32(220,38,62,255)}, {'F', new Color32(190,26,50,255)}, {'D', new Color32(125,14,32,255)}
+        });
+        crystalEmptySprite = BuildPixelSprite(crystalGrid, new System.Collections.Generic.Dictionary<char, Color32> {
+            {'O', new Color32(26,22,34,255)}, {'H', new Color32(78,70,92,255)}, {'L', new Color32(58,52,70,255)},
+            {'R', new Color32(44,38,54,255)}, {'F', new Color32(38,33,48,255)}, {'D', new Color32(28,24,36,255)}
+        });
+
+        string[] shieldGrid = {
+            ".OOOOOOO.",
+            "OHLLLLLDO",
+            "OHLCCCADO",
+            "OLCCWCADO",
+            "OLCWWCADO",
+            "OLCCCCADO",
+            ".OLCCADO.",
+            ".OLLCADO.",
+            "..OLADO..",
+            "...OAO...",
+            "....O....",
+        };
+        shieldFullSprite = BuildPixelSprite(shieldGrid, new System.Collections.Generic.Dictionary<char, Color32> {
+            {'O', new Color32(18,26,38,255)}, {'H', new Color32(230,250,255,255)}, {'L', new Color32(135,220,248,255)},
+            {'C', new Color32(72,175,225,255)}, {'W', new Color32(225,248,255,255)}, {'A', new Color32(42,115,168,255)}, {'D', new Color32(30,72,112,255)}
+        });
+        shieldEmptySprite = BuildPixelSprite(shieldGrid, new System.Collections.Generic.Dictionary<char, Color32> {
+            {'O', new Color32(24,26,36,255)}, {'H', new Color32(75,82,96,255)}, {'L', new Color32(56,62,74,255)},
+            {'C', new Color32(42,46,58,255)}, {'W', new Color32(58,64,78,255)}, {'A', new Color32(34,38,48,255)}, {'D', new Color32(26,28,38,255)}
+        });
+    }
 
     private void Start()
     {
+        EnsureVitalSprites();
         health = GetComponent<PlayerHealth>(); attack = GetComponent<PlayerAutoAttack>(); experience = GetComponent<PlayerExperience>();
         root = new GameObject("Expedition HUD", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         var canvas = root.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 45;
         var scaler = root.GetComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1280, 720); scaler.matchWidthOrHeight = .5f;
         content = Rect("Vitals and Loadout", root.transform, Vector2.zero, Vector2.one).gameObject;
-        var panel = Rect("Character Vitals", content.transform, new Vector2(.018f, .835f), new Vector2(.235f, .98f));
+        var panel = Rect("Character Vitals", content.transform, new Vector2(.018f, .835f), new Vector2(.255f, .98f));
         SurvivorUITheme.ApplyPanel(Paint(panel, SurvivorUITheme.StonePanel), SurvivorUITheme.StonePanel);
-        title = Label("Character", panel, new Vector2(.045f, .80f), new Vector2(.96f, .98f), 20, TextAlignmentOptions.MidlineLeft);
-        hpFill = Bar(panel, "Health", .57f, .77f, new Color(.69f, .12f, .15f), out hpImage, out hpLabel);
-        damageTrail = Rect("Recent Damage", hpFill.parent, Vector2.zero, Vector2.one); Paint(damageTrail, new Color(.94f, .68f, .35f));
-        damageTrail.SetSiblingIndex(0);
-        skillFill = Bar(panel, "Skill", .32f, .50f, new Color(.19f, .48f, .72f), out skillImage, out skillLabel);
+        title = Label("Character", panel, new Vector2(.045f, .80f), new Vector2(.96f, .98f), 19, TextAlignmentOptions.MidlineLeft);
+
+        // Blood Crystal HP pips (up to 10 icons; switches to compact crystal + number above 10) + Knight Steel Shield emblem.
+        var hpRow = Rect("Blood Crystals", panel, new Vector2(.045f, .55f), new Vector2(.955f, .79f));
+        for (int i = 0; i < MaxPipIcons; i++)
+        {
+            float x0 = i * 0.080f;
+            var r = Rect("Crystal " + i, hpRow, new Vector2(x0, .06f), new Vector2(x0 + 0.074f, .94f));
+            var img = Paint(r, Color.white);
+            img.sprite = crystalFullSprite;
+            img.preserveAspect = true;
+            crystalPips[i] = img;
+        }
+        var compIconRect = Rect("Compact Crystal", hpRow, new Vector2(0f, .06f), new Vector2(.10f, .94f));
+        compactCrystalIcon = Paint(compIconRect, Color.white);
+        compactCrystalIcon.sprite = crystalFullSprite;
+        compactCrystalIcon.preserveAspect = true;
+        compactCrystalIcon.gameObject.SetActive(false);
+
+        compactHpLabel = Label("Compact HP", hpRow, new Vector2(.12f, 0f), new Vector2(.76f, 1f), 18, TextAlignmentOptions.MidlineLeft);
+        compactHpLabel.gameObject.SetActive(false);
+
+        shieldDivider = Paint(Rect("Shield Divider", hpRow, new Vector2(.82f, .16f), new Vector2(.83f, .84f)), new Color(.45f, .40f, .52f, .75f));
+        shieldDivider.gameObject.SetActive(false);
+
+        var shRect = Rect("Shield Emblem", hpRow, new Vector2(.85f, .04f), new Vector2(.97f, .96f));
+        shieldIcon = Paint(shRect, Color.white);
+        shieldIcon.sprite = shieldFullSprite;
+        shieldIcon.preserveAspect = true;
+        shieldIcon.gameObject.SetActive(false);
+
+        skillFill = Bar(panel, "Skill", .30f, .49f, new Color(.19f, .48f, .72f), out skillImage, out skillLabel);
         Image unused;
-        xpFill = Bar(panel, "Experience", .07f, .25f, new Color(.65f, .53f, .26f), out unused, out xpLabel);
+        xpFill = Bar(panel, "Experience", .07f, .24f, new Color(.65f, .53f, .26f), out unused, out xpLabel);
         for (int i = 0; i < 4; i++)
         {
             float left = .23f + i * .14f;
@@ -66,6 +164,48 @@ public class ExpeditionHUD : MonoBehaviour
 
     public void Hit() { flashTime = .45f; }
 
+    private void RefreshVitals()
+    {
+        int cur = health.CurrentHealth;
+        int max = Mathf.Max(1, health.MaxHealth);
+        int sh = health.CurrentShield;
+        int maxSh = health.ShieldCapacity;
+
+        if (cur != lastHp || max != lastMaxHp || sh != lastShield || maxSh != lastMaxShield)
+        {
+            lastHp = cur; lastMaxHp = max; lastShield = sh; lastMaxShield = maxSh;
+            bool compact = max > MaxPipIcons;
+            for (int i = 0; i < MaxPipIcons; i++)
+            {
+                bool showPip = !compact && i < max;
+                crystalPips[i].gameObject.SetActive(showPip);
+                if (showPip) crystalPips[i].sprite = i < cur ? crystalFullSprite : crystalEmptySprite;
+            }
+            compactCrystalIcon.gameObject.SetActive(compact);
+            compactHpLabel.gameObject.SetActive(compact);
+            if (compact)
+            {
+                string cText = $"<b>{cur} / {max}</b>";
+                if (lastCompactHp != cText) { compactHpLabel.text = cText; lastCompactHp = cText; }
+            }
+            bool hasShield = maxSh > 0;
+            shieldDivider.gameObject.SetActive(hasShield);
+            shieldIcon.gameObject.SetActive(hasShield);
+            if (hasShield) shieldIcon.sprite = sh > 0 ? shieldFullSprite : shieldEmptySprite;
+        }
+
+        // Low-health crimson warning pulse on the last crystal.
+        if (cur == 1 && max <= MaxPipIcons && crystalPips[0].gameObject.activeSelf)
+        {
+            float pulse = 0.72f + 0.28f * Mathf.Sin(Time.time * 9f);
+            crystalPips[0].color = new Color(1f, pulse, pulse, 1f);
+        }
+        else if (crystalPips[0].color != Color.white)
+        {
+            crystalPips[0].color = Color.white;
+        }
+    }
+
     private void LateUpdate()
     {
         if (root == null || health == null || attack == null) return;
@@ -75,14 +215,7 @@ public class ExpeditionHUD : MonoBehaviour
         if (gm != null && gm.HealthLabel != null && gm.HealthLabel.enabled) gm.HealthLabel.enabled = false;
         if (!show) return;
 
-        float ratio = (float)health.CurrentHealth / Mathf.Max(1, health.MaxHealth);
-        if (ratio >= trailRatio) trailRatio = ratio;
-        else if (flashTime <= .15f) trailRatio = Mathf.MoveTowards(trailRatio, ratio, Time.deltaTime * .65f);
-        Fill(hpFill, ratio); Fill(damageTrail, trailRatio);
-        hpImage.color = ratio <= .3f ? new Color(.85f, .16f, .15f) : new Color(.69f, .12f, .15f);
-
-        string hpText = "HP " + health.CurrentHealth + " / " + health.MaxHealth + (health.ShieldCapacity > 0 ? "  보호막 " + health.CurrentShield + "/" + health.ShieldCapacity : "");
-        if (lastHpText != hpText) { hpLabel.text = hpText; lastHpText = hpText; }
+        RefreshVitals();
 
         string titleText = SurvivorClassDefinition.ClassName(attack.CurrentClass) + (experience != null ? "   Lv. " + experience.Level : "");
         if (lastTitleText != titleText) { title.text = titleText; lastTitleText = titleText; }
@@ -128,20 +261,21 @@ public class ExpeditionHUD : MonoBehaviour
         var border = Rect(name, parent, new Vector2(.045f, bottom), new Vector2(.955f, top)); Paint(border, Gold);
         var track = Rect("Track", border, Vector2.zero, Vector2.one); track.offsetMin = new Vector2(2, 2); track.offsetMax = new Vector2(-2, -2); Paint(track, new Color(.07f, .065f, .06f));
         var fill = Rect("Fill", track, Vector2.zero, Vector2.one); image = Paint(fill, color);
-        label = Label("Value", border, new Vector2(.025f, 0), new Vector2(.975f, 1), 16, TextAlignmentOptions.MidlineLeft);
-        var shadow = label.gameObject.AddComponent<Shadow>(); shadow.effectColor = Color.black; shadow.effectDistance = new Vector2(1, -1);
+        label = Label("Label", border, new Vector2(.03f, 0), new Vector2(.97f, 1), 15, TextAlignmentOptions.MidlineLeft);
         return fill;
     }
+    private static RectTransform Rect(string name, Transform parent, Vector2 min, Vector2 max)
+    {
+        var o = new GameObject(name, typeof(RectTransform)); o.transform.SetParent(parent, false);
+        var r = (RectTransform)o.transform; r.anchorMin = min; r.anchorMax = max; r.offsetMin = r.offsetMax = Vector2.zero; return r;
+    }
+    private static Image Paint(RectTransform r, Color color) { var i = r.gameObject.AddComponent<Image>(); i.color = color; i.raycastTarget = false; return i; }
     private static TMP_Text Label(string name, Transform parent, Vector2 min, Vector2 max, int size, TextAlignmentOptions align)
     {
         var t = Rect(name, parent, min, max).gameObject.AddComponent<TextMeshProUGUI>();
-        t.font = SurvivorUIFont.Resolve(TMP_Settings.defaultFontAsset); t.fontSize = size; t.enableAutoSizing = true; t.fontSizeMin = 11; t.fontSizeMax = size;
-        t.alignment = align; t.raycastTarget = false; SurvivorUITheme.ApplyTextShadow(t); return t;
+        t.font = SurvivorUIFont.Resolve(null); t.fontSize = size; t.color = new Color(.94f, .92f, .86f);
+        SurvivorUITheme.ApplyTextShadow(t);
+        t.alignment = align; t.raycastTarget = false; t.enableAutoSizing = true; t.fontSizeMin = 11; t.fontSizeMax = size; return t;
     }
-    private static Image Paint(RectTransform rect, Color color) { var i = rect.gameObject.AddComponent<Image>(); i.color = color; i.raycastTarget = false; return i; }
-    private static RectTransform Rect(string name, Transform parent, Vector2 min, Vector2 max)
-    { var go = new GameObject(name, typeof(RectTransform)); go.transform.SetParent(parent, false); var r = (RectTransform)go.transform; r.anchorMin = min; r.anchorMax = max; r.offsetMin = r.offsetMax = Vector2.zero; return r; }
-    private void OnDisable() { if (root != null) root.SetActive(false); }
-    private void OnEnable() { if (root != null) root.SetActive(true); }
     private void OnDestroy() { if (root != null) Destroy(root); }
 }

@@ -14,18 +14,20 @@ public class PlayerMeleeSwing : MonoBehaviour
     private LineRenderer thrustLine;
     private CombatTelegraph visual;
     private bool playedImpact;
+    private bool soulReaperLifesteal;
+    private static float nextReaperHealAt;
     // Private buffer: damage callbacks may change the shared live-enemy registry.
     private readonly List<EnemyChase> hitCandidates = new List<EnemyChase>(32);
     private readonly HashSet<EnemyChase> struck = new HashSet<EnemyChase>();
 
     public static void Spawn(Transform owner, Vector2 direction, float radius, float angle, int damage,
-        KnightSustain.HitWindow sustainWindow = null, int criticalTier = 0, int weaponSlot = -1, Color? customColor = null)
+        KnightSustain.HitWindow sustainWindow = null, int criticalTier = 0, int weaponSlot = -1, Color? customColor = null, bool soulReaper = false)
     {
         var swing = new GameObject("Knight Slash").AddComponent<PlayerMeleeSwing>();
         swing.damageVisual = angle >= 359f ? DamageVisualKind.Heavy : DamageVisualKind.Normal;
         swing.criticalTier = 0; swing.owner = owner; swing.sustainWindow = sustainWindow;
         swing.direction = direction; swing.radius = radius; swing.angle = angle;
-        swing.damage = damage; swing.weaponSlot = weaponSlot;
+        swing.damage = damage; swing.weaponSlot = weaponSlot; swing.soulReaperLifesteal = soulReaper;
         Color tint = customColor ?? (angle >= 359f ? new Color(0.55f, 0.95f, 1f) : new Color(0.65f, 0.9f, 1f));
         swing.visual = CombatTelegraph.Sector(owner.position, direction, radius, angle, tint, 0.18f);
     }
@@ -87,6 +89,16 @@ public class PlayerMeleeSwing : MonoBehaviour
                 Color slashCol = angle >= 359f ? new Color(0.55f, 1f, 0.78f, 0.95f) : thrust ? new Color(1f, 0.88f, 0.40f, 0.95f) : new Color(0.75f, 0.92f, 1f, 0.92f);
                 ClassShotEffect.ShowSlashHit(enemy.transform.position, slashCol, angle >= 359f ? 0.70f : 0.52f);
                 enemy.ApplyKnockback(offset.sqrMagnitude > 0.0001f ? offset.normalized : direction, angle >= 359f ? 3.2f : 2.4f, 0.06f);
+                if (soulReaperLifesteal && !enemy.IsAlive && owner != null && Time.time >= nextReaperHealAt && Random.value < 0.08f)
+                {
+                    var hp = owner.GetComponent<PlayerHealth>();
+                    if (hp != null && hp.CurrentHealth > 0 && hp.CurrentHealth < hp.MaxHealth)
+                    {
+                        nextReaperHealAt = Time.time + 8f;
+                        hp.Heal(1);
+                        KnightRecoveryEffect.Show(owner, 1, "영혼 수확");
+                    }
+                }
                 if (!playedImpact)
                 {
                     playedImpact = true;

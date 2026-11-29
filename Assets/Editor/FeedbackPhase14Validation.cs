@@ -24,7 +24,7 @@ public static class FeedbackPhase14Validation
         try
         {
             BindGamble(null);UnityEngine.Random.InitState(141128);
-            Require(WeaponDatabase.All.Count==20,"Expected 20 definitions");
+            Require(WeaponDatabase.All.Count>=20,"Expected at least 20 definitions");
             var ids=new HashSet<string>();
             foreach(var definition in WeaponDatabase.All)
             {

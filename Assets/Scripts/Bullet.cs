@@ -56,6 +56,7 @@ public class Bullet : MonoBehaviour
     private float poisonDuration;
     private DamageVisualKind damageVisual;
     private int weaponSlot = -1;
+    private string evolutionName;
     private VolleyHitTracker volleyTracker;
     private Vector3 defaultPrefabScale;
     private bool capturedDefaultScale;
@@ -66,6 +67,7 @@ public class Bullet : MonoBehaviour
     public void SetPoison(int amount, float duration) { poisonDamage = amount; poisonDuration = duration; }
     public void SetDamageVisual(DamageVisualKind kind) { damageVisual = kind; }
     public void SetWeaponSlot(int slot) { weaponSlot = slot; }
+    public void SetEvolution(string name) { evolutionName = name; }
     public void SetVolleyTracker(VolleyHitTracker tracker) { volleyTracker = tracker; }
     public void SetPooled(bool value) { pooled = value; }
 
@@ -90,6 +92,7 @@ public class Bullet : MonoBehaviour
         poisonDuration = 0f;
         damageVisual = DamageVisualKind.Normal;
         weaponSlot = -1;
+        evolutionName = null;
         volleyTracker = null;
         chargeWindow = null;
         hitRadius = 0.2f;
@@ -119,6 +122,8 @@ public class Bullet : MonoBehaviour
         float mult = volleyTracker != null ? volleyTracker.NextDamageMultiplier(enemy) : 1f;
         int finalDamage = Mathf.Max(1, Mathf.RoundToInt(damage * mult));
         int before = enemy.CurrentHealth;
+        if ((evolutionName == "천공 관통포" || evolutionName == "성좌 레일건") && enemy.IsBoss)
+            finalDamage = Mathf.CeilToInt(finalDamage * 1.35f);
         enemy.TakeDamage(finalDamage, criticalTier, damageVisual, weaponSlot);
         if (enemy.CurrentHealth < before)
         {
@@ -131,8 +136,13 @@ public class Bullet : MonoBehaviour
         }
         if (enemy.CurrentHealth < before && enemy.IsAlive)
         {
-            if (poisonDamage > 0) PoisonStatus.Apply(enemy, poisonDamage, poisonDuration, weaponSlot);
-            float kb = explosionRadius > 0f ? 3.2f : (damageVisual == DamageVisualKind.Heavy ? 3.0f : 1.8f);
+            if (poisonDamage > 0)
+            {
+                PoisonStatus.Apply(enemy, poisonDamage, poisonDuration, weaponSlot);
+                if (evolutionName == "역병 뇌전")
+                    WeaponSpecialAttacks.MiniArc(enemy.transform.position, enemy, Mathf.Max(80, finalDamage / 2), weaponSlot);
+            }
+            float kb = (evolutionName == "빙결 화염포" || evolutionName == "폭풍 산탄포") ? 4.4f : explosionRadius > 0f ? 3.2f : (damageVisual == DamageVisualKind.Heavy ? 3.0f : 1.8f);
             enemy.ApplyKnockback(linear ? direction : (Vector2)(enemy.transform.position - transform.position), kb, 0.055f);
         }
         if (enemy.CurrentHealth < before && chargeWindow != null) chargeWindow.Record(enemy, !enemy.IsAlive);

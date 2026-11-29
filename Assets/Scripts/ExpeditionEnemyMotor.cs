@@ -105,6 +105,9 @@ public class ExpeditionEnemyMotor : MonoBehaviour
     public bool IsWinding => state != State.Pursue;
     public bool CanReceiveCrowdPush => state == State.Pursue || state == State.Recover;
     private bool Boss => role == 'B' || role == 'M';
+    private int HeavyDamage => Boss
+        ? (WaveSpawner.Active != null && WaveSpawner.Active.IsEndlessMode && WaveSpawner.Active.EndlessWave >= 5 ? 3 : 2)
+        : (region >= 1 && (role == 'H' || role == 'J' || role == 'E') ? 2 : 1);
     private bool Enraged => Boss && enemy.HealthRatio <= .5f;
     private Vector2 Pos => transform.position;
 
@@ -229,7 +232,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             transform.position = new Vector3(to.x, to.y, transform.position.z);
             if (clock <= 0)
             {
-                if (Vector2.Distance(hero.transform.position, destination) <= radius) hero.TakeDamage(Boss ? 2 : 1);
+                if (Vector2.Distance(hero.transform.position, destination) <= radius) hero.TakeDamage(HeavyDamage);
                 if (Boss) CameraFollow2D.Shake(0.11f, 0.12f);
                 if (region == 1 && (Boss || role == 'J')) BossHazardZone.Spawn(destination, radius * 0.85f, Boss ? 4.0f : 3.0f, hero);
                 EndStep();
@@ -461,7 +464,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         {
             foreach (var p in centers)
             {
-                if (Vector2.Distance(hero.transform.position, p) <= radius) hero.TakeDamage(Boss ? 2 : 1);
+                if (Vector2.Distance(hero.transform.position, p) <= radius) hero.TakeDamage(HeavyDamage);
                 BossHazardZone.Spawn(p, radius * 0.9f, 3.6f, hero);
             }
             CameraFollow2D.Shake(0.13f, 0.13f);
@@ -566,7 +569,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         else if (pattern == EncounterPatterns.Kind.ShockwaveRing)
         {
             float dist = Vector2.Distance(hero.transform.position, origin);
-            if (dist >= innerSafeRadius && dist <= radius) hero.TakeDamage(2);
+            if (dist >= innerSafeRadius && dist <= radius) hero.TakeDamage(HeavyDamage);
             CameraFollow2D.Shake(0.12f, 0.12f);
         }
         else if (pattern == EncounterPatterns.Kind.CrossBeam)
@@ -574,7 +577,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             for (int i = 0; i < beamEnds.Count; i++)
             {
                 if (CombatTelegraph.ContainsCapsule(hero.transform.position, origin, beamEnds[i], dashWidth))
-                { hero.TakeDamage(2); break; }
+                { hero.TakeDamage(HeavyDamage); break; }
             }
             CameraFollow2D.Shake(0.11f, 0.10f);
         }
@@ -600,7 +603,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         {
             foreach (var p in centers)
             {
-                if (Vector2.Distance(hero.transform.position, p) <= radius) { hero.TakeDamage(Boss ? 2 : 1); break; }
+                if (Vector2.Distance(hero.transform.position, p) <= radius) { hero.TakeDamage(HeavyDamage); break; }
             }
             if (Boss && region == 1 && pattern == EncounterPatterns.Kind.Cross)
             {

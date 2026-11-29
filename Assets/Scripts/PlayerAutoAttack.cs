@@ -155,7 +155,29 @@ public class PlayerAutoAttack : MonoBehaviour
         if (primary.Kind == SurvivorClassKind.Archer && primary.Choice == 3 && partner.Kind == SurvivorClassKind.Gunner && partner.Choice == 3) return "폭풍 연발";
         if (primary.Kind == SurvivorClassKind.Gunner && primary.Choice == 2 && partner.Kind == SurvivorClassKind.Archer && partner.Choice == 2) return "천공 관통포";
         if (primary.Kind == SurvivorClassKind.Knight && primary.Choice == 2 && partner.Kind == SurvivorClassKind.Mage && partner.Choice == 1) return "화염 대검";
+        if ((primary.Kind == SurvivorClassKind.Gunner && primary.Choice == 1 && partner.Kind == SurvivorClassKind.Archer && partner.Choice == 1) ||
+            (primary.Kind == SurvivorClassKind.Archer && primary.Choice == 1 && partner.Kind == SurvivorClassKind.Gunner && partner.Choice == 1)) return "폭풍 산탄포";
+        if ((primary.Kind == SurvivorClassKind.Mage && primary.Choice == 2 && partner.Kind == SurvivorClassKind.Mage && partner.Choice == 5) ||
+            (primary.Kind == SurvivorClassKind.Mage && primary.Choice == 5 && partner.Kind == SurvivorClassKind.Mage && partner.Choice == 2)) return "성좌 레일건";
+        if ((primary.Kind == SurvivorClassKind.Gunner && primary.Choice == 5 && partner.Kind == SurvivorClassKind.Archer && partner.Choice == 5) ||
+            (primary.Kind == SurvivorClassKind.Archer && primary.Choice == 5 && partner.Kind == SurvivorClassKind.Gunner && partner.Choice == 5)) return "빙결 화염포";
+        if ((primary.Kind == SurvivorClassKind.Knight && primary.Choice == 5 && partner.Kind == SurvivorClassKind.Knight && partner.Choice == 3) ||
+            (primary.Kind == SurvivorClassKind.Knight && primary.Choice == 3 && partner.Kind == SurvivorClassKind.Knight && partner.Choice == 5)) return "광전사의 도끼";
         return null;
+    }
+
+    public bool HasSynergyPartnerFor(SurvivorClassKind candidateKind, int candidateChoice)
+    {
+        var probe = new EquippedWeapon(candidateKind, 1, 0.5f, 5f, 8f, sharedUpgrades);
+        probe.Specialize(candidateChoice);
+        for (int i = 0; i < weapons.Count; i++)
+        {
+            var owned = weapons[i];
+            if (owned == null || owned.Evolved) continue;
+            if (SynergyEvolutionName(owned, probe) != null || SynergyEvolutionName(probe, owned) != null)
+                return true;
+        }
+        return false;
     }
 
     public string EvolutionFor(int slot)
@@ -273,7 +295,7 @@ public class PlayerAutoAttack : MonoBehaviour
         kind == SurvivorClassKind.Mage ? definition.attackInterval * 1.15f : definition.attackInterval;
     public string PacingDescription(SurvivorClassKind kind)
     {
-        if (kind == SurvivorClassKind.Knight) return "무기별 3타 연계 · 스킬: 5초간 범위+35% · 공속 가속";
+        if (kind == SurvivorClassKind.Knight) return "무기별 3타 연계 · 스킬: 정의의 대검 낙하(잃은 체력 처형)";
         if (kind == SurvivorClassKind.Archer) return "적 무리 자동 조준 · 관통 사격 · 스킬: 화살 폭풍";
         if (kind == SurvivorClassKind.Mage) return "경험치와 시간으로 충전 · 스킬: 범위 폭발";
         return "적중으로 충전 · 스킬: 4초간 빠른 연사";
@@ -420,10 +442,25 @@ public class PlayerAutoAttack : MonoBehaviour
         var hitRoll = w.RollHit();
         int rolledDamage = hitRoll.Amount;
         float reach = w.MeleeReach * (skills != null && w.Kind == CurrentClass ? skills.KnightMeleeReachScale : 1f);
-        if (w.AttackType == WeaponAttackType.Reaper)
+        if (w.AttackType == WeaponAttackType.Reaper || (w.Evolved && w.EvolutionName == "광전사의 도끼"))
         {
-            PlayerMeleeSwing.Spawn(transform, direction, reach, 360f, rolledDamage, w.SustainWindow, 0, slot, new Color(0.55f, 1f, 0.72f));
+            bool heal = w.Evolved && (w.EvolutionName == "영혼 수확자" || w.EvolutionName == "광전사의 도끼");
+            Color c = w.EvolutionName == "광전사의 도끼" ? new Color(1f, 0.58f, 0.22f) : w.Evolved ? new Color(0.75f, 0.45f, 1f) : new Color(0.55f, 1f, 0.72f);
+            PlayerMeleeSwing.Spawn(transform, direction, reach, 360f, rolledDamage, w.SustainWindow, 0, slot, c, heal);
             return;
+        }
+        if (w.Evolved && w.EvolutionName == "화염 대검")
+        {
+            Vector3 flameCenter = transform.position + (Vector3)direction * (reach * 0.72f);
+            float flameRadius = 1.85f * Mathf.Clamp(w.Size, 0.9f, 1.8f);
+            int flameDmg = Mathf.Max(100, Mathf.CeilToInt(rolledDamage * 0.65f));
+            ClassShotEffect.ShowExplosion(flameCenter, flameRadius, new Color(1f, 0.45f, 0.14f, 0.92f));
+            EnemySpatialGrid.QueryCircle(flameCenter, flameRadius, targets);
+            for (int i = 0; i < targets.Count; i++)
+            {
+                var foe = targets[i];
+                if (foe != null && foe.IsAlive) foe.TakeDamage(flameDmg, 0, DamageVisualKind.Heavy, slot);
+            }
         }
         if (w.Evolved && finisher)
         {
@@ -570,6 +607,7 @@ public class PlayerAutoAttack : MonoBehaviour
         if (w.AttackType == WeaponAttackType.PoisonArrow && !skillShot) bullet.SetPoison(w.PoisonDamage, w.PoisonDuration);
         bullet.SetDamageVisual(skillShot ? DamageVisualKind.Skill : w.AttackType == WeaponAttackType.Rocket || w.Choice == 2 ? DamageVisualKind.Heavy : DamageVisualKind.Normal);
         bullet.SetWeaponSlot(slot);
+        bullet.SetEvolution(w.Evolved ? w.EvolutionName : null);
         bullet.SetVolleyTracker(tracker);
         bullet.SetDamage(roll.Amount); bullet.SetCriticalTier(roll.CriticalTier);
         bullet.ConfigureClass(w.Kind, speed, w.Blast, (w.Range + .5f) / speed);
@@ -585,7 +623,16 @@ public class PlayerAutoAttack : MonoBehaviour
             bullet.SetHitRadius((w.Kind == SurvivorClassKind.Archer ? .24f : .30f) * w.Size);
         }
         bullet.SetChargeWindow(window); bullet.Launch(direction, hits);
-        if (w.Evolved) bullet.SetBuildTint(new Color(.5f, .95f, 1f), w.IsLance);
+        if (skillShot && w.Kind == SurvivorClassKind.Gunner)
+        {
+            bullet.transform.localScale *= 1.18f;
+            bullet.SetBuildTint(new Color(1f, 0.86f, 0.28f), false);
+        }
+        else if (skillShot && w.Kind == SurvivorClassKind.Archer)
+        {
+            bullet.SetBuildTint(new Color(0.45f, 1f, 0.86f), false);
+        }
+        else if (w.Evolved) bullet.SetBuildTint(new Color(.5f, .95f, 1f), w.IsLance);
         else if (w.Build != null) bullet.SetBuildTint(w.Build.color, w.IsLance);
     }
 
@@ -618,7 +665,7 @@ public class PlayerAutoAttack : MonoBehaviour
         CollectTargets(w.Range); return targets.Count > 0 ? targets[0] : null;
     }
 
-    public void FireArcherSkillVolley()
+    public void FireArcherSkillVolley(bool finalVolley = false)
     {
         if (!classConfigured || CurrentClass != SurvivorClassKind.Archer ||
             (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked)) return;
@@ -626,8 +673,69 @@ public class PlayerAutoAttack : MonoBehaviour
         int slot = weapons.IndexOf(w);
         Vector2 direction = DirectionTo(target);
         if (weaponVisual != null) weaponVisual.FireSlot(slot, direction);
-        for (int i = -2; i <= 2; i++) SpawnProjectile(w, slot, Quaternion.Euler(0, 0, i * 12f) * (Vector3)direction, w.RollHit(), Mathf.Max(3, w.Piercing), null, null, true);
-        PlayShot(.3f);
+        ClassShotEffect.ShowExplosion(transform.position, 1.65f, new Color(0.35f, 1f, 0.72f, 0.82f));
+        ClassShotEffect.ShowMuzzleFlash(transform.position, direction, SurvivorClassKind.Archer, WeaponAttackType.Projectile);
+        for (int i = -2; i <= 2; i++)
+            SpawnProjectile(w, slot, Quaternion.Euler(0, 0, i * 12f) * (Vector3)direction, w.RollHit(), Mathf.Max(3, w.Piercing), null, null, true);
+        if (finalVolley && bulletPrefab != null)
+        {
+            // Giant piercing emerald-cyan Light Arrow finisher (Ashe/Varus ultimate feel!)
+            var giant = ObjectPool.RentBullet(bulletPrefab, transform.position);
+            float spd = TravelSpeed(w) * 1.25f;
+            var roll = w.RollHit();
+            giant.SetDamageVisual(DamageVisualKind.Skill);
+            giant.SetWeaponSlot(slot);
+            giant.SetEvolution(w.Evolved ? w.EvolutionName : null);
+            giant.SetDamage(CombatNumbers.LegacyCeil(roll.Amount, 2.2f));
+            giant.SetCriticalTier(roll.CriticalTier);
+            giant.ConfigureClass(SurvivorClassKind.Archer, spd, 0f, (w.Range + 3.5f) / spd);
+            giant.SetMaxTravelDistance(w.Range + 3.5f);
+            giant.transform.localScale *= 2.15f;
+            giant.SetHitRadius(0.58f);
+            giant.Launch(direction, Mathf.Max(6, w.Piercing + 3));
+            giant.SetBuildTint(new Color(0.42f, 1f, 0.90f), true);
+            CameraFollow2D.Shake(0.11f, 0.10f);
+        }
+        PlayShot(finalVolley ? .48f : .32f, SurvivorClassKind.Archer, WeaponAttackType.Projectile);
+    }
+
+    // Garen-R style Demacian Justice: giant golden sword slams down on the highest-threat enemy (Boss priority) with execute bonus!
+    public void CastKnightJudgement()
+    {
+        if (!classConfigured || CurrentClass != SurvivorClassKind.Knight ||
+            (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked)) return;
+        var w = SkillWeapon;
+        int slot = Mathf.Max(0, weapons.IndexOf(w));
+        EnemySpatialGrid.QueryCircle(transform.position, 9.5f, targets);
+        EnemyChase bestTarget = null;
+        float bestScore = -1f;
+        for (int i = 0; i < targets.Count; i++)
+        {
+            var e = targets[i];
+            if (e == null || !e.IsAlive) continue;
+            float score = (e.IsBoss ? 100000f : 0f) + e.CurrentHealth * 0.01f - Vector2.Distance(transform.position, e.transform.position) * 2f;
+            if (score > bestScore) { bestScore = score; bestTarget = e; }
+        }
+        Vector3 impact = bestTarget != null ? bestTarget.transform.position : transform.position + (Vector3)(facing.Direction * 2.4f);
+        float radius = 3.2f * Mathf.Clamp(w.Size, 0.9f, 1.6f);
+        var roll = w.RollHit();
+        int baseDmg = CombatNumbers.LegacyCeil(roll.Amount, 4f);
+
+        ClassShotEffect.ShowJudgementSword(impact, radius);
+        EnemySpatialGrid.QueryCircle(impact, radius, targets);
+        for (int i = 0; i < targets.Count; i++)
+        {
+            var foe = targets[i];
+            if (foe == null || !foe.IsAlive) continue;
+            float missingRatio = Mathf.Clamp01(1f - foe.HealthRatio);
+            int finalDmg = Mathf.CeilToInt(baseDmg * (1f + 0.8f * missingRatio));
+            foe.TakeDamage(finalDmg, roll.CriticalTier, DamageVisualKind.Skill, slot);
+            Vector2 away = (Vector2)(foe.transform.position - impact);
+            if (away.sqrMagnitude < 0.001f) away = Vector2.up;
+            foe.ApplyKnockback(away.normalized, 5.5f, 0.14f);
+        }
+        CameraFollow2D.Shake(0.22f, 0.20f);
+        PlayShot(.65f, SurvivorClassKind.Knight, WeaponAttackType.Rocket);
     }
 
     public void TriggerGunnerOverchargePulse()

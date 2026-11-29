@@ -3,12 +3,14 @@ using UnityEngine;
 
 public class ClassShotEffect : MonoBehaviour
 {
-    private enum EffectStyle { Ring, Muzzle, HitSpark, SlashCross, PoisonCloud, ArcaneBeam }
+    private enum EffectStyle { Ring, Muzzle, HitSpark, SlashCross, PoisonCloud, ArcaneBeam, JudgementSword }
     private EffectStyle style = EffectStyle.Ring;
     private SpriteRenderer ring;
     private SpriteRenderer crossBar;
     private float radius;
     private float beamLength;
+    private Vector3 swordTargetPos;
+    private float swordStartY;
     private float elapsed;
     private float duration = 0.22f;
     private Color baseColor = new Color(0.35f, 0.85f, 1f, 1f);
@@ -246,6 +248,51 @@ public class ClassShotEffect : MonoBehaviour
         ShowExplosion(origin + (Vector3)(dir * 0.45f), 1.35f, new Color(0.55f, 0.75f, 1.0f, 0.95f));
     }
 
+    // Garen-R style colossal golden Judgement Sword plunging from the heavens with sky pillar & crater blast!
+    public static void ShowJudgementSword(Vector3 targetPos, float radius)
+    {
+        // Radiant sky light pillar
+        var pillar = Rent(targetPos + Vector3.up * 4.5f);
+        pillar.style = EffectStyle.ArcaneBeam;
+        pillar.ring.sprite = Square;
+        pillar.ring.sortingOrder = 21;
+        pillar.beamLength = 10.5f;
+        pillar.radius = radius * 0.85f;
+        pillar.duration = 0.52f;
+        pillar.baseColor = new Color(1f, 0.88f, 0.36f, 0.45f);
+        pillar.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
+        pillar.ApplyFrame();
+
+        // Falling giant golden blade
+        var blade = Rent(targetPos + Vector3.up * 7.2f);
+        blade.style = EffectStyle.JudgementSword;
+        blade.ring.sprite = Square;
+        blade.ring.sortingOrder = 25;
+        blade.swordTargetPos = targetPos + Vector3.up * 1.45f;
+        blade.swordStartY = targetPos.y + 7.2f;
+        blade.radius = 3.2f; // blade length
+        blade.duration = 0.58f;
+        blade.baseColor = new Color(1f, 0.96f, 0.72f, 1f);
+        blade.transform.rotation = Quaternion.identity;
+        if (blade.crossBar == null)
+        {
+            var guardGo = new GameObject("Cross Bar");
+            guardGo.transform.SetParent(blade.transform, false);
+            blade.crossBar = guardGo.AddComponent<SpriteRenderer>();
+            blade.crossBar.sprite = Square;
+            blade.crossBar.sortingOrder = 26;
+        }
+        blade.crossBar.enabled = true;
+        blade.crossBar.transform.localRotation = Quaternion.identity;
+        blade.ApplyFrame();
+
+        // Massive golden-cyan impact shockwave rings + radial sparks
+        ShowExplosion(targetPos, radius, new Color(1f, 0.84f, 0.28f, 0.96f));
+        ShowExplosion(targetPos, radius * 0.62f, new Color(0.75f, 0.96f, 1f, 0.95f));
+        for (int i = 0; i < 6; i++)
+            ShowHitSpark(targetPos + (Vector3)(Random.insideUnitCircle * (radius * 0.45f)), new Color(1f, 0.92f, 0.45f, 0.95f), 0.72f);
+    }
+
     private void Update()
     {
         if (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked) return;
@@ -309,6 +356,24 @@ public class ClassShotEffect : MonoBehaviour
             // Brief dramatic swell then razor-sharp fade-out.
             float pulse = progress < 0.22f ? Mathf.Lerp(0.45f, 1.25f, progress / 0.22f) : Mathf.Lerp(1.25f, 0.08f, (progress - 0.22f) / 0.78f);
             transform.localScale = new Vector3(beamLength, radius * pulse, 1f);
+        }
+        else if (style == EffectStyle.JudgementSword)
+        {
+            // Fast slam down in first 25% of lifetime, then hold gleaming in the crater and dissolve.
+            float drop = Mathf.Clamp01(progress / 0.25f);
+            float ease = 1f - (1f - drop) * (1f - drop);
+            float y = Mathf.Lerp(swordStartY, swordTargetPos.y, ease);
+            transform.position = new Vector3(swordTargetPos.x, y, swordTargetPos.z);
+            float fade = progress < 0.65f ? 1f : Mathf.Clamp01(1f - (progress - 0.65f) / 0.35f);
+            ring.color = new Color(baseColor.r, baseColor.g, baseColor.b, fade);
+            float bw = 0.44f, bh = radius;
+            transform.localScale = new Vector3(bw, bh, 1f);
+            if (crossBar != null)
+            {
+                crossBar.color = new Color(1f, 0.76f, 0.20f, fade);
+                crossBar.transform.localPosition = new Vector3(0f, 0.26f, 0f);
+                crossBar.transform.localScale = new Vector3(1.55f / bw, 0.24f / bh, 1f);
+            }
         }
         else // HitSpark
         {

@@ -26,7 +26,7 @@ public static class WeaponUpgradeRule
             return stat == StatKind.Caliber;
 
         // Rocket Launcher: AoE weapon keeps Size (blast scale), Caliber (blast radius), Spread (extra rockets).
-        if (w.AttackType == WeaponAttackType.Rocket)
+        if (w.AttackType == WeaponAttackType.Rocket || (w.Kind == SurvivorClassKind.Gunner && w.Choice == 5))
             return stat == StatKind.Caliber || stat == StatKind.Spread || stat == StatKind.Size;
 
         // Knight melee weapons: Thrust is strictly exclusive to Rapier (Choice == 3); Size scales melee reach.
@@ -54,6 +54,7 @@ public static class WeaponUpgradeRule
         if (w.Kind == SurvivorClassKind.Archer && w.Choice == 2) return 3; // Longbow
         if (w.Kind == SurvivorClassKind.Mage && w.Choice == 1) return 3;   // Explosive Magic
         if (w.Kind == SurvivorClassKind.Knight && w.Choice == 2) return 3; // Greatsword
+        if (w.Choice == 5 && w.Kind != SurvivorClassKind.Archer) return 3; // Flame Launcher / Astral Orb / Battleaxe
         return 2;
     }
 
@@ -73,7 +74,7 @@ public static class WeaponUpgradeRule
             case StatKind.Spread:
                 if (w.AttackType == WeaponAttackType.ChainLightning) return "연쇄 횟수";
                 if (w.AttackType == WeaponAttackType.Reaper) return "연속 회전 베기";
-                if (w.Kind == SurvivorClassKind.Knight) return "연속 베기";
+                if (w.Kind == SurvivorClassKind.Knight) return w.Choice == 3 ? "연속 찌르기" : "연속 베기";
                 if (w.Kind == SurvivorClassKind.Mage) return "다중 마법탄";
                 if (w.Kind == SurvivorClassKind.Archer) return w.Choice == 1 ? "분산 화살 수" : "다중 화살";
                 if (w.AttackType == WeaponAttackType.Rocket) return "추가 로켓";
@@ -81,7 +82,7 @@ public static class WeaponUpgradeRule
             case StatKind.Size:
                 if (w.AttackType == WeaponAttackType.ChainLightning) return "연쇄 거리";
                 if (w.AttackType == WeaponAttackType.Reaper) return "회전 공격 범위";
-                if (w.Kind == SurvivorClassKind.Knight) return w.Choice == 2 ? "넓은 베기 범위" : "베기 범위";
+                if (w.Kind == SurvivorClassKind.Knight) return w.Choice == 3 ? "찌르기 범위" : w.Choice == 2 ? "넓은 베기 범위" : "베기 범위";
                 if (w.AttackType == WeaponAttackType.Rocket) return "로켓 폭발 크기";
                 if (w.Kind == SurvivorClassKind.Mage) return "폭발 크기";
                 return "공격 크기";

@@ -7,6 +7,7 @@ public sealed class EquippedWeapon
     public int Choice { get; private set; }
     public bool Evolved { get; private set; }
     private string evolutionName;
+    public string EvolutionName => evolutionName;
     public void Evolve(string name) { if (Evolved) return; Evolved = true; evolutionName = name; Timer = 0f; }
     private readonly WeaponUpgradeProfile upgrades = new WeaponUpgradeProfile();
     private readonly WeaponUpgradeProfile common;
@@ -29,20 +30,20 @@ public sealed class EquippedWeapon
     public WeaponBuild Build => WeaponBuild.Get(Kind, Choice);
     public string Name => Evolved ? evolutionName : Build != null ? Build.name : SurvivorClassDefinition.WeaponName(Kind);
     public int SwordStyle => Kind == SurvivorClassKind.Knight && Choice <= 2 ? Choice : 0;
-    public float Size => (1f + .15f * upgrades.Size + .10f * common.Size + (Evolved ? .3f : 0f)) * RiftGamble.SizeScale;
-    public float SizeAfterLocal(int stacks) => (1f + .15f * (upgrades.Size + stacks) + .10f * common.Size + (Evolved ? .3f : 0f)) * RiftGamble.SizeScale;
-    public float SizeAfterCommon(int stacks) => (1f + .15f * upgrades.Size + .10f * (common.Size + stacks) + (Evolved ? .3f : 0f)) * RiftGamble.SizeScale;
+    public float Size => (1f + .15f * upgrades.Size + .10f * common.Size + (Evolved ? .35f : 0f)) * RiftGamble.SizeScale;
+    public float SizeAfterLocal(int stacks) => (1f + .15f * (upgrades.Size + stacks) + .10f * common.Size + (Evolved ? .35f : 0f)) * RiftGamble.SizeScale;
+    public float SizeAfterCommon(int stacks) => (1f + .15f * upgrades.Size + .10f * (common.Size + stacks) + (Evolved ? .35f : 0f)) * RiftGamble.SizeScale;
 
-    private int LegacyDamage => (Kind == SurvivorClassKind.Knight ? (Choice == 4 ? Mathf.CeilToInt(baseDamage * Build.damage) : baseDamage) + (SwordStyle == 2 ? 1 : 0) :
+    private int LegacyDamage => (Kind == SurvivorClassKind.Knight ? ((Choice == 4 || Choice == 5) && Build != null ? Mathf.CeilToInt(baseDamage * Build.damage) : baseDamage) + (SwordStyle == 2 ? 1 : 0) :
         Mathf.Max(1, Mathf.CeilToInt(baseDamage * (Build != null ? Build.damage : 1f)))) +
-        DamageLevel + (Evolved ? 3 : 0) + (Kind == SurvivorClassKind.Knight || (Kind == SurvivorClassKind.Gunner && Choice != 4) ? Caliber : 0);
+        DamageLevel + (Evolved ? 6 : 0) + (Kind == SurvivorClassKind.Knight || (Kind == SurvivorClassKind.Gunner && Choice != 4) ? Caliber : 0);
     public int UnmodifiedDamage => CombatNumbers.FromLegacy(LegacyDamage);
     public int Damage => DamageAfterUpgrade(0);
     public int DamageAfterUpgrade(int added) => CombatNumbers.FromLegacy(Mathf.Max(1, Mathf.RoundToInt((LegacyDamage + added) * RiftGamble.DamageScale)));
 
     // No upgrade ceiling and no fixed cooldown floor. The scheduler carries attack debt.
     private float IntervalWithPower(float power) => interval * (Build != null ? Build.interval : 1f) *
-        (SwordStyle == 1 ? .85f : SwordStyle == 2 ? 1.2f : 1f) / (1f + power) * (Evolved ? .82f : 1f) / RiftGamble.AttackRateScale;
+        (SwordStyle == 1 ? .85f : SwordStyle == 2 ? 1.2f : 1f) / (1f + power) * (Evolved ? (evolutionName == "광전사의 도끼" ? .64f : .74f) : 1f) / RiftGamble.AttackRateScale;
     public float Interval => IntervalWithPower(upgrades.SpeedPower + common.SpeedPower);
     public float IntervalAfterSpeed(float fraction, int stacks = 1) => IntervalWithPower(upgrades.SpeedPower + common.SpeedPower +
         stacks * Mathf.Clamp(fraction, 0f, .5f) / Mathf.Max(.01f, 1f - Mathf.Clamp(fraction, 0f, .5f)));
@@ -51,15 +52,15 @@ public sealed class EquippedWeapon
     public float MeleeReachAfterLocalSize(int stacks) => Range * SizeAfterLocal(stacks) * (SwordStyle == 2 ? 1.25f : 1f);
     public float Speed => baseSpeed * (Build != null ? Build.speed : 1f) * (1f + common.ProjectileSpeedBonus + upgrades.ProjectileSpeedBonus);
     public float SpeedAfterBonus(float addedBonus) => baseSpeed * (Build != null ? Build.speed : 1f) * (1f + common.ProjectileSpeedBonus + upgrades.ProjectileSpeedBonus + addedBonus);
-    public int Projectiles => (Build != null ? Build.pellets : 1) + Spread + (Evolved ? 1 : 0);
-    public int Piercing => Kind == SurvivorClassKind.Archer ? (Build != null ? Build.piercing : 2) + Caliber + (Evolved ? 2 : 0) : 1;
+    public int Projectiles => (Build != null ? Build.pellets : 1) + Spread + (Evolved ? (evolutionName == "폭풍 산탄포" ? 3 : evolutionName == "폭풍 연발" ? 2 : 1) : 0);
+    public int Piercing => Evolved && (evolutionName == "천공 관통포" || evolutionName == "성좌 레일건") ? (Build != null ? Build.piercing : 1) + Caliber + 3 : Evolved && evolutionName == "빙결 화염포" ? Mathf.Max(2, (Build != null ? Build.piercing : 1) + 1) : Kind == SurvivorClassKind.Archer ? (Build != null ? Build.piercing : 2) + Caliber + (Evolved ? 2 : 0) : 1;
     public int ChainTargets => 3 + Spread + Caliber + (Evolved ? 1 : 0);
     public float ChainRange => 3f * Size;
     public int PoisonDamage => Mathf.Max(1, Mathf.RoundToInt(Damage * (.25f + .05f * Caliber)));
     public int PoisonDamageAfterCaliber(int added) => Mathf.Max(1, Mathf.RoundToInt(Damage * (.25f + .05f * (Caliber + added))));
     public float PoisonDuration => 3f + .5f * Caliber;
     public float PoisonDurationAfterCaliber(int added) => 3f + .5f * (Caliber + added);
-    public float Blast => Kind == SurvivorClassKind.Mage || AttackType == WeaponAttackType.Rocket ? ((Build != null ? Build.blast : 1.2f) + .35f * Caliber) * Size : 0f;
+    public float Blast => (Kind == SurvivorClassKind.Mage || AttackType == WeaponAttackType.Rocket ? ((Build != null ? Build.blast : 1.2f) + .35f * Caliber) * Size : 0f) + (Evolved && evolutionName == "운석 포격" ? 0.9f : Evolved && (evolutionName == "성좌 레일건" || evolutionName == "빙결 화염포") ? 0.75f : 0f);
     public float BlastAfterCaliber(int added) => Kind == SurvivorClassKind.Mage || AttackType == WeaponAttackType.Rocket ? ((Build != null ? Build.blast : 1.2f) + .35f * (Caliber + added)) * Size : 0f;
     public bool IsLance => Kind == SurvivorClassKind.Mage && Choice == 2;
 
