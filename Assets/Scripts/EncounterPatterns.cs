@@ -1,10 +1,12 @@
 // Pure encounter policy. Dash variants have distinct, locked trajectories.
 public static class EncounterPatterns
 {
-    public enum Kind { Slash, Dash, Fan, Slam, Nova, Cross, ReturnDash, FlankDash, Leap, FlameZone, SpiralNova, StaggerSlam, ShockwaveRing, CrossBeam, RandomScatter, MeteorRain, DoubleRing }
+    public enum Kind { Slash, Dash, Fan, Slam, Nova, Cross, ReturnDash, FlankDash, Leap, FlameZone, SpiralNova, StaggerSlam, ShockwaveRing, CrossBeam, RandomScatter, MeteorRain, DoubleRing, EmberTempest }
     public static bool IsDash(Kind kind) => kind == Kind.Dash || kind == Kind.ReturnDash || kind == Kind.FlankDash;
 
-    public static Kind Choose(char role, int region, int cycle)
+    public static Kind Choose(char role, int region, int cycle) => Choose(role, region, cycle, false, false);
+
+    public static Kind Choose(char role, int region, int cycle, bool phase3, bool endless = false)
     {
         if (role == 'U') return Kind.ReturnDash;
         if (role == 'V') return Kind.FlankDash;
@@ -15,19 +17,66 @@ public static class EncounterPatterns
         if (role == 'N') return Kind.Slash;
         // Heavies alternate Slam and Cross shockwaves in both regions.
         if (role == 'H') return cycle % 2 == 1 ? Kind.Cross : Kind.Slam;
+
+        // Void Bosses (region >= 2): Azar (10-pattern Void Master) vs Void Arbiter (4-pattern midboss)
+        if (region >= 2 && (role == 'B' || role == 'M'))
+        {
+            if (role == 'M')
+                return cycle % 4 == 0 ? Kind.CrossBeam : cycle % 4 == 1 ? Kind.DoubleRing : cycle % 4 == 2 ? Kind.ReturnDash : Kind.SpiralNova;
+            switch (cycle % 10)
+            {
+                case 0: return Kind.CrossBeam;
+                case 1: return Kind.EmberTempest;
+                case 2: return Kind.DoubleRing;
+                case 3: return Kind.SpiralNova;
+                case 4: return Kind.MeteorRain;
+                case 5: return Kind.ReturnDash;
+                case 6: return Kind.RandomScatter;
+                case 7: return Kind.ShockwaveRing;
+                case 8: return Kind.StaggerSlam;
+                default: return Kind.FlankDash;
+            }
+        }
+
+        // Midbosses: crisp 3-4 signature patterns (clearly simpler than main region lords)
         if (role == 'M')
         {
-            if (region == 0)
-                return cycle % 4 == 0 ? Kind.Dash : cycle % 4 == 1 ? Kind.RandomScatter : cycle % 4 == 2 ? Kind.ShockwaveRing : Kind.Cross;
-            return cycle % 4 == 0 ? Kind.FlankDash : cycle % 4 == 1 ? Kind.MeteorRain : cycle % 4 == 2 ? Kind.FlameZone : Kind.CrossBeam;
+            if (region == 0) // Stage 1 Midboss (Sporecap Warden): 3 melee/shockwave patterns
+                return cycle % 3 == 0 ? Kind.Dash : cycle % 3 == 1 ? Kind.ShockwaveRing : Kind.Slash;
+            // Stage 2 Midboss (Crimson Executioner): 4 flame/dash patterns
+            return cycle % 4 == 0 ? Kind.FlankDash : cycle % 4 == 1 ? Kind.FlameZone : cycle % 4 == 2 ? Kind.MeteorRain : Kind.Cross;
         }
+
+        // Stage 1 Boss (Moss Hero Grandin): rich 8-pattern sword & burst rotation
         if (region == 0)
-            return cycle % 8 == 0 ? Kind.Dash : cycle % 8 == 1 ? Kind.Fan : cycle % 8 == 2 ? Kind.RandomScatter :
-                cycle % 8 == 3 ? Kind.SpiralNova : cycle % 8 == 4 ? Kind.ShockwaveRing : cycle % 8 == 5 ? Kind.CrossBeam :
-                cycle % 8 == 6 ? Kind.StaggerSlam : Kind.Slash;
-        return cycle % 8 == 0 ? Kind.ReturnDash : cycle % 8 == 1 ? Kind.Cross : cycle % 8 == 2 ? Kind.MeteorRain :
-            cycle % 8 == 3 ? Kind.FlameZone : cycle % 8 == 4 ? Kind.CrossBeam : cycle % 8 == 5 ? Kind.RandomScatter :
-            cycle % 8 == 6 ? Kind.DoubleRing : Kind.Leap;
+        {
+            switch (cycle % 8)
+            {
+                case 0: return Kind.Dash;
+                case 1: return Kind.Slash;
+                case 2: return Kind.Fan;
+                case 3: return Kind.ShockwaveRing;
+                case 4: return Kind.StaggerSlam;
+                case 5: return Kind.SpiralNova;
+                case 6: return Kind.Cross;
+                default: return Kind.RandomScatter;
+            }
+        }
+
+        // Stage 2 Boss (Ember Lord Valrak): rich 9-pattern lava/leap/beam rotation + Phase 3 EmberTempest
+        if (phase3 && role == 'B' && region == 1 && cycle % 3 == 0) return Kind.EmberTempest;
+        switch (cycle % 9)
+        {
+            case 0: return Kind.ReturnDash;
+            case 1: return Kind.FlameZone;
+            case 2: return Kind.MeteorRain;
+            case 3: return Kind.CrossBeam;
+            case 4: return Kind.Leap;
+            case 5: return Kind.DoubleRing;
+            case 6: return Kind.Cross;
+            case 7: return Kind.RandomScatter;
+            default: return Kind.StaggerSlam;
+        }
     }
 
     public static int Repeats(char role, int region, Kind pattern, bool enraged)
@@ -38,6 +87,7 @@ public static class EncounterPatterns
         if (pattern == Kind.SpiralNova) return enraged ? 3 : 2;
         if (pattern == Kind.CrossBeam) return enraged ? 2 : 1;
         if (pattern == Kind.ShockwaveRing) return enraged ? 2 : 1;
+        if (pattern == Kind.EmberTempest) return 3;
         if (pattern == Kind.DoubleRing) return 2;
         if (pattern == Kind.MeteorRain) return enraged ? 2 : 1;
         if (pattern == Kind.FlameZone) return role == 'B' && enraged ? 2 : 1;
@@ -53,6 +103,7 @@ public static class EncounterPatterns
         if (pattern == Kind.Leap) return .88f;
         if (pattern == Kind.RandomScatter) return .68f;
         if (pattern == Kind.ShockwaveRing) return .90f;
+        if (pattern == Kind.EmberTempest) return .62f;
         if (pattern == Kind.DoubleRing) return .72f;
         if (pattern == Kind.MeteorRain) return .88f;
         if (pattern == Kind.CrossBeam) return .85f;

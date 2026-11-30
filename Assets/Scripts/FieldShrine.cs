@@ -68,8 +68,8 @@ public sealed class FieldShrine : MonoBehaviour
         go.transform.position = spot;
         var shrine = go.AddComponent<FieldShrine>();
         shrine.kind = Random.value < 0.55f ? Kind.Charge : Kind.Greed;
-        shrine.requiredTime = shrine.kind == Kind.Charge ? 4.5f : 3.5f;
-        shrine.radius = shrine.kind == Kind.Charge ? 1.9f : 1.75f;
+        shrine.requiredTime = shrine.kind == Kind.Charge ? 3.5f : 3.0f;
+        shrine.radius = shrine.kind == Kind.Charge ? 3.6f : 3.3f;
         shrine.hero = player.GetComponent<PlayerHealth>();
         shrine.xp = player.GetComponent<PlayerExperience>();
         shrine.lastDamageSeq = shrine.hero != null ? shrine.hero.DamageSequence : 0;
@@ -162,15 +162,13 @@ public sealed class FieldShrine : MonoBehaviour
         int reg = WaveSpawner.Active.RegionIndex;
         if (kind == Kind.Charge)
         {
-            int count = reg == 1 ? 3 : 2;
             char chaser = reg == 1 ? 'V' : 'D';
-            for (int i = 0; i < count; i++) WaveSpawner.Active.SpawnBossMinion(chaser, transform.position);
+            for (int i = 0; i < 2; i++) WaveSpawner.Active.SpawnBossMinion(chaser, transform.position);
             KnightRecoveryEffect.Show(hero.transform, 1, "성소 기습!");
         }
         else
         {
             WaveSpawner.Active.SpawnBossMinion('E', transform.position);
-            WaveSpawner.Active.SpawnBossMinion(reg == 1 ? 'U' : 'D', transform.position);
             WaveSpawner.Active.SpawnBossMinion(reg == 1 ? 'V' : 'F', transform.position);
             KnightRecoveryEffect.Show(hero.transform, 1, "탐욕의 시련 시작!");
         }
@@ -194,8 +192,8 @@ public sealed class FieldShrine : MonoBehaviour
         {
             int remainSec = Mathf.Max(1, Mathf.CeilToInt(lifeRemaining));
             string desc = kind == Kind.Charge
-                ? "원 안에서 4.5초 버티기 (기습 주의) → 추가 강화 1회"
-                : "정예 기습 + 3.5초 버티기 → 2배 강화 보상 + 경험치";
+                ? "원 안에서 3.5초 버티기 → 추가 강화 1회"
+                : "정예 기습 + 3.0초 버티기 → 2배 강화 보상 + 경험치";
             next = $"{title} 등장 {arrow}  <b>{remainSec}초 남음</b>\n<size=85%>{desc}</size>";
             worldNext = remainSec <= 6
                 ? $"<color=#FF8877>{shortName}\n{remainSec}초 남음</color>"
@@ -205,7 +203,7 @@ public sealed class FieldShrine : MonoBehaviour
         {
             float remainCharge = Mathf.Max(0f, requiredTime - chargeTime);
             string state = inside ? "충전 중!" : "<color=#FF9966>원 밖 · 감소 중!</color>";
-            next = $"{title} {state}  <b>남은 {remainCharge:0.0}초</b> {arrow}\n<size=85%>피격 시 -25% · 발밑 폭발 주의</size>";
+            next = $"{title} {state}  <b>남은 {remainCharge:0.0}초</b> {arrow}\n<size=85%>피격 시 -10% · 발밑 폭발 회피</size>";
             worldNext = inside
                 ? $"<b>남은 {remainCharge:0.0}초</b>"
                 : $"<color=#FF8866>원 밖! {remainCharge:0.0}초</color>";
@@ -227,7 +225,7 @@ public sealed class FieldShrine : MonoBehaviour
             if (lifeRemaining <= 0f) { Destroy(gameObject); return; }
         }
 
-        bool inside = Vector2.Distance(hero.transform.position, transform.position) <= radius;
+        bool inside = Vector2.Distance(hero.transform.position, transform.position) <= radius + 0.35f;
         if (inside)
         {
             if (!activated)
@@ -240,21 +238,21 @@ public sealed class FieldShrine : MonoBehaviour
             if (hero.DamageSequence != lastDamageSeq)
             {
                 lastDamageSeq = hero.DamageSequence;
-                chargeTime = Mathf.Max(0f, chargeTime - requiredTime * 0.25f);
+                chargeTime = Mathf.Max(0f, chargeTime - requiredTime * 0.10f);
                 KnightRecoveryEffect.Show(hero.transform, 1, "충전 방해!");
             }
 
             hazardTimer -= Time.deltaTime;
             if (hazardTimer <= 0f)
             {
-                hazardTimer = kind == Kind.Greed ? 1.25f : 1.55f;
-                DeathNovaHazard.Spawn(hero.transform.position, 0.95f, 0.85f, hero);
+                hazardTimer = kind == Kind.Greed ? 2.2f : 2.6f;
+                DeathNovaHazard.Spawn(hero.transform.position, 0.80f, 1.05f, hero);
             }
         }
         else
         {
             lastDamageSeq = hero.DamageSequence;
-            chargeTime = Mathf.Max(0f, chargeTime - Time.deltaTime * 1.15f);
+            chargeTime = Mathf.Max(0f, chargeTime - Time.deltaTime * 0.55f);
         }
 
         if (ring != null) ring.SetProgress(Mathf.Clamp01(chargeTime / requiredTime));
@@ -263,6 +261,7 @@ public sealed class FieldShrine : MonoBehaviour
         if (chargeTime >= requiredTime)
         {
             completed = true;
+            CombatFeedbackFX.ShowLightPillar(transform.position, kind == Kind.Charge ? new Color(1f, 0.88f, 0.32f, 0.95f) : new Color(1f, 0.32f, 0.52f, 0.95f), true);
             if (kind == Kind.Charge)
             {
                 if (xp != null) xp.GrantReward("충전의 성소", 1);
@@ -271,7 +270,6 @@ public sealed class FieldShrine : MonoBehaviour
             }
             else
             {
-                if (WaveSpawner.Active != null) WaveSpawner.Active.SpawnBossMinion('H', transform.position);
                 if (xp != null)
                 {
                     xp.AddExperience(15);
@@ -301,6 +299,16 @@ public sealed class BossTreasureChest : MonoBehaviour
     private bool opened;
     private Transform visual;
     private static Sprite square;
+    private static readonly List<BossTreasureChest> activeChests = new List<BossTreasureChest>();
+    public static bool HasActive
+    {
+        get
+        {
+            for (int i = activeChests.Count - 1; i >= 0; i--)
+                if (activeChests[i] == null) activeChests.RemoveAt(i);
+            return activeChests.Count > 0;
+        }
+    }
 
     public static void Spawn(Vector3 position, PlayerHealth target, PlayerExperience experience)
     {
@@ -319,7 +327,21 @@ public sealed class BossTreasureChest : MonoBehaviour
         MakePiece(chest.visual, "Body", new Vector2(0.75f, 0.56f), new Color(0.55f, 0.32f, 0.10f, 1f), 20, Vector2.zero);
         MakePiece(chest.visual, "GoldBand", new Vector2(0.78f, 0.14f), new Color(1f, 0.84f, 0.22f, 1f), 21, new Vector2(0f, 0.08f));
         MakePiece(chest.visual, "Lock", new Vector2(0.16f, 0.20f), new Color(1f, 0.95f, 0.55f, 1f), 22, new Vector2(0f, 0.02f));
+        var lblGo = new GameObject("Chest Label");
+        lblGo.transform.SetParent(go.transform, false);
+        lblGo.transform.localPosition = new Vector3(0f, 0.92f, 0f);
+        var tmp = lblGo.AddComponent<TextMeshPro>();
+        tmp.font = SurvivorUIFont.Resolve(null);
+        tmp.fontSize = 3.0f;
+        tmp.alignment = TextAlignmentOptions.Center;
+        tmp.rectTransform.sizeDelta = new Vector2(4.5f, 0.8f);
+        tmp.color = new Color(1f, 0.90f, 0.42f, 1f);
+        tmp.text = "<b>보스 보물상자!</b>";
+        tmp.GetComponent<MeshRenderer>().sortingOrder = 36;
+        activeChests.Add(chest);
     }
+
+    private void OnDestroy() { activeChests.Remove(this); }
 
     private static void MakePiece(Transform parent, string name, Vector2 scale, Color color, int order, Vector2 offset)
     {

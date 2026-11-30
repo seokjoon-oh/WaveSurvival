@@ -31,7 +31,7 @@ public class GameManager : MonoBehaviour
     private GameObject endlessModalRoot;
     private TMP_Text endlessModalText;
     public void SetRiftReveal(bool active) { IsRevealingGamble = active && !IsGameOver; Time.timeScale = IsGameplayBlocked ? 0f : 1f; }
-    public bool IsGameplayBlocked => IsChoosingEndlessNext || IsRevealingGamble || IsGameOver || IsPaused || IsChoosingUpgrade || IsChoosingClass;
+    public bool IsGameplayBlocked => RiftRelicSystem.IsOpen || IsChoosingEndlessNext || IsRevealingGamble || IsGameOver || IsPaused || IsChoosingUpgrade || IsChoosingClass;
     public void BeginUpgradeResume() { Time.timeScale = IsGameplayBlocked ? 0f : 1f; }
 	public TMP_Text HealthLabel => healthText;
 
@@ -83,11 +83,23 @@ public class GameManager : MonoBehaviour
 		RefreshHealthUI();
 	}
 
+	private bool wasFullScreen;
+
 	private void Update()
 	{
-		if (IsGameOver || IsChoosingUpgrade || IsChoosingClass || IsRevealingGamble) return;
+		bool isFullScreen = Screen.fullScreen;
+		bool exitedFullScreen = wasFullScreen && !isFullScreen;
+		wasFullScreen = isFullScreen;
 
-		if (SurvivorInput.GetKeyDown(KeyCode.Escape))
+		if (IsGameOver || IsChoosingUpgrade || IsChoosingClass || IsRevealingGamble || IsChoosingEndlessNext) return;
+
+		if (exitedFullScreen && !IsPaused)
+		{
+			PauseGame();
+			return;
+		}
+
+		if (SurvivorInput.GetKeyDown(KeyCode.Escape) || SurvivorInput.GetKeyDown(KeyCode.P))
 		{
 			if (IsPaused) ResumeGame();
 			else PauseGame();
@@ -380,6 +392,7 @@ public class GameManager : MonoBehaviour
         int secs = attack != null ? Mathf.Max(1, Mathf.RoundToInt(Time.time - attack.RunStartedAt)) : 1;
         string nick = (rankNameInput != null && !string.IsNullOrWhiteSpace(rankNameInput.text)) ? rankNameInput.text : EndlessLeaderboard.SavedNickname;
         long totalDmg = attack != null ? attack.TotalDamageDealt : 0L;
+        string buildSummary = EndlessLeaderboard.EncodeBuild(attack);
         string tagged = EndlessLeaderboard.FormatTaggedName(nick);
         EndlessLeaderboard.Submit(this, nick, cls, ew, secs, (ok, msg) =>
         {
@@ -387,7 +400,7 @@ public class GameManager : MonoBehaviour
                 rankStatusLabel.text = ok
                     ? $"<color=#7FFFA0>✓ {tagged} · 무한 {ew}웨이브 기록이 등록되었습니다!</color>"
                     : "<color=#F0A29B>" + msg + "</color>";
-        }, totalDmg);
+        }, totalDmg, buildSummary);
     }
 
     public void ShowEndlessDecision(int completedEndlessWave)
@@ -396,9 +409,11 @@ public class GameManager : MonoBehaviour
         EnsureEndlessModal();
         IsChoosingEndlessNext = true;
         Time.timeScale = 0f;
+        int nextW = completedEndlessWave + 1;
+        string bossInfo = nextW >= 6 ? "보스 3마리 동시 출현" : nextW >= 3 ? "보스 2마리 동시 출현" : "공허 보스 등장";
         endlessModalText.text = $"<size=135%><color=#FFD27D><b>무한 균열 WAVE {completedEndlessWave} 완료!</b></color></size>\n\n" +
-            $"다음 무한 웨이브(WAVE {completedEndlessWave + 1})로 계속 도전하시겠습니까?\n" +
-            "<size=82%><color=#D8CFC0>적 체력 +25% 상승 · 매 웨이브 보스 등장</color></size>";
+            $"다음 무한 웨이브(WAVE {nextW})로 계속 도전하시겠습니까?\n" +
+            $"<size=82%><color=#D8CFC0>모든 적 · 보스 체력 2배 상승 · {bossInfo}</color></size>";
         endlessModalRoot.SetActive(true);
     }
 

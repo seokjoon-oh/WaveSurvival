@@ -74,7 +74,7 @@ public static class FeedbackPhase15Validation
             Require(attack.AcquireWeapon(SurvivorClassKind.Archer, 1), "Slot 3");
             Require(attack.AcquireWeapon(SurvivorClassKind.Mage, 1), "Slot 4");
             Require(attack.CanOfferReplacement, "Replacement must open at 4 slots");
-            Require(!attack.CanReplaceSlot(0), "Starter slot 0 must not be replaceable");
+            Require(attack.CanReplaceSlot(0), "Starter slot 0 must be replaceable");
             var slot1 = attack.WeaponAt(1);
             slot1.AddDamage(4); slot1.UpgradeRank(); slot1.UpgradeRank(); slot1.UpgradeRank(); slot1.UpgradeRank(); // Rank 5
             Require(attack.ReplaceWeapon(1, SurvivorClassKind.Gunner, 4), "Replace slot 1 with Rocket");

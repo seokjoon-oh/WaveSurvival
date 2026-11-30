@@ -12,17 +12,23 @@ public class CameraFollow2D : MonoBehaviour
     private Camera view;
     private Vector3 velocity;
     private float depth;
-    private float shakeRemaining, shakeDuration, shakeMagnitude;
+    private const string ShakePrefKey = "WaveSurvival.ScreenShake";
+    private float shakeRemaining, shakeDuration, shakeMagnitude, nextShakeAt;
+
+    public static bool ShakeEnabled
+    {
+        get => PlayerPrefs.GetInt(ShakePrefKey, 1) != 0;
+        set { PlayerPrefs.SetInt(ShakePrefKey, value ? 1 : 0); PlayerPrefs.Save(); }
+    }
 
     public static void Shake(float duration, float magnitude)
     {
-        if (Active == null || duration <= 0f || magnitude <= 0f) return;
-        if (magnitude >= Active.shakeMagnitude || Active.shakeRemaining <= 0f)
-        {
-            Active.shakeDuration = Mathf.Max(0.01f, duration);
-            Active.shakeRemaining = duration;
-            Active.shakeMagnitude = Mathf.Min(0.35f, magnitude);
-        }
+        if (!ShakeEnabled || Active == null || duration <= 0f || magnitude <= 0f) return;
+        if (Time.unscaledTime < Active.nextShakeAt && magnitude <= Active.shakeMagnitude) return;
+        Active.shakeDuration = Mathf.Clamp(duration, 0.04f, 0.22f);
+        Active.shakeRemaining = Active.shakeDuration;
+        Active.shakeMagnitude = Mathf.Min(0.18f, magnitude);
+        Active.nextShakeAt = Time.unscaledTime + 0.35f;
     }
 
     private void OnEnable() { Active = this; }

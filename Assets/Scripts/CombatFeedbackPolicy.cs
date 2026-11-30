@@ -19,6 +19,7 @@ public static class CombatFeedbackPolicy
         if (kind == EncounterPatterns.Kind.ShockwaveRing) return 6.8f;
         if (kind == EncounterPatterns.Kind.CrossBeam) return 9.0f;
         if (kind == EncounterPatterns.Kind.RandomScatter) return 8.5f;
+        if (kind == EncounterPatterns.Kind.EmberTempest) return 9.5f;
         if (kind == EncounterPatterns.Kind.MeteorRain) return 9.2f;
         if (kind == EncounterPatterns.Kind.DoubleRing) return 7.2f;
         if (kind == EncounterPatterns.Kind.FlameZone || kind == EncounterPatterns.Kind.StaggerSlam) return boss ? 7.5f : 5.5f;
@@ -60,6 +61,7 @@ public sealed class UpgradeRerollBudget
     public int Remaining { get; private set; } = PerRun;
     private int lastFrame = -1;
     public void Reset() { Remaining = PerRun; lastFrame = -1; }
+    public void AddBonus(int extra) { if (extra > 0) Remaining += extra; }
     public bool TrySpend(int frame)
     {
         if (Remaining <= 0 || lastFrame == frame) return false;

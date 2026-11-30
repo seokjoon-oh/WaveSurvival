@@ -28,7 +28,9 @@ public class BatLunge : MonoBehaviour {
             Vector2 end=start+aim*dashDistance*Mathf.Clamp01(t/.34f);
             Move(end);end=transform.position;tilt=22;stretch=.2f;
             Vector2 seg=end-here;float k=Mathf.Clamp01(Vector2.Dot(target-here,seg)/Mathf.Max(.000001f,seg.sqrMagnitude));
-            if(!hit && Vector2.Distance(target,here+k*seg)<.48f){hit=true;if(health)health.TakeDamage(1);}
+            Vector2 segPt = here + k * seg;
+            bool touched = health != null ? health.OverlapsBody(segPt, 0.12f) : Vector2.Distance(target, segPt) < .36f;
+            if(!hit && touched){hit=true;if(health)health.TakeDamage(1);}
             if(t>=.34f)Next(3);
         }else if(t>.7f)Next(0);
         if(body){body.localRotation=pose*Quaternion.Euler(0,0,-aim.x*tilt);body.localScale=Vector3.Scale(size,new Vector3(1+stretch,1-stretch,1));}

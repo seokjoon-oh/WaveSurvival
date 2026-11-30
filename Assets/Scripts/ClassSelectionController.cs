@@ -135,7 +135,7 @@ public class ClassSelectionController : MonoBehaviour
 
     private string KnightAbility()
     {
-        return "강철 갑옷: 보호막 1 보유\n15초 비피격 시 보호막 자동 재생";
+        return "강철 갑옷: 보호막 1 보유\n10초 비피격 시 보호막 자동 재생";
     }
     private string Description(SurvivorClassKind kind)
     {
@@ -213,7 +213,7 @@ public class ClassSelectionController : MonoBehaviour
             button.onClick.AddListener(() => SelectClass(captured));
             var icon = Rect("Weapon Icon", card, new Vector2(0.025f, 0.29f), new Vector2(0.25f, 0.77f));
             var iconImage = icon.gameObject.AddComponent<Image>();
-            iconImage.sprite = ExpeditionArt.Cell("PlayerAtlas",2,2,i%2,i/2,1.65f);
+            iconImage.sprite = ExpeditionArt.HeroFrame((SurvivorClassKind)i, 1, false, 0);
             iconImage.preserveAspect = true;
             iconImage.raycastTarget = false;
             Label(Rect("Description", card, new Vector2(0.28f, 0.05f), new Vector2(0.97f, 0.95f)),

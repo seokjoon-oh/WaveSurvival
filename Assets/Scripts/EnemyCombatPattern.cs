@@ -70,7 +70,7 @@ public class EnemyCombatPattern : MonoBehaviour
         else for (int i = -1; i <= 1; i++)
         {
             Vector3 ray = Quaternion.Euler(0,0,i*18f) * (Vector3)lockedDirection;
-            warnings.Add(CombatTelegraph.WarningCapsule(origin,origin+ray*3f,.06f,color));
+            warnings.Add(CombatTelegraph.WarningSector(origin,Vector2.right,0.65f,360f,color));
         }
     }
     private void Resolve()
@@ -79,7 +79,7 @@ public class EnemyCombatPattern : MonoBehaviour
         if (role == Role.Heavy || groundAttack)
         {
             float radius = role == Role.Heavy ? heavyRadius : 1.1f;
-            if (CombatTelegraph.ContainsSector(hero.transform.position,lockedPoint,Vector2.right,radius,360f))
+            if (CombatTelegraph.ContainsSector(hero.FootPosition,lockedPoint,Vector2.right,radius,360f))
                 hero.TakeDamage(role == Role.Heavy ? 2 : 1);
             foreach (var warning in warnings) if (warning != null) warning.Impact();
             warnings.Clear();

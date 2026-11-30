@@ -15,7 +15,7 @@ public class LevelUpController : MonoBehaviour
     [SerializeField] private GameObject legacyShopPanel;
     [SerializeField] private GameObject legacyGoldText;
 
-    private enum Upgrade { Attack, AttackSpeed, Caliber, Spread, Size, Thrust, Rank, Acquire, Health, Heal, Move, Gamble, ExperienceBonus, SkillCharge, Continue, Evolve, Reserved16, Reserved17, ProjectileSpeed }
+    private enum Upgrade { Attack, AttackSpeed, Caliber, Spread, Size, Thrust, Rank, Acquire, Health, Heal, Move, Gamble, ExperienceBonus, SkillCharge, Continue, Evolve, AcquirePassive, UpgradePassive, ProjectileSpeed, Transcend }
     private struct Choice
     {
         public Upgrade Kind;
@@ -27,6 +27,7 @@ public class LevelUpController : MonoBehaviour
     private readonly List<Choice> choices = new List<Choice>(3);
     private readonly List<Choice> eligible = new List<Choice>();
     private readonly List<Choice> savedChoices = new List<Choice>(3);
+    private readonly List<Choice> cachedReplacementChoices = new List<Choice>(3);
     private PlayerExperience experience;
     private PlayerAutoAttack attack;
     private PlayerHealth health;
@@ -51,12 +52,15 @@ public class LevelUpController : MonoBehaviour
     private Choice pendingReplacement;
     private int pendingReplaceSlot = -1;
     private GameObject replaceConfirmPanel;
+    private GameObject codexOverlayPanel;
+    private RectTransform codexContentRoot;
     private TMP_Text replaceCompareText;
     private readonly Button[] replaceSlotButtons = new Button[PlayerAutoAttack.MaxWeapons];
     private readonly TMP_Text[] replaceSlotLabels = new TMP_Text[PlayerAutoAttack.MaxWeapons];
     private Button replaceConfirmButton;
 
     public int RerollsRemaining => rerolls.Remaining;
+    public void AddBonusRerolls(int extra) { rerolls.AddBonus(extra); }
 
     public void ResetForRun()
     {
@@ -102,6 +106,7 @@ public class LevelUpController : MonoBehaviour
         {
             replacementMode = false;
             if (replaceConfirmPanel != null) replaceConfirmPanel.SetActive(false);
+        if (codexOverlayPanel != null) codexOverlayPanel.SetActive(false);
             choices.Clear(); choices.AddRange(savedChoices);
             DisplayCurrentChoices();
             return;
@@ -109,7 +114,15 @@ public class LevelUpController : MonoBehaviour
         if (RewardPower != 1 || !attack.CanOfferReplacement) return;
         savedChoices.Clear(); savedChoices.AddRange(choices);
         replacementMode = true;
-        BuildReplacementChoices();
+        if (cachedReplacementChoices.Count > 0)
+        {
+            choices.Clear(); choices.AddRange(cachedReplacementChoices);
+        }
+        else
+        {
+            BuildReplacementChoices();
+            cachedReplacementChoices.AddRange(choices);
+        }
         DisplayCurrentChoices();
     }
 
@@ -131,7 +144,7 @@ public class LevelUpController : MonoBehaviour
     {
         pendingReplacement = candidate;
         pendingReplaceSlot = -1;
-        for (int i = 1; i < attack.WeaponCount; i++)
+        for (int i = 0; i < attack.WeaponCount; i++)
             if (attack.CanReplaceSlot(i)) { pendingReplaceSlot = i; break; }
         if (pendingReplaceSlot < 0) return;
         RefreshReplaceConfirmUI();
@@ -149,8 +162,7 @@ public class LevelUpController : MonoBehaviour
             bool selected = i == pendingReplaceSlot;
             replaceSlotButtons[i].targetGraphic.color = selected ? new Color(.35f, .28f, .12f)
                 : canReplace ? new Color(.14f, .19f, .24f) : new Color(.08f, .09f, .11f);
-            string tag = i == 0 ? "\n<color=#F0A29B>[기본 무기 · 교체 불가]</color>"
-                : w != null && w.Evolved ? "\n<color=#F0A29B>[진화 무기 · 교체 불가]</color>"
+            string tag = w != null && w.Evolved ? "\n<color=#F0A29B>[진화 무기 · 교체 불가]</color>"
                 : selected ? "\n<color=#7FFFA0>[교체 대상 선택됨]</color>" : "\n<color=#B9C7C5>[교체 가능]</color>";
             replaceSlotLabels[i].text = w != null ? $"슬롯 {i + 1}: {w.Name} Lv.{w.Rank}{tag}" : $"슬롯 {i + 1}: 비어 있음";
         }
@@ -180,6 +192,7 @@ public class LevelUpController : MonoBehaviour
         if (attack.ReplaceWeapon(pendingReplaceSlot, pendingReplacement.WeaponKind, pendingReplacement.Build))
         {
             replacementMode = false;
+        cachedReplacementChoices.Clear();
             replaceConfirmPanel.SetActive(false);
             attack.RefreshWeaponVisuals();
             experience.ConsumeUpgrade(); RefreshExperienceUI();
@@ -253,6 +266,11 @@ public class LevelUpController : MonoBehaviour
         }
         TryOpenSelection();
         if (!modal.activeSelf || GameManager.Instance.IsPaused || GameManager.Instance.IsChoosingClass) return;
+        if (codexOverlayPanel != null && codexOverlayPanel.activeSelf)
+        {
+            if (SurvivorInput.GetKeyDown(KeyCode.Escape)) codexOverlayPanel.SetActive(false);
+            return;
+        }
         if (replaceConfirmPanel != null && replaceConfirmPanel.activeSelf) return;
         if (SurvivorInput.GetKeyDown(KeyCode.Alpha1)) Choose(0);
         else if (SurvivorInput.GetKeyDown(KeyCode.Alpha2)) Choose(1);
@@ -273,6 +291,7 @@ public class LevelUpController : MonoBehaviour
             return;
         gm.SetUpgradeSelection(true);
         replacementMode = false;
+        cachedReplacementChoices.Clear();
         if (replaceConfirmPanel != null) replaceConfirmPanel.SetActive(false);
         RollChoices();
         modal.SetActive(true);
@@ -301,14 +320,21 @@ public class LevelUpController : MonoBehaviour
         choices.Clear(); eligible.Clear();
         if (!reroll)
         {
-            bool canAcquire = RewardPower == 1 && attack.WeaponCount < PlayerAutoAttack.MaxWeapons;
+            cachedReplacementChoices.Clear();
+            bool canAcquire = RewardPower == 1 && attack.OccupiedSlotCount < PlayerAutoAttack.MaxWeapons;
             category = UpgradeScreenSchedule.Next(attack.WeaponCount, canAcquire, previousCategory, sameScreenCount, Random.value);
             sameScreenCount = selectionsOffered > 0 && category == previousCategory ? sameScreenCount + 1 : 1;
             previousCategory = category; selectionsOffered++;
         }
-        if (category == UpgradeCategory.WeaponAcquisition && (RewardPower != 1 || attack.WeaponCount >= PlayerAutoAttack.MaxWeapons))
+        if (category == UpgradeCategory.WeaponAcquisition && (RewardPower != 1 || attack.OccupiedSlotCount >= PlayerAutoAttack.MaxWeapons))
             category = UpgradeCategory.WeaponUpgrade;
-        if (category == UpgradeCategory.WeaponAcquisition)
+        if (category == UpgradeCategory.WeaponAcquisition && attack.IsPassiveSlotReady)
+        {
+            var passivePicks = PassiveWeaponSystem.RollThreeCandidates();
+            for (int i = 0; i < passivePicks.Count; i++)
+                choices.Add(new Choice(Upgrade.AcquirePassive, -1, (int)passivePicks[i]));
+        }
+        else if (category == UpgradeCategory.WeaponAcquisition)
         {
             foreach (var definition in WeaponDatabase.All)
                 if (attack.CanAcquire(definition.Kind, definition.Choice))
@@ -363,8 +389,12 @@ public class LevelUpController : MonoBehaviour
                 }
                 if (RewardPower == 1 && attack.EvolutionFor(slot) != null) eligible.Add(new Choice(Upgrade.Evolve, slot));
             }
+            if (PassiveWeaponSystem.Active != null && PassiveWeaponSystem.Active.HasPassive && !PassiveWeaponSystem.Active.IsMaxLevel)
+                eligible.Add(new Choice(Upgrade.UpgradePassive, -1));
+            if (RewardPower == 1 && attack.AvailableTranscendenceName() != null)
+                choices.Add(new Choice(Upgrade.Transcend, -1));
             var evolutions = eligible.FindAll(c => c.Kind == Upgrade.Evolve);
-            if (evolutions.Count > 0) { choices.Add(evolutions[Random.Range(0, evolutions.Count)]); eligible.RemoveAll(c => c.Kind == Upgrade.Evolve); }
+            if (evolutions.Count > 0 && choices.Count < 3) { choices.Add(evolutions[Random.Range(0, evolutions.Count)]); eligible.RemoveAll(c => c.Kind == Upgrade.Evolve); }
         }
         if (reroll)
         {
@@ -381,6 +411,7 @@ public class LevelUpController : MonoBehaviour
     private void RollChoices(bool reroll = false)
     {
         replacementMode = false;
+        cachedReplacementChoices.Clear();
         if (replaceConfirmPanel != null) replaceConfirmPanel.SetActive(false);
         BuildChoices(reroll);
         DisplayCurrentChoices();
@@ -388,7 +419,7 @@ public class LevelUpController : MonoBehaviour
 
     private void DisplayCurrentChoices()
     {
-        heading.text = (replacementMode ? "장착 무기 교체 · 신규 무기 선택" : commonScreen ? "공통 능력치 강화" : category == UpgradeCategory.WeaponAcquisition ? "신규 무기 획득" : "개별 무기 강화") +
+        heading.text = (replacementMode ? "장착 무기 교체 · 신규 무기 선택" : commonScreen ? "공통 능력치 강화" : category == UpgradeCategory.WeaponAcquisition ? (attack.IsPassiveSlotReady ? "4번 슬롯 전용 · 패시브 무기 획득" : "신규 무기 획득") : "개별 무기 강화") +
             "\n<size=18>" + experience.CurrentReward.Source + (RewardPower > 1 ? " · 강화량 " + RewardPower + "배" : "") + " · 남은 선택 " + experience.PendingUpgrades + "회 · 1 / 2 / 3</size>";
         for (int i = 0; i < buttons.Length; i++)
         {
@@ -398,8 +429,9 @@ public class LevelUpController : MonoBehaviour
             {
                 cardLabels[i].text = CardText(choices[i], i + 1);
                 buttons[i].targetGraphic.color = choices[i].Kind == Upgrade.Gamble ? SurvivorUITheme.CardGamble
-                    : choices[i].Kind == Upgrade.Evolve ? SurvivorUITheme.CardEvolve
-                    : choices[i].Kind == Upgrade.Acquire ? SurvivorUITheme.CardAcquire
+                    : (choices[i].Kind == Upgrade.Evolve || choices[i].Kind == Upgrade.Transcend) ? SurvivorUITheme.CardEvolve
+                    : (choices[i].Kind == Upgrade.AcquirePassive && PassiveWeaponSystem.IsRare((PassiveWeaponKind)choices[i].Build)) ? SurvivorUITheme.CardEvolve
+                    : (choices[i].Kind == Upgrade.Acquire || choices[i].Kind == Upgrade.AcquirePassive || choices[i].Kind == Upgrade.UpgradePassive) ? SurvivorUITheme.CardAcquire
                     : choices[i].Slot >= 0 ? SurvivorUITheme.CardWeapon : SurvivorUITheme.CardCommon;
             }
         }
@@ -441,8 +473,34 @@ public class LevelUpController : MonoBehaviour
     private string CardText(Choice item, int number)
     {
         var w = attack.WeaponAt(item.Slot); int power = RewardPower;
+        if (item.Kind == Upgrade.Transcend)
+        {
+            string tName = attack.AvailableTranscendenceName() ?? "초월 무기";
+            string tEff = EvolutionCodex.EffectSummary(tName);
+            return "<b>" + number + ". ★★★ " + tName + "</b>\n<color=#FFD27D>[4→1 직업 극의 · 초월 합체]</color>\n\n" +
+                $"<color=#7FFFA0>고유 효과: {tEff}</color>\n피해 +1,400 · 공속·크기 극대화 · 빈 슬롯 3칸 생성\n합체한 4종 재료 무기는 이번 판 재등장 제외";
+        }
         if (item.Kind == Upgrade.Evolve)
-            return "<b>" + number + ". " + attack.EvolutionFor(item.Slot) + "</b>\n<color=#7FFFA0>[연계 합성·진화]</color>\n\n피해 +300 · 간격 18% 감소\n크기 +30%p · 추가 발사 +1\n재료 무기와 기존 강화 유지";
+        {
+            string evoName = attack.EvolutionFor(item.Slot);
+            string partner = attack.EvolutionPartnerName(item.Slot);
+            string pairLine = !string.IsNullOrEmpty(partner) && w != null ? $"합체: {w.Name} + {partner} → 1칸 통합\n" : "";
+            string eff = EvolutionCodex.EffectSummary(evoName);
+            return "<b>" + number + ". " + evoName + "</b>\n<color=#7FFFA0>[1+1 합체 · 시너지 진화]</color>\n\n" + pairLine +
+                $"<color=#FFD27D>고유 효과: {eff}</color>\n피해 +600 · 공격 간격 대폭 감소 · 크기 +35%p\n빈 슬롯 1칸 생성 · <color=#FFB86C>※ 진화 시 4종 초월 불가</color>";
+        }
+        if (item.Kind == Upgrade.AcquirePassive)
+        {
+            var pk = (PassiveWeaponKind)item.Build;
+            string rarity = PassiveWeaponSystem.IsRare(pk) ? "<color=#FFD27D>[희귀 패시브 무기 · 최대 Lv.5]</color>" : "<color=#7FFFA0>[패시브 무기 · 최대 Lv.5]</color>";
+            return "<b>" + number + ". " + PassiveWeaponSystem.NameOf(pk) + "</b>\n" + rarity + "\n\n" + PassiveWeaponSystem.SummaryOf(pk, 1) + "\n\n4번 슬롯 전용 보조 병기";
+        }
+        if (item.Kind == Upgrade.UpgradePassive && PassiveWeaponSystem.Active != null && PassiveWeaponSystem.Active.HasPassive)
+        {
+            var pk = PassiveWeaponSystem.Active.CurrentKind;
+            int lv = PassiveWeaponSystem.Active.Level;
+            return "<b>" + number + ". " + PassiveWeaponSystem.NameOf(pk) + " 강화</b>\n<color=#7FFFA0>[패시브 무기 강화 · Lv." + lv + " → " + (lv + 1) + (lv + 1 >= PassiveWeaponSystem.MaxLevel ? " MAX" : "") + "]</color>\n\n" + PassiveWeaponSystem.SummaryOf(pk, lv + 1);
+        }
         if (item.Kind == Upgrade.Acquire)
         {
             var build = WeaponDatabase.Get(item.WeaponKind, item.Build);
@@ -547,7 +605,7 @@ public class LevelUpController : MonoBehaviour
             case Upgrade.Gamble: detail = "다음 웨이브부터 자동 발동"; break;
             case Upgrade.ExperienceBonus:
                 int curXp = 100 + experience.ExperienceBonusPercent;
-                detail = "경험치 획득량\n" + Arrow(curXp + "%", (curXp + 10 * power) + "%");
+                detail = "경험치 획득량\n" + Arrow(curXp + "%", (curXp + 6 * power) + "%");
                 break;
             case Upgrade.SkillCharge:
                 int curCharge = Mathf.RoundToInt(attack.Skills.ChargeMultiplier * 100f);
@@ -582,9 +640,14 @@ public class LevelUpController : MonoBehaviour
         Choice item = choices[index]; var w = attack.WeaponAt(item.Slot);
         if (item.Kind == Upgrade.Acquire && !attack.AcquireWeapon(item.WeaponKind, item.Build))
         { RollChoices(true); selecting = false; return; }
+        if (item.Kind == Upgrade.AcquirePassive && (PassiveWeaponSystem.Active == null || !PassiveWeaponSystem.Active.Acquire((PassiveWeaponKind)item.Build)))
+        { RollChoices(true); selecting = false; return; }
+        if (item.Kind == Upgrade.UpgradePassive && (PassiveWeaponSystem.Active == null || !PassiveWeaponSystem.Active.Upgrade()))
+        { RollChoices(true); selecting = false; return; }
 
+        if (item.Kind == Upgrade.Transcend && !attack.TranscendWeapon()) { RollChoices(true); selecting = false; return; }
         if (item.Kind == Upgrade.Evolve && !attack.EvolveWeapon(item.Slot)) { RollChoices(true); selecting = false; return; }
-        int repeat = (item.Kind == Upgrade.Acquire || item.Kind == Upgrade.Evolve || item.Kind == Upgrade.Gamble) ? 1 : RewardPower;
+        int repeat = (item.Kind == Upgrade.Acquire || item.Kind == Upgrade.AcquirePassive || item.Kind == Upgrade.UpgradePassive || item.Kind == Upgrade.Evolve || item.Kind == Upgrade.Transcend || item.Kind == Upgrade.Gamble) ? 1 : RewardPower;
         for (int step = 0; step < repeat; step++)
         {
             if (item.Slot >= 0 && w != null && item.Kind != Upgrade.Evolve)
@@ -617,11 +680,11 @@ public class LevelUpController : MonoBehaviour
                     case Upgrade.Heal: health.Heal(2); break;
                     case Upgrade.Move: movement.IncreaseMoveSpeed(.35f); break;
                     case Upgrade.Gamble: GetComponent<RiftGamble>().Acquire(); break;
-                    case Upgrade.ExperienceBonus: experience.IncreaseExperienceBonus(10); break;
+                    case Upgrade.ExperienceBonus: experience.IncreaseExperienceBonus(6); break;
                     case Upgrade.SkillCharge: attack.Skills.ImproveChargeRate(); break;
                 }
             }
-            if (item.Slot < 0 && item.Kind != Upgrade.Acquire && item.Kind != Upgrade.Heal && item.Kind != Upgrade.Continue) levels[(int)item.Kind]++;
+            if (item.Slot < 0 && item.Kind != Upgrade.Acquire && item.Kind != Upgrade.AcquirePassive && item.Kind != Upgrade.UpgradePassive && item.Kind != Upgrade.Transcend && item.Kind != Upgrade.Heal && item.Kind != Upgrade.Continue) levels[(int)item.Kind]++;
         }
         attack.RefreshWeaponVisuals();
         experience.ConsumeUpgrade(); RefreshExperienceUI();
@@ -711,20 +774,27 @@ public class LevelUpController : MonoBehaviour
         rerollButton.onClick.AddListener(RerollChoices);
         rerollLabel = MakeText(MakeRect("Label", rerollRect, new Vector2(.03f, .05f), new Vector2(.97f, .95f)), 18, TextAlignmentOptions.Center, 14);
 
-        var skipRect = MakeRect("Skip Acquisition", overlay, new Vector2(.315f, .80f), new Vector2(.72f, .865f));
+        var skipRect = MakeRect("Skip Acquisition", overlay, new Vector2(.315f, .80f), new Vector2(.57f, .865f));
         var skipImage = MakeImage(skipRect, SurvivorUITheme.ButtonIron, true); SurvivorUITheme.ApplyButton(skipImage, SurvivorUITheme.ButtonIron);
         skipButton = skipRect.gameObject.AddComponent<Button>(); skipButton.targetGraphic = skipImage;
         var skipNav = skipButton.navigation; skipNav.mode = Navigation.Mode.None; skipButton.navigation = skipNav;
         skipButton.onClick.AddListener(SkipAcquisition);
-        MakeText(MakeRect("Label", skipRect, new Vector2(.03f, .05f), new Vector2(.97f, .95f)), 18, TextAlignmentOptions.Center, 14).text = "무기 건너뛰기 · 다른 강화 선택";
+        MakeText(MakeRect("Label", skipRect, new Vector2(.03f, .05f), new Vector2(.97f, .95f)), 17, TextAlignmentOptions.Center, 13).text = "무기 건너뛰기";
 
-        var replaceRect = MakeRect("Replace Weapon", overlay, new Vector2(.315f, .80f), new Vector2(.72f, .865f));
+        var replaceRect = MakeRect("Replace Weapon", overlay, new Vector2(.315f, .80f), new Vector2(.57f, .865f));
         var replaceImage = MakeImage(replaceRect, SurvivorUITheme.ButtonGold, true); SurvivorUITheme.ApplyButton(replaceImage, SurvivorUITheme.ButtonGold);
         replaceButton = replaceRect.gameObject.AddComponent<Button>(); replaceButton.targetGraphic = replaceImage;
         var repNav = replaceButton.navigation; repNav.mode = Navigation.Mode.None; replaceButton.navigation = repNav;
         replaceButton.onClick.AddListener(ToggleReplacementMode);
-        replaceLabel = MakeText(MakeRect("Label", replaceRect, new Vector2(.03f, .05f), new Vector2(.97f, .95f)), 18, TextAlignmentOptions.Center, 14);
+        replaceLabel = MakeText(MakeRect("Label", replaceRect, new Vector2(.03f, .05f), new Vector2(.97f, .95f)), 17, TextAlignmentOptions.Center, 13);
         replaceButton.gameObject.SetActive(false);
+
+        var codexRect = MakeRect("Codex Button", overlay, new Vector2(.58f, .80f), new Vector2(.73f, .865f));
+        var codexImage = MakeImage(codexRect, SurvivorUITheme.ButtonIron, true); SurvivorUITheme.ApplyButton(codexImage, SurvivorUITheme.ButtonIron);
+        var codexBtn = codexRect.gameObject.AddComponent<Button>(); codexBtn.targetGraphic = codexImage;
+        var codexNav = codexBtn.navigation; codexNav.mode = Navigation.Mode.None; codexBtn.navigation = codexNav;
+        codexBtn.onClick.AddListener(OpenCodexOverlay);
+        MakeText(MakeRect("Label", codexRect, new Vector2(.03f, .05f), new Vector2(.97f, .95f)), 17, TextAlignmentOptions.Center, 13).text = "통합 도감";
 
         ownedWeapons = new WeaponStatsGrid(overlay, uiFont, new Vector2(.315f, .025f), new Vector2(.98f, .435f));
         var statsPanel = MakeRect("Current Character Stats", overlay, new Vector2(.02f, .06f), new Vector2(.29f, .94f));
@@ -732,6 +802,7 @@ public class LevelUpController : MonoBehaviour
         statsLabel = MakeText(MakeRect("Stats", statsPanel, new Vector2(.06f, .04f), new Vector2(.94f, .96f)), 20, TextAlignmentOptions.TopLeft, 13);
 
         BuildReplaceConfirmPanel(overlay);
+        BuildCodexOverlayPanel(overlay);
         MobileSafeArea.Attach(canvas);
         modal.SetActive(false);
     }
@@ -771,6 +842,35 @@ public class LevelUpController : MonoBehaviour
         MakeText(MakeRect("Label", cancelRect, Vector2.zero, Vector2.one), 20, TextAlignmentOptions.Center, 15).text = "취소";
 
         replaceConfirmPanel.SetActive(false);
+    }
+
+    private void BuildCodexOverlayPanel(RectTransform parent)
+    {
+        var backdrop = MakeRect("LevelUp Codex Backdrop", parent, Vector2.zero, Vector2.one);
+        codexOverlayPanel = backdrop.gameObject;
+        MakeImage(backdrop, new Color(0f, 0f, 0f, .86f), true);
+        var border = MakeRect("Codex Border", backdrop, new Vector2(.035f, .075f), new Vector2(.965f, .925f));
+        MakeImage(border, new Color(.62f, .51f, .30f, 1f), false);
+        var panel = MakeRect("Codex Panel", backdrop, new Vector2(.04f, .08f), new Vector2(.96f, .92f));
+        SurvivorUITheme.ApplyPanel(MakeImage(panel, SurvivorUITheme.StonePanel, true), SurvivorUITheme.StonePanel);
+        codexContentRoot = MakeRect("Codex Body", panel, new Vector2(.01f, .13f), new Vector2(.99f, .98f));
+
+        var closeRect = MakeRect("Close Codex", panel, new Vector2(.39f, .025f), new Vector2(.61f, .11f));
+        var closeImg = MakeImage(closeRect, SurvivorUITheme.ButtonIron, true); SurvivorUITheme.ApplyButton(closeImg, SurvivorUITheme.ButtonIron);
+        var closeBtn = closeRect.gameObject.AddComponent<Button>(); closeBtn.targetGraphic = closeImg;
+        var closeNav = closeBtn.navigation; closeNav.mode = Navigation.Mode.None; closeBtn.navigation = closeNav;
+        closeBtn.onClick.AddListener(() => codexOverlayPanel.SetActive(false));
+        MakeText(MakeRect("Label", closeRect, Vector2.zero, Vector2.one), 20, TextAlignmentOptions.Center, 15).text = "닫기";
+
+        codexOverlayPanel.SetActive(false);
+    }
+
+    private void OpenCodexOverlay()
+    {
+        if (codexOverlayPanel == null) return;
+        if (codexContentRoot != null) EvolutionCodex.BuildTabbedCodexUI(codexContentRoot, uiFont, 0);
+        codexOverlayPanel.transform.SetAsLastSibling();
+        codexOverlayPanel.SetActive(true);
     }
 
     private void OnDisable()

@@ -60,6 +60,19 @@ public class ArenaFloorVisual : MonoBehaviour
             var footprint=new Rect(pos-size*.5f,size);Obstacles.Add(footprint);
             AddProp(Region==2 ? "Void Ruin "+i : "Solid Ruin "+i,pos,size,column);
         }
+        if (Region == 1)
+        {
+            // Region 2 (Ember Fortress) environmental magma/fire pools.
+            Vector2[] lavaOffsets = {
+                new Vector2(-.25f, .22f), new Vector2(.25f, -.22f),
+                new Vector2(.27f, .21f), new Vector2(-.27f, -.21f)
+            };
+            for (int i = 0; i < lavaOffsets.Length; i++)
+            {
+                Vector2 lp = bounds.Center + Vector2.Scale(bounds.Size, lavaOffsets[i]);
+                EmberLavaPool.Spawn(scenery.transform, lp, 1.55f);
+            }
+        }
     }
     private void AddProp(string name,Vector2 pos,Vector2 footprint,int column)
     {
@@ -84,4 +97,105 @@ public class ArenaFloorVisual : MonoBehaviour
         return sr;
     }
     private void OnDestroy(){if(Active==this)Active=null;if(scenery!=null)Destroy(scenery);}
+}
+
+// Environmental fire/magma pool for Region 2 (Ember Fortress): deals 1 damage if the player lingers inside.
+public sealed class EmberLavaPool : MonoBehaviour
+{
+    private float radius = 1.55f;
+    private float burnTimer;
+    private PlayerHealth hero;
+    private SpriteRenderer coreRenderer, ringRenderer;
+    private static Sprite softDisc;
+
+    private static Sprite SoftDisc
+    {
+        get
+        {
+            if (softDisc != null) return softDisc;
+            const int sz = 64;
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[sz * sz];
+            float half = (sz - 1) * 0.5f;
+            for (int y = 0; y < sz; y++)
+            {
+                for (int x = 0; x < sz; x++)
+                {
+                    float dx = (x - half) / half, dy = (y - half) / half;
+                    float ang = Mathf.Atan2(dy, dx);
+                    float wobble = 0.055f * Mathf.Sin(ang * 5f) + 0.035f * Mathf.Cos(ang * 9f);
+                    float r = Mathf.Sqrt(dx * dx + dy * dy) + wobble;
+                    if (r > 0.98f) { px[y * sz + x] = new Color32(0, 0, 0, 0); continue; }
+                    if (r > 0.85f) { px[y * sz + x] = new Color32(38, 16, 12, 225); continue; } // dark charred rim
+                    float noise = Mathf.Sin(x * 0.45f) * Mathf.Cos(y * 0.45f);
+                    if (r < 0.46f + noise * 0.08f)
+                        px[y * sz + x] = new Color32(255, 195, 68, 225); // bright molten center
+                    else if (r < 0.72f + noise * 0.06f)
+                        px[y * sz + x] = new Color32(235, 92, 24, 215);  // mid magma
+                    else
+                        px[y * sz + x] = new Color32(140, 32, 14, 210);  // cooling crust
+                }
+            }
+            tex.SetPixels32(px); tex.Apply(false, true);
+            softDisc = Sprite.Create(tex, new Rect(0, 0, sz, sz), Vector2.one * 0.5f, sz);
+            return softDisc;
+        }
+    }
+
+    public static void Spawn(Transform parent, Vector2 position, float radius)
+    {
+        var go = new GameObject("Ember Lava Pool");
+        go.transform.SetParent(parent, false);
+        go.transform.position = new Vector3(position.x, position.y, 0f);
+        var pool = go.AddComponent<EmberLavaPool>();
+        pool.radius = radius;
+
+        var coreGo = new GameObject("Magma Core");
+        coreGo.transform.SetParent(go.transform, false);
+        coreGo.transform.localScale = Vector3.one * (radius * 2.0f);
+        pool.coreRenderer = coreGo.AddComponent<SpriteRenderer>();
+        pool.coreRenderer.sprite = SoftDisc;
+        pool.coreRenderer.color = Color.white;
+        pool.coreRenderer.sortingOrder = -3;
+
+        var ringGo = new GameObject("Magma Rim");
+        ringGo.transform.SetParent(go.transform, false);
+        ringGo.transform.localScale = Vector3.one * (radius * 1.92f);
+        pool.ringRenderer = ringGo.AddComponent<SpriteRenderer>();
+        pool.ringRenderer.sprite = SurvivorSprites.Ring();
+        pool.ringRenderer.color = new Color(1f, 0.45f, 0.12f, 0.38f);
+        pool.ringRenderer.sortingOrder = -2;
+    }
+
+    private void Update()
+    {
+        var gm = GameManager.Instance;
+        if (gm != null && gm.IsGameplayBlocked) return;
+        float pulse = 0.52f + 0.14f * Mathf.Sin(Time.time * 4.5f + transform.position.x);
+        if (coreRenderer != null) coreRenderer.color = new Color(1f, 0.34f, 0.08f, pulse);
+        if (ringRenderer != null) ringRenderer.color = new Color(1f, 0.72f, 0.24f, 0.58f + 0.2f * Mathf.Sin(Time.time * 6f));
+
+        if (hero == null)
+        {
+            var p = GameObject.FindGameObjectWithTag("Player");
+            if (p != null) hero = p.GetComponent<PlayerHealth>();
+        }
+        if (hero == null || hero.CurrentHealth <= 0) return;
+
+        float dist = Vector2.Distance(hero.transform.position, transform.position);
+        if (dist <= radius * 0.88f)
+        {
+            burnTimer += Time.deltaTime;
+            if (burnTimer >= 0.42f)
+            {
+                burnTimer = 0f;
+                hero.TakeDamage(1);
+                ClassShotEffect.ShowHitSpark(hero.transform.position, new Color(1f, 0.45f, 0.12f, 0.95f), 0.55f);
+            }
+        }
+        else
+        {
+            burnTimer = Mathf.Max(0f, burnTimer - Time.deltaTime * 2f);
+        }
+    }
 }

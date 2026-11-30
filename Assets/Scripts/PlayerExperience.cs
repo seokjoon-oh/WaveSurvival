@@ -56,6 +56,7 @@ public class PlayerExperience : MonoBehaviour
         {
             experienceHundredths -= (long)RequiredExperience * 100L;
             Level++; rewards.Enqueue(new UpgradeReward("레벨업",1));
+            CombatFeedbackFX.ShowLightPillar(transform.position, new Color(1f, 0.90f, 0.35f, 0.92f), true);
         }
         Changed?.Invoke();
     }

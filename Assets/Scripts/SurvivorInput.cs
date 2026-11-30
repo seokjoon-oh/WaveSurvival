@@ -56,12 +56,19 @@ public static class SurvivorInput
         switch (key)
         {
             case KeyCode.Escape: return k.escapeKey;
+            case KeyCode.P: return k.pKey;
             case KeyCode.R: return k.rKey;
             case KeyCode.Space: return k.spaceKey;
             case KeyCode.Alpha1: return k.digit1Key;
             case KeyCode.Alpha2: return k.digit2Key;
             case KeyCode.Alpha3: return k.digit3Key;
             case KeyCode.Alpha4: return k.digit4Key;
+            case KeyCode.F1: return k.f1Key;
+            case KeyCode.F2: return k.f2Key;
+            case KeyCode.F3: return k.f3Key;
+            case KeyCode.F4: return k.f4Key;
+            case KeyCode.F5: return k.f5Key;
+            case KeyCode.F6: return k.f6Key;
             case KeyCode.F8: return k.f8Key;
             case KeyCode.F9: return k.f9Key;
             case KeyCode.F10: return k.f10Key;

@@ -147,9 +147,9 @@ public static class ExpeditionValidation
             attack.SelectRepresentative(-1);
             Require(attack.RepresentativeSlot==1,"Representative slot did not follow upgrades");
             Require(attack.WeaponAt(1).Rank==3 && attack.WeaponAt(1).Spread==1 && attack.WeaponAt(1).DamageLevel==0,"Acquisition inheritance");
-            for(int i=0;i<3;i++)starter.UpgradeRank();
-            attack.WeaponAt(1).UpgradeRank();attack.WeaponAt(1).UpgradeRank();
-            Require(attack.EvolveWeapon(0) && !attack.EvolveWeapon(0) && attack.WeaponCount==2,"Nonconsuming evolution");
+            Require(attack.AcquireWeapon(SurvivorClassKind.Gunner,1),"Synergy pair acquisition");
+            for(int i=0;i<4;i++)attack.WeaponAt(2).UpgradeRank();
+            Require(attack.EvolveWeapon(2) && !attack.EvolveWeapon(1) && attack.WeaponCount==2,"1+1=1 fusion evolution");
             attack.ConfigureClass(SurvivorClassKind.Gunner,SurvivorClassDefinition.GunnerDefaults());
             Require(attack.WeaponCount==1 && attack.WeaponAt(0).Rank==1 && attack.WeaponAt(0).Spread==0,"Run reset");
             Debug.Log("Phase 12 DATA CHECK PASSED. Unity Play/device interaction and UI checks are still required.");

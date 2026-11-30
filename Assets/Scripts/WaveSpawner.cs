@@ -92,8 +92,8 @@ public class WaveSpawner : MonoBehaviour
     {
         if (region == 0) return new[] {
             // Higher horde volume & brisk spawn tempo (HP values untouched).
-            new WaveTuning(Repeat("NNNF", 6), .38f, 7, 1f),
-            new WaveTuning(Repeat("NNFD", 8), .38f, 13, 1f),
+            new WaveTuning(Repeat("NNNF", 6), .38f, 5, 1f),
+            new WaveTuning(Repeat("NNFD", 8), .38f, 9, 1f),
             new WaveTuning(Repeat("NNFDH", 8), .36f, 23, 1.02f),
             new WaveTuning("M" + Repeat("NNFD", 10), .36f, 28, 1.03f),
             new WaveTuning(Repeat("NNFDH", 13) + "EE", .32f, 40, 1.06f),
@@ -149,9 +149,29 @@ public class WaveSpawner : MonoBehaviour
 	private int currentWave;
     private bool isEndlessMode;
     private int endlessWave;
+    private int endlessBossSpawnIndex;
     private float autoStartTimer;
     public bool IsEndlessMode => isEndlessMode;
     public int EndlessWave => endlessWave;
+    private int endlessMutation = -1;
+    public string ActiveEndlessMutationName => endlessMutation switch
+    {
+        0 => "광폭의 균열",
+        1 => "강철의 균열",
+        2 => "정예 습격",
+        3 => "쌍둥이 수호자",
+        4 => "공허의 축복",
+        _ => ""
+    };
+    public string ActiveEndlessMutationDesc => endlessMutation switch
+    {
+        0 => "적 이속 +22% · 경험치 +30%",
+        1 => "적 체력 +25% · 경험치 +40%",
+        2 => "정예·사냥꾼 대거 등장 · 경험치 +35%",
+        3 => "중간보스 2마리 동시 출현 · 경험치 +50%",
+        4 => "적 체력 -10% · 이속 +15% · 경험치 +40%",
+        _ => ""
+    };
 	private float waveStartedAt;
 	private bool isPreparing;
     private bool isCombatActive;
@@ -210,6 +230,16 @@ public class WaveSpawner : MonoBehaviour
 #if UNITY_EDITOR
         if (isInitialized && GameManager.Instance != null && !GameManager.Instance.IsGameplayBlocked)
         {
+            if (SurvivorInput.GetKeyDown(KeyCode.F1)) EditorSpawnBoss(0, 'M', false);
+            if (SurvivorInput.GetKeyDown(KeyCode.F2)) EditorSpawnBoss(0, 'B', false);
+            if (SurvivorInput.GetKeyDown(KeyCode.F3)) EditorSpawnBoss(1, 'M', false);
+            if (SurvivorInput.GetKeyDown(KeyCode.F4)) EditorSpawnBoss(1, 'B', false);
+            if (SurvivorInput.GetKeyDown(KeyCode.F5)) EditorSpawnBoss(1, 'B', true);
+            if (SurvivorInput.GetKeyDown(KeyCode.F6) && player != null)
+            {
+                var pxp = player.GetComponent<PlayerExperience>();
+                if (pxp != null) pxp.GrantReward("에디터 테스트 레벨업", 5);
+            }
             if (SurvivorInput.GetKeyDown(KeyCode.F9)) { EditorJumpToEndless(); return; }
             if (SurvivorInput.GetKeyDown(KeyCode.F10)) EditorClearWaveEnemies();
             if (SurvivorInput.GetKeyDown(KeyCode.F8)) FieldShrine.TrySpawn(player, regionIndex);
@@ -352,10 +382,31 @@ public class WaveSpawner : MonoBehaviour
 		var gamble = player != null ? player.GetComponent<RiftGamble>() : null;
         if (gamble != null) yield return gamble.RevealForWave(regionIndex * 100 + currentWave);
         if (IsFinished) yield break;
+        CombatFeedbackFX.EnsureBgm();
         isCombatActive = true; waveStartedAt = Time.time;
-        string pattern = isEndlessMode
-            ? (endlessWave % 2 == 0 ? "B" : "M") + Repeat("NDUVJ", Mathf.Min(34, 15 + endlessWave * 3)) + "EEEE"
-            : Pattern(currentWave - 1);
+        if (isEndlessMode)
+        {
+            int nextMut = Random.Range(0, 5);
+            if (nextMut == endlessMutation) nextMut = (nextMut + 1 + Random.Range(0, 4)) % 5;
+            endlessMutation = nextMut;
+            if (player != null)
+                KnightRecoveryEffect.Show(player, 2, $"무한 W{endlessWave} 변이: {ActiveEndlessMutationName} ({ActiveEndlessMutationDesc})");
+        }
+        else endlessMutation = -1;
+
+        string pattern;
+        if (isEndlessMode)
+        {
+            endlessBossSpawnIndex = 0;
+            string bossToken = endlessWave >= 6 ? "BBB"
+                : endlessWave >= 3 ? "BB"
+                : (endlessMutation == 3 ? "MM" : (endlessWave == 2 ? "B" : "M"));
+            string mobBlock = endlessMutation == 2
+                ? Repeat("EJUVJ", Mathf.Min(28, 12 + endlessWave * 2)) + "EEEEEE"
+                : Repeat("NDUVJ", Mathf.Min(34, 15 + endlessWave * 3)) + "EEEE";
+            pattern = bossToken + mobBlock;
+        }
+        else pattern = Pattern(currentWave - 1);
         if (useTwoRegionCampaign || isEndlessMode) pattern = CombatFeedbackPolicy.SeparateCampaignBosses(pattern);
         if (player != null && (isEndlessMode || currentWave == 3 || currentWave == 5 || currentWave == 7))
             FieldShrine.TrySpawn(player, regionIndex);
@@ -368,8 +419,9 @@ public class WaveSpawner : MonoBehaviour
 			while (!IsFinished && GameManager.Instance.IsGameplayBlocked) yield return null;
 			if (IsFinished) yield break;
 
-            // Both Wave 4 midboss ('M') and Wave 8 region boss ('B') enter solo after vanguard clear.
-            if (useTwoRegionCampaign && (pattern[i] == 'B' || pattern[i] == 'M'))
+            // Trigger vanguard clear & boss warning only on the first boss so multi-boss waves ("BM"/"BMM") enter simultaneously.
+            bool prevIsBoss = i > 0 && (pattern[i - 1] == 'B' || pattern[i - 1] == 'M');
+            if (useTwoRegionCampaign && !prevIsBoss && (pattern[i] == 'B' || pattern[i] == 'M'))
             {
                 while (!IsFinished)
                 {
@@ -390,6 +442,7 @@ public class WaveSpawner : MonoBehaviour
                 }
                 if (IsFinished) yield break;
                 FinalBossIncoming = true;
+                CombatFeedbackFX.PlayBossWarning();
                 float intro = 2f;
                 while (!IsFinished && intro > 0f)
                 {
@@ -460,6 +513,7 @@ public class WaveSpawner : MonoBehaviour
 		Debug.Log($"Wave {currentWave} completed / active play {Time.time - waveStartedAt:0.0}s");
         isCombatActive = false;
         EnemyProjectile.ClearAllActive();
+        BossHazardZone.ClearAll();
         FieldShrine.ClearAll();
 
         var xp = player != null ? player.GetComponent<PlayerExperience>() : null;
@@ -473,6 +527,11 @@ public class WaveSpawner : MonoBehaviour
             while (!IsFinished && (xp.PendingUpgrades > 0 || GameManager.Instance.IsGameplayBlocked)) yield return null;
         }
         if (xp == null && gamble != null) gamble.ClearWave();
+        while (!IsFinished && BossTreasureChest.HasActive) yield return null;
+        if (xp != null)
+            while (!IsFinished && (xp.PendingUpgrades > 0 || GameManager.Instance.IsGameplayBlocked)) yield return null;
+        if (!IsFinished && !isEndlessMode && (currentWave == CampaignMidbossWave || currentWave == CampaignWaveCount) && RiftRelicSystem.TryOpenOffer(player))
+            while (!IsFinished && RiftRelicSystem.IsOpen) yield return null;
         if (IsFinished) yield break;
 
 		if (!isEndlessMode && currentWave >= totalWaves)
@@ -565,16 +624,28 @@ public class WaveSpawner : MonoBehaviour
             if (!found) return null;
         }
         EnemyChase enemy = Instantiate(prefab, spawnPosition, Quaternion.identity);
-        enemy.ConfigureEncounter(kind, regionIndex, useTwoRegionCampaign);
+        int encounterRegion = regionIndex;
+        if (isEndlessMode && (kind == 'B' || kind == 'M'))
+        {
+            // Boss Rush in Endless: 1st boss = Void Lord Azar/Arbiter (2), 2nd = Valrak (1) or Grandin (0), 3rd = Grandin (0)
+            if (endlessBossSpawnIndex == 0) encounterRegion = 2;
+            else if (endlessBossSpawnIndex == 1) encounterRegion = (endlessWave >= 6 || endlessWave % 2 == 1) ? 1 : 0;
+            else encounterRegion = 0;
+            endlessBossSpawnIndex++;
+        }
+        enemy.ConfigureEncounter(kind, encounterRegion, useTwoRegionCampaign);
         if (useTwoRegionCampaign || useRecommendedWaves)
         {
             WaveTuning tuning = Tuning(Mathf.Clamp(currentWave - 1, 0, totalWaves - 1));
             float healthScale = kind == 'J' ? 1.8f : kind == 'U' ? 1.35f : kind == 'V' ? 1.1f : kind == 'D' ? 1.2f : kind == 'F' ? 1f : kind == 'H' ? 2f : kind == 'E' ? 4f : 1f;
             int baseHp = kind == 'B' ? CampaignBossHealth('B', regionIndex, finalBossHealth) : kind == 'M' ? CampaignBossHealth('M', regionIndex, finalBossHealth) : Mathf.CeilToInt(tuning.normalHealth * healthScale);
-            float endlessScale = isEndlessMode ? Mathf.Pow(1.25f, endlessWave) : 1f;
+            float endlessScale = isEndlessMode ? Mathf.Pow(2.0f, endlessWave) : 1f;
+            float r2LateBoost = (!isEndlessMode && regionIndex == 1)
+                ? ((currentWave >= 6 || kind == 'B') ? 1.25f : 1.15f)
+                : 1f;
             float difficultyScale = (kind == 'B' ? (regionIndex == 0 ? 3.75f : 8.33f)
                 : kind == 'M' ? (regionIndex == 0 ? 2.50f : 7.21f)
-                : (regionIndex == 1 ? 2.65f : 1.65f)) * endlessScale;
+                : (regionIndex == 1 ? 2.65f : 1.65f)) * endlessScale * r2LateBoost;
             int health = Mathf.CeilToInt(baseHp * difficultyScale);
             int reward = kind == 'B' ? 30 : kind == 'M' ? 18 : kind == 'E' ? 8 : kind == 'H' ? 3 : (kind == 'D' || kind == 'U' || kind == 'J') ? 3 : (kind == 'F' || kind == 'V') ? 2 : 1;
             float speedScale = kind == 'B' ? 1f : tuning.speedMultiplier;
@@ -586,7 +657,14 @@ public class WaveSpawner : MonoBehaviour
                     speedScale *= regionIndex == 0 ? 1.28f : 1.40f;
             }
             if (isEndlessMode)
+            {
                 speedScale *= Mathf.Min(1.35f, 1f + 0.04f * endlessWave);
+                if (endlessMutation == 0) { speedScale *= 1.22f; reward = Mathf.CeilToInt(reward * 1.30f); }
+                else if (endlessMutation == 1) { health = Mathf.CeilToInt(health * 1.25f); reward = Mathf.CeilToInt(reward * 1.40f); }
+                else if (endlessMutation == 2) { reward = Mathf.CeilToInt(reward * 1.35f); }
+                else if (endlessMutation == 3) { reward = Mathf.CeilToInt(reward * 1.50f); }
+                else if (endlessMutation == 4) { health = Mathf.Max(1, Mathf.CeilToInt(health * 0.90f)); speedScale *= 1.15f; reward = Mathf.CeilToInt(reward * 1.40f); }
+            }
             enemy.ApplyWaveStats(health, speedScale, reward);
         }
         if (kind == 'H' || kind == 'E')
@@ -658,6 +736,23 @@ public class WaveSpawner : MonoBehaviour
         BeginEndlessMode();
         StartNextWave();
         Debug.Log("[Editor Test] 무한 모드(공허의 균열)로 즉시 진입했습니다. (F8: 성소 소환 / F10: 현재 웨이브 적 정리)");
+    }
+
+    private void EditorSpawnBoss(int targetRegion, char role, bool endlessLook)
+    {
+        if (player == null) return;
+        int prevRegion = regionIndex;
+        bool prevEndless = isEndlessMode;
+        regionIndex = targetRegion;
+        if (endlessLook) { isEndlessMode = true; if (endlessWave < 1) endlessWave = 1; }
+        Vector3 pos = player.position + Vector3.right * 6.5f;
+        var boss = SpawnEnemy(PrefabFor(role), role, pos);
+        if (boss != null && endlessLook)
+            ExpeditionArt.Enemy(boss, 2, role);
+        regionIndex = prevRegion;
+        isEndlessMode = prevEndless;
+        string label = endlessLook ? "공허 보스" : (targetRegion == 0 ? "1지역 " : "2지역 ") + (role == 'B' ? "보스" : "중간보스");
+        KnightRecoveryEffect.Show(player, 2, $"[테스트 소환] {label}");
     }
 
     private void EditorClearWaveEnemies()

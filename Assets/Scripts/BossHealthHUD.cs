@@ -19,7 +19,9 @@ public class BossHealthHUD : MonoBehaviour
     private Camera viewCamera;
     private GameObject canvasRoot;
     private GameObject bossPanel;
-    private RectTransform bossFill, bossTrack;
+    private RectTransform bossFill, bossTrack, bossTitleRect;
+    private GameObject portraitFrame;
+    private Image portraitImg;
     private TMP_Text bossTitle;
     private WaveSpawner wave;
     private string lastBossText;
@@ -72,14 +74,23 @@ public class BossHealthHUD : MonoBehaviour
         canvasRoot = CombatHealthBar.CanvasRoot("Boss Small Health Canvas", 30);
         viewCamera = Camera.main;
         wave = Object.FindAnyObjectByType<WaveSpawner>();
-        var panel = Rect("Boss Encounter", canvasRoot.transform, new Vector2(.28f, .82f), new Vector2(.72f, .895f));
+        var panel = Rect("Boss Encounter", canvasRoot.transform, new Vector2(.27f, .745f), new Vector2(.73f, .825f));
         bossPanel = panel.gameObject;
         var bp = panel.gameObject.AddComponent<Image>(); bp.raycastTarget = false; SurvivorUITheme.ApplyPanel(bp, new Color(0.12f, 0.07f, 0.09f, 0.96f));
-        bossTitle = Rect("Boss Name", panel, new Vector2(.025f, .43f), new Vector2(.975f, .98f)).gameObject.AddComponent<TextMeshProUGUI>();
+
+        var pFrame = Rect("Boss Portrait Frame", panel, new Vector2(.012f, .08f), new Vector2(.118f, .92f));
+        portraitFrame = pFrame.gameObject;
+        Paint(pFrame, new Color(0.06f, 0.04f, 0.06f, 0.95f));
+        var pOut = pFrame.gameObject.AddComponent<Outline>(); pOut.effectColor = new Color(0.75f, 0.56f, 0.28f, 0.9f); pOut.effectDistance = new Vector2(1, -1);
+        var pRect = Rect("Boss Portrait", pFrame, new Vector2(.06f, .06f), new Vector2(.94f, .94f));
+        portraitImg = pRect.gameObject.AddComponent<Image>(); portraitImg.preserveAspect = true; portraitImg.raycastTarget = false;
+
+        bossTitleRect = Rect("Boss Name", panel, new Vector2(.135f, .44f), new Vector2(.975f, .96f));
+        bossTitle = bossTitleRect.gameObject.AddComponent<TextMeshProUGUI>();
         bossTitle.font = SurvivorUIFont.Resolve(TMP_Settings.defaultFontAsset);
         bossTitle.fontSize = 19; bossTitle.enableAutoSizing = true; bossTitle.fontSizeMin = 12; bossTitle.fontSizeMax = 19;
         bossTitle.alignment = TextAlignmentOptions.Center; bossTitle.color = new Color(1, .83f, .63f); bossTitle.raycastTarget = false;
-        bossTrack = Rect("Boss Health Track", panel, new Vector2(.035f, .12f), new Vector2(.965f, .38f));
+        bossTrack = Rect("Boss Health Track", panel, new Vector2(.135f, .12f), new Vector2(.965f, .38f));
         Paint(bossTrack, new Color(.18f, .08f, .09f));
         bossFill = Rect("Boss Health", bossTrack, Vector2.zero, Vector2.one); Paint(bossFill, new Color(.82f, .15f, .19f));
         bossPanel.SetActive(false);
@@ -94,9 +105,14 @@ public class BossHealthHUD : MonoBehaviour
     private static void Paint(RectTransform r, Color color)
     { var i = r.gameObject.AddComponent<Image>(); i.color = color; i.raycastTarget = false; }
 
-    public static string NameFor(char role, int region)
-        => role == 'M' ? (region == 0 ? "성채의 파수꾼" : "잿불의 집행자") :
-            (region == 0 ? "이끼에 동화된 영웅 그란딘" : "잿불의 군주 발라크");
+    public static string NameFor(char role, int region, bool endless = false)
+    {
+        if (endless || region >= 2)
+            return role == 'B' ? "공허의 군주 아자르" : "공허의 심판자";
+        return role == 'M'
+            ? (region == 0 ? "포자 투구의 파수꾼" : "심홍의 집행자")
+            : (region == 0 ? "이끼에 동화된 영웅 그란딘" : "잿불의 군주 발라크");
+    }
 
     private void LateUpdate()
     {
@@ -121,11 +137,20 @@ public class BossHealthHUD : MonoBehaviour
         bool upcoming = isMidbossWave || isFinalBossWave;
         bossPanel.SetActive(visible && (featured != null || upcoming));
         bossTrack.gameObject.SetActive(featured != null);
+        if (portraitFrame != null) portraitFrame.SetActive(featured != null);
+        if (bossTitleRect != null)
+            bossTitleRect.anchorMin = featured != null ? new Vector2(.135f, .44f) : new Vector2(.03f, .20f);
         if (featured != null)
         {
-            string nextText = NameFor(featured.EncounterRole, featured.EncounterRegion) + "  " +
-                CombatNumbers.Format(featured.CurrentHealth) + " / " + CombatNumbers.Format(featured.MaxHealth) +
-                (featured.HealthRatio <= .5f ? " · 격노" : "");
+            bool isVoidBoss = featured.EncounterRegion >= 2;
+            if (portraitImg != null)
+                portraitImg.sprite = ExpeditionArt.BossPortrait(featured.EncounterRegion, featured.EncounterRole, isVoidBoss);
+            bool isR2Boss = featured.EncounterRole == 'B' && (featured.EncounterRegion == 1 || isVoidBoss);
+            string phaseTag = isR2Boss
+                ? (featured.HealthRatio <= 0.30f ? " · 폭주 (3페이즈)" : featured.HealthRatio <= 0.60f ? " · 격노 (2페이즈)" : "")
+                : (featured.HealthRatio <= 0.50f ? " · 격노" : "");
+            string nextText = NameFor(featured.EncounterRole, featured.EncounterRegion, isVoidBoss) + "  " +
+                CombatNumbers.Format(featured.CurrentHealth) + " / " + CombatNumbers.Format(featured.MaxHealth) + phaseTag;
             if (lastBossText != nextText) { bossTitle.text = nextText; lastBossText = nextText; }
             bossFill.anchorMax = new Vector2(featured.HealthRatio, 1);
         }

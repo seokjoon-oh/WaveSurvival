@@ -111,12 +111,12 @@ public sealed class CombatTrialDirector : MonoBehaviour
                 var renderer=mark.AddComponent<SpriteRenderer>();renderer.sprite=SurvivorSprites.Ring();renderer.color=new Color(.35f,1f,.65f);renderer.sortingOrder=18;
                 Vector3 scale=enemy.transform.lossyScale;mark.transform.localScale=new Vector3(1.2f/Mathf.Max(.001f,Mathf.Abs(scale.x)),1.2f/Mathf.Max(.001f,Mathf.Abs(scale.y)),1);markers.Add(mark);
             }
-            goal=targets.Count;if(goal==0){notice="미니 이벤트 생성 공간 없음";noticeTime=4;return;}
+            goal=targets.Count;if(goal==0){return;}
         }
         if(trialKind>=2)
         {
             if(!TryPoint(hero.transform.position,3f,5f,trialKind==2?2.3f:1.3f,out objective))
-            {Clear();notice="미니 이벤트 생성 공간 없음";noticeTime=4;return;}
+            {Clear();return;}
             var altar=Mark(objective,1.8f,new Color(.55f,1f,.9f),true);
             Mark(objective,trialKind==2?4.4f:2.5f,new Color(.35f,.95f,.85f,.65f));
             if(trialKind==2){goal=wave.RegionIndex==0?8:10;remaining=26f;}

@@ -8,61 +8,119 @@ public class RecoveryPickup : MonoBehaviour
     private float age;
     private bool consumed;
     private Transform picture;
-    private static Sprite square;
+    private SpriteRenderer glowRenderer;
+    private Color baseGlowColor;
+    private static Sprite crystalSprite;
+    private static Sprite glowSprite;
+
+    private static Sprite CrystalSprite
+    {
+        get
+        {
+            if (crystalSprite != null) return crystalSprite;
+            const int w = 16, h = 20;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[w * h];
+            Color32 clear = new Color32(0, 0, 0, 0);
+            Color32 outline = new Color32(18, 12, 24, 255);
+            Color32 mid = new Color32(220, 220, 220, 255);
+            Color32 bright = new Color32(255, 255, 255, 255);
+            Color32 shade = new Color32(145, 145, 165, 255);
+
+            for (int y = 0; y < h; y++)
+            {
+                // Faceted diamond-crystal silhouette: tapered top and bottom points
+                float halfW = y < 5 ? (y + 1) * 1.15f : y > 13 ? (h - y) * 1.05f : 5.6f;
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = Mathf.Abs(x - 7.5f);
+                    if (dx > halfW + 0.9f || y == 0 || y == h - 1) { px[y * w + x] = clear; continue; }
+                    if (dx > halfW - 0.15f || y == 1 || y == h - 2) { px[y * w + x] = outline; continue; }
+                    if (x <= 6 && y >= 7 && y <= 14) px[y * w + x] = bright;
+                    else if (x >= 9) px[y * w + x] = shade;
+                    else px[y * w + x] = mid;
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, false);
+            crystalSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 20f);
+            return crystalSprite;
+        }
+    }
+
+    private static Sprite GlowSprite
+    {
+        get
+        {
+            if (glowSprite != null) return glowSprite;
+            const int sz = 32;
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[sz * sz];
+            float half = (sz - 1) * 0.5f;
+            for (int y = 0; y < sz; y++)
+            {
+                for (int x = 0; x < sz; x++)
+                {
+                    float dx = (x - half) / half, dy = (y - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float a = r >= 1f ? 0f : Mathf.Pow(1f - r, 1.8f);
+                    px[y * sz + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(a * 255f));
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, false);
+            glowSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), 22f);
+            return glowSprite;
+        }
+    }
 
     public void Initialize(FieldRecovery owner, PlayerHealth target, FieldPowerupKind powerupKind = FieldPowerupKind.Heal)
     {
         source = owner; player = target; kind = powerupKind;
-        if (square == null)
-            square = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height), Vector2.one * .5f, Texture2D.whiteTexture.width);
-        picture = new GameObject("Pickup Visual").transform; picture.SetParent(transform, false);
+        picture = new GameObject("Crystal Visual").transform;
+        picture.SetParent(transform, false);
 
-        Color rim, tile, glyph = Color.white;
+        Color bodyColor;
         switch (kind)
         {
             case FieldPowerupKind.Magnet:
-                rim = new Color(.05f, .10f, .24f); tile = new Color(.16f, .46f, .92f);
-                Piece("Rim", new Vector2(.68f, .68f), rim, 20);
-                Piece("Tile", new Vector2(.56f, .56f), tile, 21);
-                Piece("ULeft", new Vector2(.10f, .34f), glyph, 22, new Vector2(-.12f, .02f));
-                Piece("URight", new Vector2(.10f, .34f), glyph, 22, new Vector2(.12f, .02f));
-                Piece("UBottom", new Vector2(.34f, .10f), glyph, 22, new Vector2(0f, -.12f));
+                bodyColor = new Color(0.28f, 0.66f, 1.0f, 1f);
+                baseGlowColor = new Color(0.20f, 0.58f, 1.0f, 0.42f);
                 break;
             case FieldPowerupKind.Stopwatch:
-                rim = new Color(.04f, .16f, .22f); tile = new Color(.22f, .76f, .92f);
-                Piece("Rim", new Vector2(.68f, .68f), rim, 20);
-                Piece("Tile", new Vector2(.56f, .56f), tile, 21);
-                Piece("HandV", new Vector2(.08f, .22f), glyph, 22, new Vector2(0f, .07f));
-                Piece("HandH", new Vector2(.18f, .08f), glyph, 22, new Vector2(.06f, 0f));
+                bodyColor = new Color(0.38f, 0.96f, 1.0f, 1f);
+                baseGlowColor = new Color(0.30f, 0.90f, 1.0f, 0.42f);
                 break;
             case FieldPowerupKind.Frenzy:
-                rim = new Color(.18f, .05f, .26f); tile = new Color(.65f, .24f, .92f);
-                Piece("Rim", new Vector2(.68f, .68f), rim, 20);
-                Piece("Tile", new Vector2(.56f, .56f), tile, 21);
-                Piece("BoltTop", new Vector2(.12f, .24f), new Color(1f, .92f, .35f), 22, new Vector2(-.05f, .08f));
-                Piece("BoltBot", new Vector2(.12f, .24f), new Color(1f, .92f, .35f), 22, new Vector2(.05f, -.08f));
+                bodyColor = new Color(0.80f, 0.36f, 1.0f, 1f);
+                baseGlowColor = new Color(0.74f, 0.28f, 1.0f, 0.44f);
                 break;
             case FieldPowerupKind.Nuke:
-                rim = new Color(.26f, .08f, .03f); tile = new Color(.95f, .42f, .12f);
-                Piece("Rim", new Vector2(.72f, .72f), rim, 20);
-                Piece("Tile", new Vector2(.58f, .58f), tile, 21);
-                Piece("Core", new Vector2(.24f, .24f), new Color(1f, .95f, .55f), 22);
+                bodyColor = new Color(1.0f, 0.58f, 0.16f, 1f);
+                baseGlowColor = new Color(1.0f, 0.46f, 0.12f, 0.48f);
                 break;
             default:
-                Piece("Dark Rim", new Vector2(.65f, .65f), new Color(.035f, .12f, .08f), 20);
-                Piece("Green Tile", new Vector2(.55f, .55f), new Color(.12f, .63f, .36f), 21);
-                Piece("Cross Vertical", new Vector2(.12f, .36f), Color.white, 22);
-                Piece("Cross Horizontal", new Vector2(.36f, .12f), Color.white, 22);
+                // Ruby Blood Crystal matching the HUD crystal HP pips
+                bodyColor = new Color(0.98f, 0.24f, 0.34f, 1f);
+                baseGlowColor = new Color(1.0f, 0.20f, 0.30f, 0.44f);
                 break;
         }
-    }
 
-    private void Piece(string name, Vector2 scale, Color color, int order, Vector2 offset = default)
-    {
-        var go = new GameObject(name); go.transform.SetParent(picture, false);
-        go.transform.localScale = new Vector3(scale.x, scale.y, 1);
-        go.transform.localPosition = offset;
-        var sr = go.AddComponent<SpriteRenderer>(); sr.sprite = square; sr.color = color; sr.sortingOrder = order;
+        var glowGo = new GameObject("Crystal Glow");
+        glowGo.transform.SetParent(picture, false);
+        glowGo.transform.localScale = Vector3.one * 0.92f;
+        glowRenderer = glowGo.AddComponent<SpriteRenderer>();
+        glowRenderer.sprite = GlowSprite;
+        glowRenderer.color = baseGlowColor;
+        glowRenderer.sortingOrder = 20;
+
+        var gemGo = new GameObject("Crystal Gem");
+        gemGo.transform.SetParent(picture, false);
+        gemGo.transform.localScale = Vector3.one * (kind == FieldPowerupKind.Nuke ? 0.96f : 0.86f);
+        var gemSr = gemGo.AddComponent<SpriteRenderer>();
+        gemSr.sprite = CrystalSprite;
+        gemSr.color = bodyColor;
+        gemSr.sortingOrder = 22;
     }
 
     private void Update()
@@ -73,7 +131,14 @@ public class RecoveryPickup : MonoBehaviour
         if (gm != null && gm.IsGameplayBlocked) return;
         age += Time.deltaTime;
         if (age >= FieldRecovery.Lifetime) { Destroy(gameObject); return; }
-        picture.localPosition = Vector3.up * (.1f + Mathf.Sin(age * 3.5f) * .05f);
+        picture.localPosition = Vector3.up * (.12f + Mathf.Sin(age * 3.8f) * .06f);
+        if (glowRenderer != null)
+        {
+            float pulse = 0.85f + 0.20f * Mathf.Sin(age * 5.2f);
+            glowRenderer.transform.localScale = Vector3.one * (0.90f * pulse);
+            var c = baseGlowColor; c.a = baseGlowColor.a * (0.80f + 0.25f * Mathf.Sin(age * 5.2f));
+            glowRenderer.color = c;
+        }
 
         if (Vector2.Distance(transform.position, player.transform.position) > .85f ||
             !TerrainCollision.ClearSegment(transform.position, player.transform.position, .12f)) return;
@@ -83,7 +148,7 @@ public class RecoveryPickup : MonoBehaviour
             if (player.CurrentHealth >= player.MaxHealth) return;
             int before = player.CurrentHealth; player.Heal(1);
             if (player.CurrentHealth <= before) return;
-            KnightRecoveryEffect.Show(player.transform, player.CurrentHealth - before, "회복");
+            KnightRecoveryEffect.Show(player.transform, player.CurrentHealth - before, "회복 수정");
         }
         else if (kind == FieldPowerupKind.Magnet)
         {

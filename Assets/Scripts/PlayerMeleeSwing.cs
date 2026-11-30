@@ -94,7 +94,7 @@ public class PlayerMeleeSwing : MonoBehaviour
                     var hp = owner.GetComponent<PlayerHealth>();
                     if (hp != null && hp.CurrentHealth > 0 && hp.CurrentHealth < hp.MaxHealth)
                     {
-                        nextReaperHealAt = Time.time + 8f;
+                        nextReaperHealAt = Time.time + 10f;
                         hp.Heal(1);
                         KnightRecoveryEffect.Show(owner, 1, "영혼 수확");
                     }

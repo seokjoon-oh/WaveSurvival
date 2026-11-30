@@ -71,11 +71,18 @@ public sealed class RegionMusic : MonoBehaviour
         bool endless = WaveSpawner.Active != null && WaveSpawner.Active.IsEndlessMode;
         int selected = SelectTrack(frontEnd != null && frontEnd.IsTitleOpen, attack != null && attack.IsConfigured, region, endless);
         var gm = GameManager.Instance; bool ended = gm != null && gm.IsGameOver;
+        bool bgmOn = CombatFeedbackFX.BgmEnabled;
         bool dim = gm != null && (gm.IsPaused || gm.IsChoosingUpgrade);
-        float level = ended ? 0 : volume * (dim ? .35f : 1f);
+        float level = (ended || !bgmOn) ? 0f : volume * (dim ? .35f : 1f);
         for (int i = 0; i < 4; i++)
         {
-            var source = tracks[i]; float target = i == selected ? level : 0;
+            var source = tracks[i]; float target = i == selected ? level : 0f;
+            if (!bgmOn)
+            {
+                source.volume = 0f;
+                if (source.isPlaying) source.Stop();
+                continue;
+            }
             if (target > 0 && !source.isPlaying && source.clip != null) source.Play();
             source.volume = Mathf.MoveTowards(source.volume, target, Time.unscaledDeltaTime * volume / 1.2f);
             if (target == 0 && source.volume <= 0 && source.isPlaying) source.Stop();

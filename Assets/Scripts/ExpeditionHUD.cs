@@ -235,13 +235,27 @@ public class ExpeditionHUD : MonoBehaviour
 
         int repSlot = attack.RepresentativeSlot;
         bool isAuto = attack.IsRepresentativeAutomatic;
+        var pas = PassiveWeaponSystem.Active;
         for (int i = 0; i < 4; i++)
         {
-            var w = attack.WeaponAt(i); int key = w == null ? -1 : (int)w.Kind * 10 + w.Choice;
-            if (w != null) weaponIcons[i].color = w.Definition.Tint;
-            if (key != iconKeys[i]) { iconKeys[i] = key; weaponIcons[i].sprite = w == null ? null : w.Definition.Sprite; }
+            var w = attack.WeaponAt(i);
+            if (i == 3 && w == null && pas != null && pas.HasPassive)
+            {
+                int pKey = 900 + (int)pas.CurrentKind;
+                weaponIcons[i].color = PassiveWeaponSystem.ColorOf(pas.CurrentKind);
+                if (pKey != iconKeys[i]) { iconKeys[i] = pKey; weaponIcons[i].sprite = PassiveWeaponSystem.IconSprite; }
+                weaponIcons[i].enabled = true;
+                string pText = PassiveWeaponSystem.NameOf(pas.CurrentKind) + "\n<size=12>패시브 · " + (pas.IsMaxLevel ? "MAX" : "Lv." + pas.Level) + "</size>";
+                if (lastWeaponTexts[i] != pText) { weaponLabels[i].text = pText; lastWeaponTexts[i] = pText; }
+                weaponColors[i].color = new Color(.48f, .36f, .72f);
+                continue;
+            }
+            int evoHash = w != null && w.Evolved && !string.IsNullOrEmpty(w.EvolutionName) ? (w.EvolutionName.GetHashCode() & 0xFFFF) * 1000 : 0;
+            int key = w == null ? -1 : ((int)w.Kind * 10 + w.Choice + evoHash);
+            if (w != null) weaponIcons[i].color = w.Evolved ? Color.white : w.Definition.Tint;
+            if (key != iconKeys[i]) { iconKeys[i] = key; weaponIcons[i].sprite = w == null ? null : w.DisplaySprite; }
             weaponIcons[i].enabled = w != null;
-            string wText = w == null ? "" : w.Name + "\n<size=12>" + (w.Evolved ? "진화 · " : "") + "Lv." + w.Rank + (i == repSlot ? (isAuto ? " · 자동" : " · 고정") : "") + "</size>";
+            string wText = w == null ? "" : w.Name + "\n<size=12>" + (w.Transcendent ? "초월 · " : w.Evolved ? "진화 · " : "") + "Lv." + w.Rank + (i == repSlot ? (isAuto ? " · 자동" : " · 고정") : "") + "</size>";
             if (lastWeaponTexts[i] != wText) { weaponLabels[i].text = wText; lastWeaponTexts[i] = wText; }
             weaponColors[i].color = w != null && i == repSlot ? Gold : new Color(.23f, .29f, .31f);
         }

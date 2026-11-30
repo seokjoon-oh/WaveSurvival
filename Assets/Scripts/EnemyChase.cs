@@ -8,13 +8,20 @@ public class EnemyChase : MonoBehaviour
     public int EncounterRegion { get; private set; }
     private bool grantsEncounterReward;
     public void ConfigureEncounter(char role, int region, bool reward = true)
-    { EncounterRole = role; EncounterRegion = region; grantsEncounterReward = reward; }
+    {
+        EncounterRole = role; EncounterRegion = region; grantsEncounterReward = reward;
+        float sw = role == 'B' ? 2.15f : role == 'M' ? 1.65f : (role == 'E' || role == 'H' || role == 'J') ? 1.15f : 0.84f;
+        float sh = sw * 0.34f;
+        float sy = role == 'B' ? -1.10f : role == 'M' ? -0.82f : (role == 'E' || role == 'H' || role == 'J') ? -0.56f : -0.42f;
+        groundShadow = DynamicMotionFX.AttachShadow(transform, sw, sh, sy, 11);
+        if (groundShadow != null) shadowBaseScale = groundShadow.localScale;
+    }
 
     [SerializeField] private float moveSpeed = 2f;
     [SerializeField] private int maxHealth = 10;
 
     [SerializeField] private int contactDamage = 1;
-    [SerializeField] private float attackDistance = 0.7f;
+    [SerializeField] private float attackDistance = 0.54f;
     [SerializeField] private float stopDistance = 0.5f;
 
     // 적 한 마리를 처치했을 때 지급할 골드
@@ -90,16 +97,53 @@ public class EnemyChase : MonoBehaviour
     private Material original;
     private static Material flash;
     private float flashUntil;
+    private float hitSquashUntil;
+    private float waddleSeed;
+    private Vector3 restBodyPos, restBodyScale, shadowBaseScale, lastFramePos;
+    private Transform groundShadow;
+    private bool capturedRestBody;
+
+    public float HitSquashFactor => Time.time < hitSquashUntil ? Mathf.Clamp01((hitSquashUntil - Time.time) / 0.11f) : 0f;
+    public Transform GroundShadow => groundShadow;
+    public Vector3 ShadowBaseScale => shadowBaseScale;
 
     void LateUpdate()
     {
         if (body && body.sharedMaterial == flash && Time.time >= flashUntil) body.sharedMaterial = original;
-        if (!isDead && knockbackTime > 0f && (GameManager.Instance == null || !GameManager.Instance.IsGameplayBlocked))
+        bool blocked = GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked;
+        if (!isDead && knockbackTime > 0f && !blocked)
         {
             float dt = Mathf.Min(Time.deltaTime, knockbackTime);
             knockbackTime -= dt;
             Vector3 next = transform.position + (Vector3)(knockbackVelocity * dt);
             transform.position = TerrainCollision.Move(transform.position, next, CrowdRadius);
+        }
+        // Standard enemies (without ExpeditionEnemyMotor) get lively waddle walk + hit squash here.
+        if (!isDead && !blocked && expeditionMotor == null && body != null && body.transform != transform)
+        {
+            if (!capturedRestBody)
+            {
+                restBodyPos = body.transform.localPosition;
+                restBodyScale = body.transform.localScale;
+                lastFramePos = transform.position;
+                capturedRestBody = true;
+            }
+            bool moving = (transform.position - lastFramePos).sqrMagnitude > 0.00001f;
+            lastFramePos = transform.position;
+            float phase = Time.time * 10f + waddleSeed;
+            float hop = moving ? Mathf.Abs(Mathf.Sin(phase)) * 0.045f : 0f;
+            float hit = HitSquashFactor;
+            float sx = 1f + hit * 0.09f;
+            float sy = 1f - hit * 0.08f;
+            body.transform.localPosition = restBodyPos + Vector3.up * hop;
+            body.transform.localRotation = Quaternion.identity;
+            if (restBodyScale.sqrMagnitude > 0.0001f)
+                body.transform.localScale = new Vector3(restBodyScale.x * sx, restBodyScale.y * sy, restBodyScale.z);
+            if (groundShadow != null && shadowBaseScale.sqrMagnitude > 0.0001f)
+            {
+                float shScale = Mathf.Clamp(1f - hop * 1.6f, 0.75f, 1f);
+                groundShadow.localScale = new Vector3(shadowBaseScale.x * shScale, shadowBaseScale.y * shScale, 1f);
+            }
         }
     }
 
@@ -120,6 +164,7 @@ public class EnemyChase : MonoBehaviour
         specialMotor = GetComponent<ArenaBoss>() || GetComponent<BatLunge>() || patternMotor;
         runtimeMaxHealth = CombatNumbers.FromLegacy(maxHealth);
         currentHealth = runtimeMaxHealth;
+        waddleSeed = Random.Range(0f, 6.283f);
         var child = transform.Find("Visual/Body");
         if (child) body = child.GetComponent<SpriteRenderer>();
         if (body) original = body.sharedMaterial;
@@ -153,7 +198,7 @@ public class EnemyChase : MonoBehaviour
             transform.position += (Vector3)(direction * moveSpeed * Time.deltaTime);
         }
 
-        if (distance <= attackDistance && playerHealth != null)
+        if (playerHealth != null && playerHealth.OverlapsBody(transform.position, 0.26f))
         {
             playerHealth.TakeDamage(contactDamage);
         }
@@ -164,15 +209,25 @@ public class EnemyChase : MonoBehaviour
         if (isDead || currentHealth <= 0 || damage <= 0) return;
         if (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked) return;
 
+        if (RiftRelicSystem.Has(RiftRelicKind.WarBanner) && (IsBoss || EncounterRole == 'E'))
+            damage = Mathf.CeilToInt(damage * 1.25f);
+        damage = PassiveWeaponSystem.ModifyIncomingDamage(this, damage);
+        damage = ElementalResonance.ModifyIncomingDamage(this, damage);
         int dealt = Mathf.Min(currentHealth, damage);
         GateFeedback.Hit(transform.position, dealt, visual);
+        CombatFeedbackFX.PlayHitSfx(visual == DamageVisualKind.Heavy);
         if (weaponSlot >= 0) DamageAttributed?.Invoke(weaponSlot, dealt);
         currentHealth -= damage;
+        hitSquashUntil = Time.time + 0.11f;
         if (body && flash) { body.sharedMaterial = flash; flashUntil = Time.time + .075f; }
 
         if (currentHealth <= 0)
         {
             Die();
+        }
+        else if (weaponSlot >= 0)
+        {
+            ElementalResonance.OnWeaponHit(this, weaponSlot, dealt);
         }
     }
 
@@ -185,6 +240,10 @@ public class EnemyChase : MonoBehaviour
         if (EncounterRegion == 1 && (EncounterRole == 'H' || EncounterRole == 'J') && playerHealth != null)
             DeathNovaHazard.Spawn(transform.position, 1.85f, 0.78f, playerHealth);
         Killed?.Invoke(this);
+        CombatFeedbackFX.PlayKillSfx(IsBoss);
+        RiftRelicSystem.OnEnemyKilled(this, playerHealth);
+        PassiveWeaponSystem.OnEnemyKilled(this);
+        ElementalResonance.OnEnemyKilled(this);
         if (grantsEncounterReward && PlayerExperience.Active != null && (EncounterRole == 'M' || EncounterRole == 'B'))
         {
             PlayerExperience.Active.GrantReward(EncounterRole == 'B' ? "보스 처치" : "중간보스 처치", EncounterRole == 'B' ? 2 : 1);

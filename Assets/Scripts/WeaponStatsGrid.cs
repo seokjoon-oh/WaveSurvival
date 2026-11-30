@@ -49,20 +49,36 @@ public sealed class WeaponStatsGrid
         bool automatic=attack!=null && attack.IsRepresentativeAutomatic;
         selectionHeading.text="장착 무기 · 눌러서 손에 들기 / "+(automatic?"자동 선택 중":"금색 무기 고정");
         automaticImage.color=automatic?SurvivorUITheme.ButtonGold:SurvivorUITheme.ButtonIron;
+        var pas=PassiveWeaponSystem.Active;
         for(int i=0;i<PlayerAutoAttack.MaxWeapons;i++)
         {
             var w=attack!=null?attack.WeaponAt(i):null;
+            if(i==3 && w==null && pas!=null && pas.HasPassive)
+            {
+                selectors[i].interactable=false;
+                accents[i].color=new Color(.52f,.38f,.78f);
+                icons[i].enabled=true;
+                icons[i].color=PassiveWeaponSystem.ColorOf(pas.CurrentKind);
+                icons[i].sprite=PassiveWeaponSystem.IconSprite;
+                shown[i]=null;
+                string pTitle=PassiveWeaponSystem.NameOf(pas.CurrentKind)+"\n<size=85%>패시브 · "+(pas.IsMaxLevel?"Lv.5 MAX":"Lv."+pas.Level)+"</size>";
+                string pBody="<color=#7FFFA0>★ 4번 슬롯 전용 보조 병기</color>\n"+PassiveWeaponSystem.SummaryOf(pas.CurrentKind,pas.Level);
+                if(oldNames[i]!=pTitle){names[i].text=pTitle;oldNames[i]=pTitle;}
+                if(oldDetails[i]!=pBody){details[i].text=pBody;oldDetails[i]=pBody;}
+                continue;
+            }
             selectors[i].interactable=w!=null;
             bool representative=w!=null&&i==attack.RepresentativeSlot;
             accents[i].color=representative?new Color(.85f,.69f,.36f):new Color(.23f,.29f,.31f);
             icons[i].enabled=w!=null;
-            icons[i].color=w!=null?w.Definition.Tint:Color.white;
-            if(shown[i]!=w)
+            icons[i].color=w!=null?(w.Evolved?Color.white:w.Definition.Tint):Color.white;
+            var targetSprite=w!=null?w.DisplaySprite:null;
+            if(shown[i]!=w || icons[i].sprite!=targetSprite)
             {
                 shown[i]=w;
-                icons[i].sprite=w!=null?w.Definition.Sprite:null;
+                icons[i].sprite=targetSprite;
             }
-            string title=w==null?"":w.Name+"\n<size=85%>Lv."+w.Rank+(w.Evolved?" · 진화":"")+"</size>";
+            string title=w==null?"":w.Name+"\n<size=85%>Lv."+w.Rank+(w.Transcendent?" · 초월":w.Evolved?" · 진화":"")+"</size>";
             string body=w==null?"":Stats(w,attack.IntervalFor(w),attack.TravelSpeed(w));
             if(oldNames[i]!=title){names[i].text=title;oldNames[i]=title;}
             if(oldDetails[i]!=body){details[i].text=body;oldDetails[i]=body;}
@@ -72,7 +88,8 @@ public sealed class WeaponStatsGrid
     {
         string trait=w.Choice>=4?w.Build.description.Split('\n')[0]:w.Kind==SurvivorClassKind.Knight?(w.Choice==3?"3타 직선 찌르기":w.Choice==2?"넓은 회전 베기":"3타 회전 베기"):
             w.Kind==SurvivorClassKind.Archer?"다수 적 관통":w.Kind==SurvivorClassKind.Mage?"명중 지점 폭발":w.Choice==1?"근접 부채꼴 사격":w.Choice==2?"고위력 단일 사격":"단일 대상 연사";
-        string body="<color=#B9C7C5>"+trait+"</color>\n피해  "+CombatNumbers.Format(w.Damage)+"\n간격  "+interval.ToString("0.000")+"초";
+        string traitText=w.Evolved?"<color=#7FFFA0>★ "+EvolutionCodex.EffectSummary(w.EvolutionName)+"</color>":"<color=#B9C7C5>"+trait+"</color>";
+        string body=traitText+"\n피해  "+CombatNumbers.Format(w.Damage)+"\n간격  "+interval.ToString("0.000")+"초";
         if(w.AttackType==WeaponAttackType.ChainLightning)
             return body+"\n사거리  "+w.Range.ToString("0.0")+"\n연쇄  "+w.ChainTargets+"명\n연쇄 거리  "+w.ChainRange.ToString("0.0");
         if(w.AttackType==WeaponAttackType.PoisonArrow)
@@ -80,7 +97,7 @@ public sealed class WeaponStatsGrid
         if(w.AttackType==WeaponAttackType.Rocket)
             return body+"\n사거리  "+w.Range.ToString("0.0")+"\n발사  "+w.Projectiles+"발\n폭발 반경  "+w.Blast.ToString("0.0");
         if(w.Kind==SurvivorClassKind.Knight)
-            return body+"\n도달  "+w.MeleeReach.ToString("0.0")+"\n연속 베기  "+(1+w.Spread)+"회\n공격 크기  "+(w.Size*100).ToString("0")+"%";
+            return body+"\n도달  "+w.MeleeReach.ToString("0.0")+(w.Choice==3?"\n연속 찌르기  ":"\n연속 베기  ")+(1+w.Spread)+"회\n공격 크기  "+(w.Size*100).ToString("0")+"%";
         body+="\n사거리  "+w.Range.ToString("0.0")+"\n발사  "+w.Projectiles+"발 · 탄속 "+speed.ToString("0.0");
         return body+(w.Kind==SurvivorClassKind.Archer?"\n관통  "+w.Piercing+"명":w.Kind==SurvivorClassKind.Mage?"\n폭발 반경  "+w.Blast.ToString("0.0"):"\n탄두 강화  +"+w.Caliber);
     }

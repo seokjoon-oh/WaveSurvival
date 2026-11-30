@@ -37,7 +37,7 @@ public class CombatTelegraph : MonoBehaviour
         {
             line = gameObject.AddComponent<LineRenderer>();
             if (sharedInk != null) line.sharedMaterial = sharedInk;
-            line.useWorldSpace = true; line.sortingOrder = 25;
+            line.useWorldSpace = true; line.sortingOrder = 29;
             line.startWidth = line.endWidth = .06f;
         }
     }
@@ -103,7 +103,7 @@ public class CombatTelegraph : MonoBehaviour
             mesh = new Mesh(); mesh.name = "Combat Warning Fill"; mesh.MarkDynamic(); meshFilter.sharedMesh = mesh;
             fillRenderer = fill.AddComponent<MeshRenderer>();
             if (sharedInk != null) fillRenderer.sharedMaterial = sharedInk;
-            fillRenderer.sortingOrder = 24;
+            fillRenderer.sortingOrder = 28;
         }
         if (fillRenderer != null) fillRenderer.enabled = true;
     }
