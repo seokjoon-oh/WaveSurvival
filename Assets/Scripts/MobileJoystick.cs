@@ -26,6 +26,7 @@ public class MobileJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler,
     public Vector2 Direction => isActiveAndEnabled && held && CanMove && LayoutUnchanged
         ? direction : Vector2.zero;
     private bool CanMove => GameManager.Instance == null || !GameManager.Instance.IsGameplayBlocked;
+    private bool CanAcceptTouch => GameManager.Instance == null || !GameManager.Instance.IsGameplayBlocked || GameManager.Instance.CanResumeFromMobileTouch;
     private bool LayoutUnchanged => Screen.width == heldScreenWidth && Screen.height == heldScreenHeight &&
         Screen.safeArea == heldSafeArea && (!floating || (host != null && host.rect == heldHostRect));
 
@@ -54,8 +55,13 @@ public class MobileJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler,
     public void OnInitializePotentialDrag(PointerEventData data) { data.useDragThreshold = false; }
     public void OnPointerDown(PointerEventData data)
     {
-        if (held || !CanMove || pad == null || knob == null ||
+        if (held || !CanAcceptTouch || pad == null || knob == null ||
             data.button != PointerEventData.InputButton.Left) return;
+        if (GameManager.Instance != null && GameManager.Instance.CanResumeFromMobileTouch)
+        {
+            if (Time.frameCount <= GameManager.Instance.LastUpgradeSelectionFrame + 1) return;
+            GameManager.Instance.ResumeFromMobileTouch();
+        }
         if(configuredFloating && !floating && !RectTransformUtility.RectangleContainsScreenPoint(pad,data.position,data.pressEventCamera))return;
         if (floating)
         {
@@ -115,7 +121,7 @@ public class MobileJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler,
     }
     public bool IsRaycastLocationValid(Vector2 screenPoint, Camera eventCamera)
     {
-        if (!isActiveAndEnabled || !CanMove) return false;
+        if (!isActiveAndEnabled || !CanAcceptTouch) return false;
         if (!floating) return pad != null && RectTransformUtility.RectangleContainsScreenPoint(pad,screenPoint,eventCamera);
         // Let existing Start Wave / menu buttons receive the original pointer event.
         // Do not raycast the EventSystem recursively from inside its raycast filter.

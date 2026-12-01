@@ -85,7 +85,7 @@ public class MobileGameControls : MonoBehaviour
         rotatePanel.SetActive(portrait);
         var gm = GameManager.Instance;
         if (portrait && gm != null && !gm.IsGameplayBlocked) gm.PauseGame();
-        bool canControl = touch && !portrait && gm != null && !gm.IsGameplayBlocked && attack != null && attack.IsConfigured;
+        bool canControl = touch && !portrait && gm != null && (!gm.IsGameplayBlocked || gm.CanResumeFromMobileTouch) && attack != null && attack.IsConfigured;
         controls.SetActive(canControl);
         if (!canControl) { joystick.ResetInput(); return; }
         reload.gameObject.SetActive(true);
