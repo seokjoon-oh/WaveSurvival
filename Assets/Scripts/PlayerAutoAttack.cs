@@ -1156,20 +1156,37 @@ public class PlayerAutoAttack : MonoBehaviour
             (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked)) return;
         var w = SkillWeapon;
         int slot = Mathf.Max(0, weapons.IndexOf(w));
+        int tier = skills != null ? skills.UltimateTier : 1;
+        float baseRad = tier >= 3 ? 4.8f : tier == 2 ? 4.0f : 3.2f;
+        float radius = baseRad * Mathf.Clamp(w.Size, 0.9f, 1.6f);
+        float radSqr = radius * radius;
         EnemySpatialGrid.QueryCircle(transform.position, 9.5f, targets);
         EnemyChase bestTarget = null;
-        float bestScore = -1f;
+        float bestScore = float.NegativeInfinity;
+        Vector3 bestImpact = transform.position + (Vector3)(facing.Direction * 2.4f);
         for (int i = 0; i < targets.Count; i++)
         {
             var e = targets[i];
             if (e == null || !e.IsAlive) continue;
-            float score = (e.IsBoss ? 100000f : 0f) + e.CurrentHealth * 0.01f - Vector2.Distance(transform.position, e.transform.position) * 2f;
-            if (score > bestScore) { bestScore = score; bestTarget = e; }
+            Vector2 pos = e.transform.position;
+            int cluster = 0;
+            Vector2 sum = Vector2.zero;
+            for (int j = 0; j < targets.Count; j++)
+            {
+                var other = targets[j];
+                if (other == null || !other.IsAlive) continue;
+                Vector2 opos = other.transform.position;
+                if ((opos - pos).sqrMagnitude <= radSqr) { cluster++; sum += opos; }
+            }
+            float score = (e.IsBoss ? 100000f : 0f) + cluster * 120f + Mathf.Min(e.CurrentHealth * 0.002f, 40f) - Vector2.Distance(transform.position, pos) * 1.5f;
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestTarget = e;
+                bestImpact = e.IsBoss || cluster <= 1 ? (Vector3)pos : (Vector3)(sum / cluster);
+            }
         }
-        Vector3 impact = bestTarget != null ? bestTarget.transform.position : transform.position + (Vector3)(facing.Direction * 2.4f);
-        int tier = skills != null ? skills.UltimateTier : 1;
-        float baseRad = tier >= 3 ? 4.8f : tier == 2 ? 4.0f : 3.2f;
-        float radius = baseRad * Mathf.Clamp(w.Size, 0.9f, 1.6f);
+        Vector3 impact = bestTarget != null ? bestImpact : transform.position + (Vector3)(facing.Direction * 2.4f);
         var roll = w.RollHit();
         float dmgMult = tier >= 3 ? 9.5f : tier == 2 ? 6.5f : 4f;
         float execBonus = tier >= 3 ? 1.4f : tier == 2 ? 1.1f : 0.8f;
