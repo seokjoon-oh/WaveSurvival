@@ -290,6 +290,14 @@ public class PlayerAutoAttack : MonoBehaviour
             (primary.AttackType == WeaponAttackType.ChainLightning && partner.Kind == SurvivorClassKind.Gunner && partner.Choice == 1)) return "뇌전 산탄포";
         if ((primary.AttackType == WeaponAttackType.Reaper && partner.Kind == SurvivorClassKind.Archer && partner.Choice == 5) ||
             (primary.Kind == SurvivorClassKind.Archer && primary.Choice == 5 && partner.AttackType == WeaponAttackType.Reaper)) return "빙결 사신낫";
+        if ((primary.Kind == SurvivorClassKind.Gunner && primary.Choice == 2 && partner.Kind == SurvivorClassKind.Mage && partner.Choice == 5) ||
+            (primary.Kind == SurvivorClassKind.Mage && primary.Choice == 5 && partner.Kind == SurvivorClassKind.Gunner && partner.Choice == 2)) return "공허 저격포";
+        if ((primary.Kind == SurvivorClassKind.Gunner && primary.Choice == 5 && partner.Kind == SurvivorClassKind.Knight && partner.Choice == 5) ||
+            (primary.Kind == SurvivorClassKind.Knight && primary.Choice == 5 && partner.Kind == SurvivorClassKind.Gunner && partner.Choice == 5)) return "용암 전투도끼";
+        if ((primary.AttackType == WeaponAttackType.PoisonArrow && partner.Kind == SurvivorClassKind.Knight && partner.Choice == 3) ||
+            (primary.Kind == SurvivorClassKind.Knight && primary.Choice == 3 && partner.AttackType == WeaponAttackType.PoisonArrow)) return "독침 세검";
+        if ((primary.Kind == SurvivorClassKind.Knight && primary.Choice == 1 && partner.Kind == SurvivorClassKind.Mage && partner.Choice == 3) ||
+            (primary.Kind == SurvivorClassKind.Mage && primary.Choice == 3 && partner.Kind == SurvivorClassKind.Knight && partner.Choice == 1)) return "비전 발도검";
         return null;
     }
 
@@ -358,6 +366,10 @@ public class PlayerAutoAttack : MonoBehaviour
             case "성좌 레일건": return w.Kind == SurvivorClassKind.Mage && w.Choice == 5;
             case "쌍권총 난사": return w.Kind == SurvivorClassKind.Gunner && w.Choice == 0;
             case "비전 폭풍봉": return w.Kind == SurvivorClassKind.Mage && w.Choice == 0;
+            case "공허 저격포": return w.Kind == SurvivorClassKind.Gunner && w.Choice == 2;
+            case "용암 전투도끼": return w.Kind == SurvivorClassKind.Knight && w.Choice == 5;
+            case "독침 세검": return w.Kind == SurvivorClassKind.Knight && w.Choice == 3;
+            case "비전 발도검": return w.Kind == SurvivorClassKind.Knight && w.Choice == 1;
             default: return false;
         }
     }
@@ -638,13 +650,17 @@ public class PlayerAutoAttack : MonoBehaviour
         var hitRoll = w.RollHit();
         int rolledDamage = hitRoll.Amount;
         float reach = w.MeleeReach * (w.Kind == SurvivorClassKind.Knight ? 1.15f : 1f) * (skills != null && w.Kind == CurrentClass ? skills.KnightMeleeReachScale : 1f);
-        if (w.AttackType == WeaponAttackType.Reaper || (w.Evolved && (w.EvolutionName == "광전사의 도끼" || w.EvolutionName == "빙결 사신낫" || w.EvolutionName == "파멸의 성검")))
+        if (w.AttackType == WeaponAttackType.Reaper || (w.Evolved && (w.EvolutionName == "광전사의 도끼" || w.EvolutionName == "빙결 사신낫" || w.EvolutionName == "파멸의 성검" || w.EvolutionName == "용암 전투도끼" || w.EvolutionName == "독침 세검")))
         {
             bool ruinSword = w.Transcendent && w.EvolutionName == "파멸의 성검";
             bool frostScythe = w.Evolved && w.EvolutionName == "빙결 사신낫";
-            bool heal = w.Evolved && (w.EvolutionName == "영혼 수확자" || w.EvolutionName == "광전사의 도끼" || frostScythe || ruinSword);
+            bool lavaAxe = w.Evolved && w.EvolutionName == "용암 전투도끼";
+            bool venomRapier = w.Evolved && w.EvolutionName == "독침 세검";
+            bool heal = w.Evolved && (w.EvolutionName == "영혼 수확자" || w.EvolutionName == "광전사의 도끼" || frostScythe || ruinSword || venomRapier);
             Color c = ruinSword ? new Color(1f, 0.34f, 0.22f)
                 : frostScythe ? new Color(0.45f, 0.92f, 1f)
+                : lavaAxe ? new Color(1f, 0.34f, 0.08f)
+                : venomRapier ? new Color(0.32f, 1f, 0.42f)
                 : w.EvolutionName == "광전사의 도끼" ? new Color(1f, 0.58f, 0.22f)
                 : w.Evolved ? new Color(0.75f, 0.45f, 1f) : new Color(0.55f, 1f, 0.72f);
             PlayerMeleeSwing.Spawn(transform, direction, reach, 360f, rolledDamage, w.SustainWindow, 0, slot, c, heal);
@@ -679,15 +695,40 @@ public class PlayerAutoAttack : MonoBehaviour
                         foe.ApplyKnockback((Vector2)(foe.transform.position - transform.position), 4.6f, 0.08f);
                 }
             }
+            if (lavaAxe)
+            {
+                float lavaRad = 2.0f * Mathf.Clamp(w.Size, 0.9f, 1.9f);
+                int lavaDmg = Mathf.Max(100, Mathf.CeilToInt(rolledDamage * 0.65f));
+                Vector3 lp = transform.position + (Vector3)(direction * (reach * 0.60f));
+                ClassShotEffect.ShowExplosion(lp, lavaRad, new Color(1f, 0.38f, 0.10f, 0.88f));
+                EnemySpatialGrid.QueryCircle(lp, lavaRad, targets);
+                for (int i = 0; i < targets.Count; i++)
+                {
+                    var foe = targets[i];
+                    if (foe != null && foe.IsAlive) foe.TakeDamage(lavaDmg, 0, DamageVisualKind.Heavy, slot);
+                }
+            }
+            if (venomRapier)
+            {
+                float venomRad = reach * 1.05f;
+                int venomDmg = Mathf.Max(80, Mathf.CeilToInt(rolledDamage * 0.42f));
+                EnemySpatialGrid.QueryCircle(transform.position, venomRad, targets);
+                for (int i = 0; i < targets.Count; i++)
+                {
+                    var foe = targets[i];
+                    if (foe != null && foe.IsAlive) foe.TakeDamage(venomDmg, 0, DamageVisualKind.Normal, slot);
+                }
+            }
             return;
         }
-        if (w.Evolved && (w.EvolutionName == "화염 대검" || w.EvolutionName == "기사의 성검"))
+        if (w.Evolved && (w.EvolutionName == "화염 대검" || w.EvolutionName == "기사의 성검" || w.EvolutionName == "비전 발도검"))
         {
             bool holy = w.EvolutionName == "기사의 성검";
+            bool arcaneKatana = w.EvolutionName == "비전 발도검";
             Vector3 flameCenter = transform.position + (Vector3)direction * (reach * 0.72f);
             float flameRadius = (holy ? 2.15f : 1.85f) * Mathf.Clamp(w.Size, 0.9f, 1.8f);
             int flameDmg = Mathf.Max(100, Mathf.CeilToInt(rolledDamage * (holy ? 0.72f : 0.65f)));
-            ClassShotEffect.ShowExplosion(flameCenter, flameRadius, holy ? new Color(1f, 0.92f, 0.42f, 0.92f) : new Color(1f, 0.45f, 0.14f, 0.92f));
+            ClassShotEffect.ShowExplosion(flameCenter, flameRadius, holy ? new Color(1f, 0.92f, 0.42f, 0.92f) : arcaneKatana ? new Color(0.72f, 0.44f, 1f, 0.92f) : new Color(1f, 0.45f, 0.14f, 0.92f));
             EnemySpatialGrid.QueryCircle(flameCenter, flameRadius, targets);
             for (int i = 0; i < targets.Count; i++)
             {
@@ -881,6 +922,7 @@ public class PlayerAutoAttack : MonoBehaviour
                 case "천공 관통포": evCol = new Color(0.55f, 0.88f, 1f); shape = Bullet.CustomProjectileShape.SkyPiercer; break;
                 case "폭풍 산탄포": evCol = new Color(0.36f, 0.72f, 1f); shape = Bullet.CustomProjectileShape.StormBuckshot; break;
                 case "성좌 레일건": evCol = new Color(0.76f, 0.45f, 1f); shape = Bullet.CustomProjectileShape.AstralRailBeam; break;
+                case "공허 저격포": evCol = new Color(0.68f, 0.36f, 1f); shape = Bullet.CustomProjectileShape.AstralRailBeam; break;
                 case "빙결 화염포": evCol = new Color(0.45f, 0.92f, 1f); shape = Bullet.CustomProjectileShape.FrostFireOrb; break;
                 case "쌍권총 난사": evCol = new Color(1f, 0.86f, 0.28f); shape = Bullet.CustomProjectileShape.GoldenBullet; break;
                 case "성광의 활": evCol = new Color(1f, 0.94f, 0.52f); shape = Bullet.CustomProjectileShape.HolyWingArrow; break;
@@ -959,10 +1001,14 @@ public class PlayerAutoAttack : MonoBehaviour
             if (score > bestScore) { bestScore = score; impact = cand.transform.position; }
         }
 
-        ClassShotEffect.ShowExplosion(transform.position, 1.8f, new Color(0.35f, 1f, 0.78f, 0.85f));
+        Vector2 dir = ((Vector2)(impact - transform.position));
+        if (dir.sqrMagnitude < 0.04f) dir = facing != null ? facing.Direction : Vector2.right;
+        else dir.Normalize();
+        if (weaponVisual != null) weaponVisual.FireSlot(slot, dir);
+        ClassShotEffect.ShowExplosion(transform.position, 1.8f, new Color(1f, 0.48f, 0.16f, 0.85f));
         PlayShot(.52f, SurvivorClassKind.Archer, WeaponAttackType.Projectile);
         var roll = w.RollHit();
-        ArcherArrowStormZone.Spawn(impact, tier, roll.Amount, slot);
+        ArcherDragonStrike.Spawn(transform.position, dir, tier, roll.Amount, slot);
     }
 
     public void FireArcherSkillVolley(bool finalVolley = false)
@@ -1378,5 +1424,221 @@ public sealed class FallingStormArrow : MonoBehaviour
             ClassShotEffect.ShowHitSpark(endPos, tint, 0.42f);
             Destroy(gameObject);
         }
+    }
+}
+
+// Phase 107: Archer Hanzo-style Dragonstrike ultimate (piercing twin-dragon flame wave + burning ground DoT trail).
+// Single lightweight MonoBehaviour manages both the sweeping dragons and up to 9 pooled fire patches for smooth mobile WebGL FPS.
+public sealed class ArcherDragonStrike : MonoBehaviour
+{
+    private const int MaxPatches = 9;
+    private static Sprite softOrbSprite;
+    private static readonly List<EnemyChase> scratch = new List<EnemyChase>(48);
+    private static readonly HashSet<int> tickHitSet = new HashSet<int>();
+
+    private readonly HashSet<int> sweepHitIds = new HashSet<int>();
+    private readonly Vector3[] patchPos = new Vector3[MaxPatches];
+    private readonly float[] patchExpire = new float[MaxPatches];
+    private readonly SpriteRenderer[] patchSr = new SpriteRenderer[MaxPatches];
+    private int patchCount;
+
+    private Vector3 origin;
+    private Vector2 dir, perp;
+    private int tier, baseWeaponDamage, weaponSlot;
+    private float halfWidth, maxDist, speed, traveled, nextPatchAt, dotDuration, dotTimer, elapsed;
+    private bool flightDone;
+    private Transform headRoot, dragonA, dragonB;
+    private SpriteRenderer coreSr, dragonASr, dragonBSr;
+
+    private static Sprite SoftOrb
+    {
+        get
+        {
+            if (softOrbSprite != null) return softOrbSprite;
+            const int sz = 48;
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[sz * sz];
+            float half = (sz - 1) * 0.5f;
+            for (int y = 0; y < sz; y++)
+            for (int x = 0; x < sz; x++)
+            {
+                float dx = (x - half) / half, dy = (y - half) / half;
+                float r = Mathf.Sqrt(dx * dx + dy * dy);
+                float a = r > 1f ? 0f : Mathf.Pow(1f - r, 1.55f);
+                px[y * sz + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(Mathf.Clamp01(a) * 255f));
+            }
+            tex.SetPixels32(px); tex.Apply(false, false);
+            softOrbSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), sz * 0.5f);
+            return softOrbSprite;
+        }
+    }
+
+    public static void Spawn(Vector3 start, Vector2 direction, int tier, int weaponDamage, int slot)
+    {
+        var go = new GameObject("Archer Dragon Strike");
+        go.transform.position = start;
+        var s = go.AddComponent<ArcherDragonStrike>();
+        s.origin = start;
+        s.dir = direction.sqrMagnitude > 0.001f ? direction.normalized : Vector2.right;
+        s.perp = new Vector2(-s.dir.y, s.dir.x);
+        s.tier = tier;
+        s.baseWeaponDamage = Mathf.Max(100, weaponDamage);
+        s.weaponSlot = slot;
+        s.halfWidth = tier >= 3 ? 1.80f : tier == 2 ? 1.50f : 1.25f;
+        s.maxDist = tier >= 3 ? 21f : tier == 2 ? 18f : 15f;
+        s.speed = tier >= 3 ? 13.0f : tier == 2 ? 12.2f : 11.4f;
+        s.dotDuration = tier >= 3 ? 4.6f : tier == 2 ? 3.8f : 3.0f;
+        s.nextPatchAt = 0.6f;
+        s.dotTimer = 0.25f;
+
+        var headGo = new GameObject("Dragon Head");
+        headGo.transform.SetParent(go.transform, false);
+        s.headRoot = headGo.transform;
+
+        var coreGo = new GameObject("Dragon Core");
+        coreGo.transform.SetParent(headGo.transform, false);
+        coreGo.transform.localScale = new Vector3(s.halfWidth * 1.85f, s.halfWidth * 1.15f, 1f);
+        coreGo.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(s.dir.y, s.dir.x) * Mathf.Rad2Deg);
+        s.coreSr = coreGo.AddComponent<SpriteRenderer>();
+        s.coreSr.sprite = SoftOrb;
+        s.coreSr.sortingOrder = 16;
+
+        s.dragonA = MakeDragonOrb(headGo.transform, "Twin Dragon A", s.halfWidth * 0.95f, out s.dragonASr);
+        s.dragonB = MakeDragonOrb(headGo.transform, "Twin Dragon B", s.halfWidth * 0.95f, out s.dragonBSr);
+        CameraFollow2D.Shake(0.14f, 0.14f);
+    }
+
+    private static Transform MakeDragonOrb(Transform parent, string name, float scale, out SpriteRenderer sr)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.localScale = Vector3.one * scale;
+        sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = SoftOrb;
+        sr.sortingOrder = 17;
+        return go.transform;
+    }
+
+    private void DropFirePatch(Vector3 pos)
+    {
+        if (patchCount >= MaxPatches) return;
+        int idx = patchCount++;
+        patchPos[idx] = pos;
+        patchExpire[idx] = elapsed + dotDuration;
+        var go = new GameObject("Dragon Fire Trail " + idx);
+        go.transform.SetParent(transform, false);
+        go.transform.position = pos;
+        go.transform.localScale = Vector3.one * (halfWidth * 1.35f);
+        var sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = SoftOrb;
+        sr.sortingOrder = 4;
+        patchSr[idx] = sr;
+    }
+
+    private void Update()
+    {
+        var gm = GameManager.Instance;
+        if (gm != null && gm.IsGameOver) { Destroy(gameObject); return; }
+        if (gm != null && gm.IsGameplayBlocked) return;
+
+        float dt = Time.deltaTime;
+        elapsed += dt;
+        float alphaScale = CombatFeedbackFX.EffectAlpha;
+
+        if (!flightDone)
+        {
+            traveled += speed * dt;
+            Vector3 headPos = origin + (Vector3)(dir * Mathf.Min(traveled, maxDist));
+            if (headRoot != null)
+            {
+                headRoot.position = headPos;
+                float wave = Mathf.Sin(elapsed * 15f) * (halfWidth * 0.52f);
+                if (dragonA != null) dragonA.localPosition = (Vector3)(perp * wave);
+                if (dragonB != null) dragonB.localPosition = (Vector3)(-perp * wave);
+                if (coreSr != null) coreSr.color = new Color(1f, 0.42f, 0.10f, 0.62f * alphaScale);
+                if (dragonASr != null) dragonASr.color = new Color(1f, 0.78f, 0.22f, 0.88f * alphaScale);
+                if (dragonBSr != null) dragonBSr.color = new Color(1f, 0.28f, 0.08f, 0.88f * alphaScale);
+            }
+
+            // Sweep burst hit along dragon wave
+            int sweepDmg = CombatNumbers.LegacyCeil(baseWeaponDamage, tier >= 3 ? 4.6f : tier == 2 ? 3.5f : 2.6f);
+            EnemySpatialGrid.QueryCircle(headPos, halfWidth * 1.05f, scratch);
+            for (int i = 0; i < scratch.Count; i++)
+            {
+                var foe = scratch[i];
+                if (foe == null || !foe.IsAlive) continue;
+                int id = foe.GetEntityId().GetHashCode();
+                if (!sweepHitIds.Add(id)) continue;
+                foe.TakeDamage(sweepDmg, 0, DamageVisualKind.Skill, weaponSlot);
+                foe.ApplyKnockback(dir, foe.IsBoss ? 0.55f : 2.2f, 0.08f);
+            }
+
+            while (traveled >= nextPatchAt && patchCount < MaxPatches)
+            {
+                DropFirePatch(origin + (Vector3)(dir * nextPatchAt));
+                nextPatchAt += maxDist / MaxPatches;
+            }
+
+            if (traveled >= maxDist)
+            {
+                flightDone = true;
+                if (headRoot != null) headRoot.gameObject.SetActive(false);
+                if (tier >= 3)
+                {
+                    int finDmg = CombatNumbers.LegacyCeil(baseWeaponDamage, 3.2f);
+                    ClassShotEffect.ShowExplosion(headPos, halfWidth * 1.45f, new Color(1f, 0.48f, 0.14f, 0.90f));
+                    EnemySpatialGrid.QueryCircle(headPos, halfWidth * 1.45f, scratch);
+                    for (int i = 0; i < scratch.Count; i++)
+                    {
+                        var foe = scratch[i];
+                        if (foe != null && foe.IsAlive) foe.TakeDamage(finDmg, 0, DamageVisualKind.Skill, weaponSlot);
+                    }
+                    CameraFollow2D.Shake(0.16f, 0.14f);
+                }
+            }
+        }
+
+        // Update burning trail visuals & DoT ticks
+        bool anyAlive = !flightDone;
+        float patchRadius = halfWidth * 0.95f;
+        dotTimer -= dt;
+        bool doTick = dotTimer <= 0f;
+        if (doTick)
+        {
+            dotTimer = 0.42f;
+            tickHitSet.Clear();
+        }
+        int dotDmg = doTick ? CombatNumbers.LegacyCeil(baseWeaponDamage, tier >= 3 ? 1.05f : tier == 2 ? 0.80f : 0.60f) : 0;
+
+        for (int i = 0; i < patchCount; i++)
+        {
+            float rem = patchExpire[i] - elapsed;
+            if (rem <= 0f)
+            {
+                if (patchSr[i] != null && patchSr[i].gameObject.activeSelf) patchSr[i].gameObject.SetActive(false);
+                continue;
+            }
+            anyAlive = true;
+            if (patchSr[i] != null)
+            {
+                float fade = rem < 0.6f ? Mathf.Clamp01(rem / 0.6f) : 1f;
+                float flicker = 0.85f + 0.15f * Mathf.Sin(elapsed * 11f + i * 1.7f);
+                patchSr[i].color = new Color(1f, 0.34f + 0.12f * flicker, 0.06f, 0.44f * fade * flicker * alphaScale);
+            }
+            if (doTick)
+            {
+                EnemySpatialGrid.QueryCircle(patchPos[i], patchRadius, scratch);
+                for (int j = 0; j < scratch.Count; j++)
+                {
+                    var foe = scratch[j];
+                    if (foe == null || !foe.IsAlive) continue;
+                    int id = foe.GetEntityId().GetHashCode();
+                    if (!tickHitSet.Add(id)) continue;
+                    foe.TakeDamage(dotDmg, 0, DamageVisualKind.Skill, weaponSlot);
+                }
+            }
+        }
+
+        if (!anyAlive) Destroy(gameObject);
     }
 }

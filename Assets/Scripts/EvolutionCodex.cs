@@ -52,10 +52,14 @@ public static class EvolutionCodex
         new RecipeInfo("기사의 성검", "검 + 대검", "두 자루의 검이 하나의 성검으로 합쳐질 때", SurvivorClassKind.Knight, 2),
         new RecipeInfo("뇌전 산탄포", "샷건 + 연쇄 번개", "퍼져나가는 산탄에 번개가 휘감길 때", SurvivorClassKind.Gunner, 1),
         new RecipeInfo("빙결 사신낫", "사신의 낫 + 빙결궁", "회전하는 낫에 혹한의 서리가 서릴 때", SurvivorClassKind.Knight, 4),
+        new RecipeInfo("공허 저격포", "저격총 + 성좌 구체", "장거리 저격 화기와 별빛 구체가 공명할 때", SurvivorClassKind.Gunner, 2),
+        new RecipeInfo("용암 전투도끼", "화염탄 발사기 + 전투 도끼", "타오르는 화염탄과 무거운 도끼가 맞부딪힐 때", SurvivorClassKind.Knight, 5),
+        new RecipeInfo("독침 세검", "맹독궁 + 레이피어", "독이 스민 화살촉과 예리한 세검이 하나 될 때", SurvivorClassKind.Knight, 3),
+        new RecipeInfo("비전 발도검", "카타나 + 마력 연사", "예리한 검술과 몰아치는 마력 연사가 합쳐질 때", SurvivorClassKind.Knight, 1),
         new RecipeInfo("종말의 화력포", "[초월] 권총+샷건+기관총+로켓", "[총사 극의] 총사의 4대 화기가 모두 Lv.5 이상 모일 때", SurvivorClassKind.Gunner, 4, true),
         new RecipeInfo("별빛 신기전", "[초월] 활+산탄궁+장궁+빙결궁", "[궁수 극의] 궁수의 4대 활이 모두 Lv.5 이상 모일 때", SurvivorClassKind.Archer, 5, true),
         new RecipeInfo("공허의 대현자", "[초월] 지팡이+폭렬+번개+성좌구체", "[마법사 극의] 4대 마법이 모두 Lv.5 이상 모일 때", SurvivorClassKind.Mage, 5, true),
-        new RecipeInfo("파멸의 성검", "[초월] 검+카타나+대검+사신의 낫", "[검사 극의] 4자루 검과 낫이 모두 Lv.5 이상 모일 때", SurvivorClassKind.Knight, 4, true),
+        new RecipeInfo("파멸의 성검", "[초월] 검+카타나+대검+사신의 낫", "[검사 극의] 검사의 4대 무기가 모두 Lv.5 이상 모일 때", SurvivorClassKind.Knight, 4, true),
     };
 
     private static HashSet<string> unlocked;
@@ -162,6 +166,10 @@ public static class EvolutionCodex
             case "별빛 신기전": return ExpeditionArt.Cell("TranscendentWeaponAtlas", 2, 2, 1, 0, 1f);
             case "공허의 대현자": return ExpeditionArt.Cell("TranscendentWeaponAtlas", 2, 2, 0, 1, 1f);
             case "파멸의 성검": return ExpeditionArt.Cell("TranscendentWeaponAtlas", 2, 2, 1, 1, 1f);
+            case "공허 저격포": return ExpeditionArt.Cell("EvolvedWeaponAtlas2", 2, 2, 0, 0, 1f);
+            case "용암 전투도끼": return ExpeditionArt.Cell("EvolvedWeaponAtlas2", 2, 2, 1, 0, 1f);
+            case "독침 세검": return ExpeditionArt.Cell("EvolvedWeaponAtlas2", 2, 2, 0, 1, 1f);
+            case "비전 발도검": return ExpeditionArt.Cell("EvolvedWeaponAtlas2", 2, 2, 1, 1, 1f);
         }
         for (int i = 0; i < 16 && i < Recipes.Length; i++)
         {
@@ -218,14 +226,14 @@ public static class EvolutionCodex
         switch (evolutionName)
         {
             case "운석 포격": return "폭발 반경 +0.9 대형 운석 폭격";
-            case "역병 뇌전": return "중독·연쇄 번개 상호 연계 방전";
+            case "역병 뇌전": return "중독·연쇄 번개 연계 방전 (단독 공명 불가)";
             case "영혼 수확자": return "360° 회전 낫 · 처치 시 체력 회복";
             case "폭풍 연발": return "발사체 +2 초고속 관통 연사";
             case "천공 관통포": return "관통 +3 · 보스 피해 +35%";
             case "화염 대검": return "매 타격 화염 폭발 광역 베기";
             case "폭풍 산탄포": return "발사체 +3 · 강한 밀치기 산탄";
             case "성좌 레일건": return "관통 +3 · 폭발 +0.75 · 보스 +35%";
-            case "빙결 화염포": return "관통·폭발 +0.75 · 강한 밀치기";
+            case "빙결 화염포": return "관통·폭발 +0.75 · 밀치기 (단독 공명 불가)";
             case "광전사의 도끼": return "공속 대폭 증가 · 360° 회전 · 처치 회복";
             case "쌍권총 난사": return "발사체 +2 · 초고속 탄막 난사";
             case "성광의 활": return "관통 +2 · 마력 폭발 +0.95 · 보스 +25%";
@@ -233,6 +241,10 @@ public static class EvolutionCodex
             case "기사의 성검": return "사거리 ×1.3 · 매 타격 황금 대폭발";
             case "뇌전 산탄포": return "발사체 +2 · 적중 시 연쇄 번개 방전";
             case "빙결 사신낫": return "360° 서리 낫 · 강한 밀치기 · 처치 회복";
+            case "공허 저격포": return "관통 +4 · 공허 폭발 +0.85 · 보스 +40%";
+            case "용암 전투도끼": return "360° 화염 도끼 회전 · 매 타격 용암 폭발";
+            case "독침 세검": return "초고속 360° 찌르기 · 맹독 확산 · 처치 회복";
+            case "비전 발도검": return "사거리 ×1.35 · 초고속 마력 검기 폭발 베기";
             case "종말의 화력포": return "[초월] +4발 로켓 탄막 · 대형 폭발+번개 · 보스 +40%";
             case "별빛 신기전": return "[초월] +4발 관통 별빛 화살 · 서리 폭발 · 보스 +45%";
             case "공허의 대현자": return "[초월] 초대형 성좌 폭발 + 연쇄 번개 · 보스 +40%";
@@ -382,28 +394,8 @@ public static class EvolutionCodex
     private const float CardHeight = 76f;
     private const float CardGap = 8f;
 
-    private static bool RecipeMatchesHeldWeapon(RecipeInfo r, HashSet<string> heldNames)
-    {
-        if (heldNames.Count == 0 || r.IsTranscendent || string.IsNullOrEmpty(r.RecipeText)) return false;
-        var parts = r.RecipeText.Split('+');
-        for (int i = 0; i < parts.Length; i++)
-            if (heldNames.Contains(parts[i].Trim())) return true;
-        return false;
-    }
-
     private static void BuildEvolutionTab(RectTransform content, TMP_FontAsset font)
     {
-        var heldNames = new HashSet<string>();
-        var playerAtk = Object.FindAnyObjectByType<PlayerAutoAttack>();
-        if (playerAtk != null && playerAtk.IsConfigured)
-        {
-            for (int s = 0; s < playerAtk.WeaponCount; s++)
-            {
-                var w = playerAtk.WeaponAt(s);
-                if (w != null && !w.Evolved && !string.IsNullOrEmpty(w.Name)) heldNames.Add(w.Name.Trim());
-            }
-        }
-
         int rows = (Recipes.Length + 1) / 2;
         content.sizeDelta = new Vector2(0f, rows * (CardHeight + CardGap) + 12f);
         for (int i = 0; i < Recipes.Length; i++)
@@ -418,18 +410,15 @@ public static class EvolutionCodex
             var def = WeaponDatabase.Get(r.IconKind, r.IconChoice);
             Sprite customSp = SpriteForEvolution(r.EvolutionName) ?? (def != null ? def.Sprite : null);
             bool open = unlocked.Contains(r.EvolutionName);
-            bool matchesHeld = !open && RecipeMatchesHeldWeapon(r, heldNames);
             Color tint = !open ? new Color(0.14f, 0.16f, 0.20f, 0.85f) : Color.white;
 
             string text = open
                 ? (r.IsTranscendent
                     ? $"<color=#FFD27D><b>★ {r.EvolutionName}</b></color>  <size=86%><color=#F2E8D5>{r.RecipeText}</color></size>\n<size=84%><color=#A9F7C7>{EffectSummary(r.EvolutionName)}</color></size>"
                     : $"<color=#7FFFA0><b>★ {r.EvolutionName}</b></color>  <size=86%><color=#F2E8D5>{r.RecipeText}</color></size>\n<size=84%><color=#FFD27D>{EffectSummary(r.EvolutionName)}</color></size>")
-                : (matchesHeld
-                    ? $"<color=#FFD27D><b>???</b></color>  <size=82%><color=#FFD27D>[보유 무기 관련]</color></size>\n<size=88%><color=#E8DFCE>{r.HintText}</color></size>"
-                    : $"<color=#9FA8B2><b>???</b></color>\n<size=88%><color=#C8C0B4>{r.HintText}</color></size>");
+                : $"<color=#9FA8B2><b>???</b></color>\n<size=88%><color=#C8C0B4>{r.HintText}</color></size>";
 
-            AddScrollCard(content, font, x0, x1, yTop, CardHeight, customSp, tint, text, open, (r.IsTranscendent && open) || matchesHeld);
+            AddScrollCard(content, font, x0, x1, yTop, CardHeight, customSp, tint, text, open, r.IsTranscendent && open);
         }
     }
 

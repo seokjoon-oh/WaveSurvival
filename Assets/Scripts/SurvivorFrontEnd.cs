@@ -152,7 +152,7 @@ public class SurvivorFrontEnd : MonoBehaviour
 
         var phRect = Rect("Placeholder", vp, Vector2.zero, Vector2.one);
         var ph = phRect.gameObject.AddComponent<TextMeshProUGUI>();
-        ph.font = font; ph.fontSize = 18; ph.text = "닉네임 입력 (최대 7자)";
+        ph.font = font; ph.fontSize = 16; ph.text = "닉네임 입력 (최대 30자)";
         ph.color = new Color(0.65f, 0.62f, 0.58f, 0.8f); ph.alignment = TextAlignmentOptions.Center;
 
         var txRect = Rect("Text", vp, Vector2.zero, Vector2.one);
@@ -169,7 +169,7 @@ public class SurvivorFrontEnd : MonoBehaviour
         titleNicknameInput.caretWidth = 2;
         titleNicknameInput.caretBlinkRate = 0.85f;
         titleNicknameInput.selectionColor = new Color(0.35f, 0.72f, 1f, 0.35f);
-        titleNicknameInput.characterLimit = 7;
+        titleNicknameInput.characterLimit = 30;
         titleNicknameInput.enabled = false;
         titleNicknameInput.enabled = true;
         string saved = EndlessLeaderboard.SavedNickname;
@@ -250,7 +250,8 @@ public class SurvivorFrontEnd : MonoBehaviour
                 string cls = string.IsNullOrEmpty(entry.class_name) ? "-" : entry.class_name;
 
                 AddCellLabel(rowRect, new Vector2(0.00f, 0f), new Vector2(0.10f, 1f), $"<color={col}><b>#{rank}</b></color>", 12, TextAlignmentOptions.MidlineLeft);
-                var nickLbl = AddCellLabel(rowRect, new Vector2(0.10f, 0f), new Vector2(0.41f, 1f), $"<color={col}>{nick}</color>", 12, TextAlignmentOptions.MidlineLeft);
+                var nickLbl = AddCellLabel(rowRect, new Vector2(0.10f, 0f), new Vector2(0.41f, 1f), $"<color={col}>{nick}</color>", 12, TextAlignmentOptions.MidlineLeft, 10);
+                nickLbl.textWrappingMode = TextWrappingModes.NoWrap;
                 nickLbl.overflowMode = TextOverflowModes.Ellipsis;
                 AddCellLabel(rowRect, new Vector2(0.41f, 0f), new Vector2(0.53f, 1f), $"<color={col}>{cls}</color>", 12, TextAlignmentOptions.Center);
                 AddCellLabel(rowRect, new Vector2(0.53f, 0f), new Vector2(0.68f, 1f), $"<color={col}><b>{entry.endless_wave}웨이브</b></color>", 12, TextAlignmentOptions.Center);
@@ -432,9 +433,9 @@ public class SurvivorFrontEnd : MonoBehaviour
     private void ShowSettings()
     {
         NewDetails("설정");
-        var valueLabel = Label("Volume", detailsPanel.transform, new Vector2(0.2f, 0.57f), new Vector2(0.8f, 0.67f),
-            "전체 음량 " + Mathf.RoundToInt(AudioListener.volume * 100f) + "%", 28);
-        var area = Rect("Volume Slider", detailsPanel.transform, new Vector2(0.25f, 0.43f), new Vector2(0.75f, 0.51f));
+        var valueLabel = Label("Volume", detailsPanel.transform, new Vector2(0.2f, 0.64f), new Vector2(0.8f, 0.72f),
+            "전체 음량 " + Mathf.RoundToInt(AudioListener.volume * 100f) + "%", 26);
+        var area = Rect("Volume Slider", detailsPanel.transform, new Vector2(0.25f, 0.565f), new Vector2(0.75f, 0.635f));
         Image(area, new Color(0f, 0f, 0f, 0f), true);
         var track = Rect("Track", area, new Vector2(0f, 0.42f), new Vector2(1f, 0.58f));
         Image(track, new Color(0.15f, 0.32f, 0.39f), false);
@@ -452,19 +453,22 @@ public class SurvivorFrontEnd : MonoBehaviour
             valueLabel.text = "전체 음량 " + Mathf.RoundToInt(value * 100f) + "%";
         });
         Button("배경음악: " + (CombatFeedbackFX.BgmEnabled ? "켜짐" : "꺼짐"), detailsPanel.transform,
-            new Vector2(.16f, .34f), new Vector2(.485f, .415f), () =>
+            new Vector2(.16f, .475f), new Vector2(.485f, .545f), () =>
             { CombatFeedbackFX.BgmEnabled = !CombatFeedbackFX.BgmEnabled; ShowSettings(); });
         Button("화면 흔들림: " + (CameraFollow2D.ShakeEnabled ? "켜짐" : "꺼짐"), detailsPanel.transform,
-            new Vector2(.515f, .34f), new Vector2(.84f, .415f), () =>
+            new Vector2(.515f, .475f), new Vector2(.84f, .545f), () =>
             { CameraFollow2D.ShakeEnabled = !CameraFollow2D.ShakeEnabled; ShowSettings(); });
         Button("조이스틱: " + (MobileJoystick.FixedMode ? "고정형" : "자유형"), detailsPanel.transform,
-            new Vector2(.16f, .255f), new Vector2(.485f, .33f), () =>
+            new Vector2(.16f, .395f), new Vector2(.485f, .465f), () =>
             { MobileJoystick.SetFixedMode(!MobileJoystick.FixedMode); ShowSettings(); });
         Button("히트박스: " + (CombatFeedbackFX.ShowHitbox ? "켜짐" : "꺼짐"), detailsPanel.transform,
-            new Vector2(.515f, .255f), new Vector2(.84f, .33f), () =>
+            new Vector2(.515f, .395f), new Vector2(.84f, .465f), () =>
             { CombatFeedbackFX.ShowHitbox = !CombatFeedbackFX.ShowHitbox; ShowSettings(); });
-        Label("Settings Hint", detailsPanel.transform, new Vector2(.1f, .195f), new Vector2(.9f, .24f),
-            "음량·조이스틱·히트박스 표시 설정은 다음 실행에도 자동 저장됩니다.", 18);
+        Button("투사체 투명도: " + CombatFeedbackFX.EffectOpacityLabel, detailsPanel.transform,
+            new Vector2(.24f, .315f), new Vector2(.76f, .385f), () =>
+            { CombatFeedbackFX.EffectOpacityStep = (CombatFeedbackFX.EffectOpacityStep + 1) % 3; ShowSettings(); });
+        Label("Settings Hint", detailsPanel.transform, new Vector2(.1f, .25f), new Vector2(.9f, .305f),
+            "음량·조이스틱·히트박스·투사체 투명도 설정은 다음 실행에도 자동 저장됩니다.", 17);
     }
 
     private void AddPortrait(Transform parent, int index, Vector2 min, Vector2 max)

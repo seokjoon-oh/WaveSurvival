@@ -19,6 +19,7 @@ public static class ElementalResonance
     private struct PrimeState
     {
         public ElementTag Element;
+        public int SourceSlot;
         public float ExpiresAt;
         public float ReactionCooldownUntil;
         public float VulnerableUntil;
@@ -37,6 +38,70 @@ public static class ElementalResonance
         nextCalloutAt = 0f;
     }
 
+    public static ElementTag ElementOfName(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return ElementTag.None;
+        if (name == "빙결 화염포") return ElementTag.Fire;
+        if (name == "역병 뇌전") return ElementTag.Lightning;
+        if (name == "운석 포격" || name == "화염 대검" || name == "용암 전투도끼" || name == "종말의 화력포" || name == "파멸의 성검") return ElementTag.Fire;
+        if (name == "서리 낫") return ElementTag.Frost;
+        if (name == "뇌전 산탄포" || name == "폭풍 연발" || name == "별빛 신기전") return ElementTag.Lightning;
+        if (name == "영혼 수확자" || name == "독침 세검") return ElementTag.Poison;
+        if (name == "성좌 레일건" || name == "비전 폭풍봉" || name == "공허 저격포" || name == "비전 발도검" || name == "공허의 대현자") return ElementTag.Void;
+        if (name == "화염탄 발사기" || name == "폭렬 마법" || name == "로켓 발사기") return ElementTag.Fire;
+        if (name == "빙결궁") return ElementTag.Frost;
+        if (name == "연쇄 번개") return ElementTag.Lightning;
+        if (name == "맹독궁") return ElementTag.Poison;
+        if (name == "성좌 구체") return ElementTag.Void;
+        return ElementTag.None;
+    }
+
+    public static string BadgeOfName(string name)
+    {
+        if (name == "빙결 화염포") return " <color=#FF8844>[화염]</color><color=#7FE2FF>[빙결]</color>";
+        if (name == "역병 뇌전") return " <color=#7DFF66>[독]</color><color=#FFE566>[번개]</color>";
+        switch (ElementOfName(name))
+        {
+            case ElementTag.Fire: return " <color=#FF8844>[화염]</color>";
+            case ElementTag.Frost: return " <color=#7FE2FF>[빙결]</color>";
+            case ElementTag.Lightning: return " <color=#FFE566>[번개]</color>";
+            case ElementTag.Poison: return " <color=#7DFF66>[독]</color>";
+            case ElementTag.Void: return " <color=#C996FF>[공허]</color>";
+            default: return "";
+        }
+    }
+
+    public static string ActiveResonanceSummary(PlayerAutoAttack attack)
+    {
+        if (attack == null || !attack.IsConfigured) return "";
+        bool fire = false, frost = false, lightning = false, poison = false, voidEl = false;
+        for (int i = 0; i < attack.WeaponCount; i++)
+        {
+            var w = attack.WeaponAt(i);
+            if (w == null) continue;
+            string n = w.Evolved && !string.IsNullOrEmpty(w.EvolutionName) ? w.EvolutionName : w.Name;
+            if (n == "빙결 화염포") { fire = true; frost = true; continue; }
+            if (n == "역병 뇌전") { poison = true; lightning = true; continue; }
+            switch (ElementOfName(n))
+            {
+                case ElementTag.Fire: fire = true; break;
+                case ElementTag.Frost: frost = true; break;
+                case ElementTag.Lightning: lightning = true; break;
+                case ElementTag.Poison: poison = true; break;
+                case ElementTag.Void: voidEl = true; break;
+            }
+        }
+        var active = new List<string>(4);
+        if (attack.WeaponCount >= 2)
+        {
+            if (fire && frost) active.Add("열충격");
+            if (fire && poison) active.Add("부식 폭발");
+            if (frost && lightning) active.Add("과전도");
+            if (voidEl && (fire || frost || lightning || poison)) active.Add("균열 붕괴");
+        }
+        return active.Count > 0 ? string.Join(" · ", active) : "";
+    }
+
     public static ElementTag ElementOf(EquippedWeapon w)
     {
         if (w == null) return ElementTag.None;
@@ -46,11 +111,11 @@ public static class ElementalResonance
         // Transcendent & Evolved elemental tags
         if (name == "빙결 화염포") return Time.frameCount % 2 == 0 ? ElementTag.Fire : ElementTag.Frost;
         if (name == "역병 뇌전") return Time.frameCount % 2 == 0 ? ElementTag.Poison : ElementTag.Lightning;
-        if (name == "운석 포격" || name == "화염 대검" || name == "종말의 화력포" || name == "파멸의 성검") return ElementTag.Fire;
+        if (name == "운석 포격" || name == "화염 대검" || name == "용암 전투도끼" || name == "종말의 화력포" || name == "파멸의 성검") return ElementTag.Fire;
         if (name == "서리 낫") return ElementTag.Frost;
         if (name == "뇌전 산탄포" || name == "폭풍 연발" || name == "별빛 신기전") return ElementTag.Lightning;
-        if (name == "영혼 수확자") return ElementTag.Poison;
-        if (name == "성좌 레일건" || name == "비전 폭풍봉" || name == "공허의 대현자") return ElementTag.Void;
+        if (name == "영혼 수확자" || name == "독침 세검") return ElementTag.Poison;
+        if (name == "성좌 레일건" || name == "비전 폭풍봉" || name == "공허 저격포" || name == "비전 발도검" || name == "공허의 대현자") return ElementTag.Void;
 
         // Base weapon elemental tags
         if (name == "화염탄 발사기" || name == "폭렬 마법" || name == "로켓 발사기") return ElementTag.Fire;
@@ -87,8 +152,8 @@ public static class ElementalResonance
         states.TryGetValue(id, out var st);
         float now = Time.time;
 
-        // Check for complementary elemental reaction if enemy is primed and off per-enemy cooldown
-        if (st.Element != ElementTag.None && st.Element != incoming && now <= st.ExpiresAt && now >= st.ReactionCooldownUntil)
+        // Check for complementary elemental reaction ONLY across 2 different weapon slots (no solo self-proc on dual-tag weapons)
+        if (st.Element != ElementTag.None && st.SourceSlot != weaponSlot && st.Element != incoming && now <= st.ExpiresAt && now >= st.ReactionCooldownUntil)
         {
             ElementTag a = st.Element;
             ElementTag b = incoming;
@@ -97,7 +162,7 @@ public static class ElementalResonance
             {
                 st.Element = ElementTag.None;
                 st.ExpiresAt = 0f;
-                st.ReactionCooldownUntil = now + 1.8f;
+                st.ReactionCooldownUntil = now + 2.4f;
                 states[id] = st;
                 return;
             }
@@ -105,6 +170,7 @@ public static class ElementalResonance
 
         // Otherwise prime the enemy with the incoming element for 3.5s
         st.Element = incoming;
+        st.SourceSlot = weaponSlot;
         st.ExpiresAt = now + 3.5f;
         states[id] = st;
     }
@@ -118,11 +184,12 @@ public static class ElementalResonance
     private static bool PairIs(ElementTag a, ElementTag b, ElementTag x, ElementTag y)
         => (a == x && b == y) || (a == y && b == x);
 
-    private static void ShowReactionText(Transform target, string label)
+    private static void ShowReactionText(EnemyChase enemy, string label)
     {
-        if (target == null || Time.time < nextCalloutAt) return;
-        nextCalloutAt = Time.time + 0.55f;
-        KnightRecoveryEffect.Show(target, 0, label);
+        // Show crisp reaction text only on Bosses, Midbosses, and Elites to keep normal mob combat uncluttered.
+        if (enemy == null || (!enemy.IsBoss && enemy.EncounterRole != 'E') || Time.time < nextCalloutAt) return;
+        nextCalloutAt = Time.time + 1.1f;
+        KnightRecoveryEffect.Show(enemy.transform, 0, label);
     }
 
     private static bool TryTriggerReaction(EnemyChase enemy, ElementTag a, ElementTag b, int baseDamage, ref PrimeState st)
@@ -132,35 +199,35 @@ public static class ElementalResonance
         // 1. Fire + Frost -> 열충격 (Thermal Shock): burst + 3s +15% vulnerability
         if (PairIs(a, b, ElementTag.Fire, ElementTag.Frost))
         {
-            int bonus = Mathf.Max(100, Mathf.CeilToInt(baseDamage * 0.35f));
+            int bonus = Mathf.Max(60, Mathf.CeilToInt(baseDamage * 0.24f));
             st.VulnerableUntil = Time.time + 3.0f;
-            st.VulnerableBonus = Mathf.Max(st.VulnerableBonus, 0.15f);
+            st.VulnerableBonus = Mathf.Max(st.VulnerableBonus, 0.12f);
             ClassShotEffect.ShowExplosion(pos, 1.85f, new Color(0.70f, 0.92f, 1f, 0.55f));
             if (enemy.IsAlive) enemy.TakeDamage(bonus, 0, DamageVisualKind.Heavy, -1);
-            ShowReactionText(enemy.transform, "열충격!");
+            ShowReactionText(enemy, "열충격!");
             return true;
         }
 
         // 2. Fire + Poison -> 부식 폭발 (Corrosive Blast): AoE blast (60% damage, radius 2.2)
         if (PairIs(a, b, ElementTag.Fire, ElementTag.Poison))
         {
-            int blast = Mathf.Max(120, Mathf.CeilToInt(baseDamage * 0.60f));
-            ClassShotEffect.ShowExplosion(pos, 2.2f, new Color(0.55f, 0.96f, 0.30f, 0.52f));
-            EnemySpatialGrid.QueryCircle(pos, 2.2f, scratch);
+            int blast = Mathf.Max(80, Mathf.CeilToInt(baseDamage * 0.42f));
+            ClassShotEffect.ShowExplosion(pos, 2.0f, new Color(0.55f, 0.96f, 0.30f, 0.52f));
+            EnemySpatialGrid.QueryCircle(pos, 2.0f, scratch);
             for (int i = 0; i < scratch.Count; i++)
             {
                 var foe = scratch[i];
                 if (foe == null || !foe.IsAlive) continue;
                 foe.TakeDamage(blast, 0, DamageVisualKind.Heavy, -1);
             }
-            ShowReactionText(enemy.transform, "부식 폭발!");
+            ShowReactionText(enemy, "부식 폭발!");
             return true;
         }
 
         // 3. Frost + Lightning -> 과전도 (Superconduct): chain shock to up to 3 nearby enemies (50% dmg + knockback)
         if (PairIs(a, b, ElementTag.Frost, ElementTag.Lightning))
         {
-            int arcDmg = Mathf.Max(100, Mathf.CeilToInt(baseDamage * 0.50f));
+            int arcDmg = Mathf.Max(70, Mathf.CeilToInt(baseDamage * 0.35f));
             ClassShotEffect.ShowExplosion(pos, 1.7f, new Color(0.55f, 0.85f, 1f, 0.55f));
             EnemySpatialGrid.QueryCircle(pos, 3.2f, scratch);
             int hits = 0;
@@ -173,19 +240,19 @@ public static class ElementalResonance
                 if (push.sqrMagnitude > 0.001f) foe.ApplyKnockback(push.normalized, foe.IsBoss ? 0.3f : 1.8f, 0.05f);
                 hits++;
             }
-            ShowReactionText(enemy.transform, "과전도!");
+            ShowReactionText(enemy, "과전도!");
             return true;
         }
 
         // 4. Void + any other element -> 균열 붕괴 (Rift Collapse): bonus implosion + 3s +12% vulnerability
         if (a == ElementTag.Void || b == ElementTag.Void)
         {
-            int bonus = Mathf.Max(120, Mathf.CeilToInt(baseDamage * 0.45f));
+            int bonus = Mathf.Max(80, Mathf.CeilToInt(baseDamage * 0.32f));
             st.VulnerableUntil = Time.time + 3.0f;
-            st.VulnerableBonus = Mathf.Max(st.VulnerableBonus, 0.12f);
+            st.VulnerableBonus = Mathf.Max(st.VulnerableBonus, 0.10f);
             ClassShotEffect.ShowExplosion(pos, 2.0f, new Color(0.76f, 0.40f, 1f, 0.56f));
             if (enemy.IsAlive) enemy.TakeDamage(bonus, 0, DamageVisualKind.Heavy, -1);
-            ShowReactionText(enemy.transform, "균열 붕괴!");
+            ShowReactionText(enemy, "균열 붕괴!");
             return true;
         }
 

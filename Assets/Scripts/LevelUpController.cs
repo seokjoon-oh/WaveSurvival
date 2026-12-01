@@ -486,7 +486,7 @@ public class LevelUpController : MonoBehaviour
             string partner = attack.EvolutionPartnerName(item.Slot);
             string pairLine = !string.IsNullOrEmpty(partner) && w != null ? $"합체: {w.Name} + {partner} → 1칸 통합\n" : "";
             string eff = EvolutionCodex.EffectSummary(evoName);
-            return "<b>" + number + ". " + evoName + "</b>\n<color=#7FFFA0>[1+1 합체 · 시너지 진화]</color>\n\n" + pairLine +
+            return "<b>" + number + ". " + evoName + ElementalResonance.BadgeOfName(evoName) + "</b>\n<color=#7FFFA0>[1+1 합체 · 시너지 진화]</color>\n\n" + pairLine +
                 $"<color=#FFD27D>고유 효과: {eff}</color>\n피해 +600 · 공격 간격 대폭 감소 · 크기 +35%p\n빈 슬롯 1칸 생성 · <color=#FFB86C>※ 진화 시 4종 초월 불가</color>";
         }
         if (item.Kind == Upgrade.AcquirePassive)
@@ -505,7 +505,7 @@ public class LevelUpController : MonoBehaviour
         {
             var build = WeaponDatabase.Get(item.WeaponKind, item.Build);
             string tag = replacementMode ? "무기 교체 후보 · 강화 50% 계승" : SurvivorClassDefinition.ClassName(item.WeaponKind) + " 무기 · 신규 획득";
-            return "<b>" + number + ". " + build.Name + "</b>\n<color=#FFD27D>[" + tag + "]</color>\n\n" + build.Description +
+            return "<b>" + number + ". " + build.Name + ElementalResonance.BadgeOfName(build.Name) + "</b>\n<color=#FFD27D>[" + tag + "]</color>\n\n" + build.Description +
                 (replacementMode ? "\n\n선택 후 교체할 슬롯 지정" : "\n\n기존 무기 유지 · 공통 강화 계승");
         }
 

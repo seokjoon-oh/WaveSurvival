@@ -97,7 +97,7 @@ public static class ExpeditionValidation
             Require(Mathf.Approximately(critWeapon.CriticalChance,0f),"Legacy upgrades cannot enable crit");
             for(int i=0;i<9;i++)critProfile.CriticalChance++;
             Require(critWeapon.CriticalChance==0,"Legacy stacked crit ignored");
-            Require(EncounterPatterns.Choose('B',0,1)==EncounterPatterns.Kind.Fan && EncounterPatterns.Choose('B',1,1)==EncounterPatterns.Kind.Cross,"Regional boss distinction");
+            Require(EncounterPatterns.Choose('B',0,2)==EncounterPatterns.Kind.Fan && EncounterPatterns.Choose('B',1,6)==EncounterPatterns.Kind.Cross,"Regional boss distinction");
             Require(EncounterPatterns.Repeats('B',1,EncounterPatterns.Kind.Dash,true)==4,"Enraged second-region dash chain");
             Require(EncounterPatterns.Repeats('D',1,EncounterPatterns.Kind.Dash,false)==2,"Second-region lancer double dash");
             Require(EncounterPatterns.Warning('F',1,EncounterPatterns.Kind.Dash)>=.6f,"Readable warning duration");

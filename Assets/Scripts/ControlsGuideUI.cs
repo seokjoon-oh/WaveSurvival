@@ -20,7 +20,7 @@ public static class ControlsGuideUI
         else
         {
             Action(actions, font, "Space", "준비 중 전투 시작", .76f);
-            Action(actions, font, "R", "게이지 100%일 때 직업 스킬", .52f);
+            Action(actions, font, "R / 좌클릭", "게이지 100%일 때 직업 스킬", .52f);
             Action(actions, font, "P / ESC", "일시정지 / 계속하기 (전체화면 P)", .28f);
             Action(actions, font, "1~4", "직업 선택 1~4 · 강화 선택 1~3", .04f);
         }
@@ -40,7 +40,8 @@ public static class ControlsGuideUI
             "<color=#FFD27D><b>성장 핵심 가이드</b></color>  <size=86%><color=#B8C8D4>(가까운 적 자동 조준 · 최대 4슬롯 · 타 직업 무기 혼합 가능)</color></size>\n" +
             "<color=#7FFFA0><b>1. 시너지 진화 (1+1→1)</b></color>  궁합 무기 2종을 Lv.5 + Lv.3 달성 시 합체 진화 (빈 슬롯 1칸 생성 · 통합 도감 참고)\n" +
             "<color=#FFD27D><b>2. 직업 초월 (4→1) & 패시브</b></color>  직업 고정 4종 모두 Lv.5+ 시 초월 합체 · 진화/초월 3개 완성 시 4번 슬롯 패시브 해금\n" +
-            "<color=#9EE6FF><b>3. 보스 유물 & 궁극기 각성</b></color>  중간보스·보스 처치 시 3지선다 유물 획득 · 캐릭터 Lv.25 각성 / Lv.50 초월 궁극기 자동 해금";
+            "<color=#9EE6FF><b>3. 보스 유물 & 궁극기 각성</b></color>  중간보스·보스 처치 시 3지선다 유물 획득 · 캐릭터 Lv.25 각성 / Lv.50 초월 궁극기 자동 해금\n" +
+            "<color=#FFA46B><b>4. 속성 공명</b></color>  화염+빙결=열충격(취약) · 화염+독=부식 폭발 · 빙결+번개=과전도 · 공허+원소=균열 붕괴";
     }
 
     private static void KeyboardMovement(RectTransform parent, TMP_FontAsset font)

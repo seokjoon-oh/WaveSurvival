@@ -325,7 +325,9 @@ public class Bullet : MonoBehaviour
         }
         classVisualRenderer.enabled = true;
         classVisualRenderer.sprite = sp;
-        classVisualRenderer.color = Color.Lerp(tint, Color.white, 0.25f);
+        Color cTint = Color.Lerp(tint, Color.white, 0.25f);
+        cTint.a *= CombatFeedbackFX.EffectAlpha;
+        classVisualRenderer.color = cTint;
         spinBodyVisual = spinBody;
         if (!spinBody)
             transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg);
@@ -371,8 +373,9 @@ public class Bullet : MonoBehaviour
             haloRenderer.sprite = GlowDiscSprite;
             haloRenderer.sortingOrder = 19;
         }
+        float efAlpha = CombatFeedbackFX.EffectAlpha;
         haloRenderer.enabled = true;
-        haloRenderer.color = new Color(glowColor.r, glowColor.g, glowColor.b, tier >= 2 ? 0.68f : 0.42f);
+        haloRenderer.color = new Color(glowColor.r, glowColor.g, glowColor.b, (tier >= 2 ? 0.68f : 0.42f) * efAlpha);
         haloRenderer.transform.localScale = Vector3.one * (tier >= 2 ? 2.25f : 1.65f);
 
         if (tier >= 2)
@@ -386,7 +389,9 @@ public class Bullet : MonoBehaviour
                 ringRenderer.sortingOrder = 21;
             }
             ringRenderer.enabled = true;
-            ringRenderer.color = Color.Lerp(glowColor, new Color(1f, 0.92f, 0.45f, 1f), 0.55f);
+            Color rCol = Color.Lerp(glowColor, new Color(1f, 0.92f, 0.45f, 1f), 0.55f);
+            rCol.a *= efAlpha;
+            ringRenderer.color = rCol;
             ringRenderer.transform.localScale = Vector3.one * 1.95f;
         }
         else if (ringRenderer != null) ringRenderer.enabled = false;
@@ -409,7 +414,7 @@ public class Bullet : MonoBehaviour
         visualTrail.startWidth = tier >= 2 ? 0.40f : 0.22f;
         visualTrail.endWidth = tier >= 2 ? 0.04f : 0.02f;
         Color startCol = tier >= 2 ? Color.Lerp(glowColor, new Color(1f, 0.95f, 0.65f, 1f), 0.45f) : Color.Lerp(glowColor, Color.white, 0.30f);
-        startCol.a = tier >= 2 ? 0.90f : 0.68f;
+        startCol.a = (tier >= 2 ? 0.90f : 0.68f) * efAlpha;
         visualTrail.startColor = startCol;
         visualTrail.endColor = new Color(glowColor.r, glowColor.g, glowColor.b, 0f);
         visualTrail.emitting = true;
@@ -421,11 +426,11 @@ public class Bullet : MonoBehaviour
         float mult = volleyTracker != null ? volleyTracker.NextDamageMultiplier(enemy) : 1f;
         int finalDamage = Mathf.Max(1, Mathf.RoundToInt(damage * mult));
         int before = enemy.CurrentHealth;
-        if ((evolutionName == "천공 관통포" || evolutionName == "성좌 레일건" || evolutionName == "성광의 활" ||
+        if ((evolutionName == "천공 관통포" || evolutionName == "성좌 레일건" || evolutionName == "성광의 활" || evolutionName == "공허 저격포" ||
              evolutionName == "종말의 화력포" || evolutionName == "별빛 신기전" || evolutionName == "공허의 대현자") && enemy.IsBoss)
         {
             float bm = evolutionName == "별빛 신기전" ? 1.45f
-                : (evolutionName == "종말의 화력포" || evolutionName == "공허의 대현자") ? 1.40f
+                : (evolutionName == "종말의 화력포" || evolutionName == "공허의 대현자" || evolutionName == "공허 저격포") ? 1.40f
                 : evolutionName == "성광의 활" ? 1.25f : 1.35f;
             finalDamage = Mathf.CeilToInt(finalDamage * bm);
         }
@@ -492,15 +497,16 @@ public class Bullet : MonoBehaviour
 
     public void SetBuildTint(Color color, bool lance)
     {
+        Color tinted = new Color(color.r, color.g, color.b, color.a * CombatFeedbackFX.EffectAlpha);
         if (classKind == SurvivorClassKind.Gunner)
         {
             if (baseRenderers != null)
                 for (int i = 0; i < baseRenderers.Length; i++)
-                    if (baseRenderers[i] != null && baseRenderers[i].enabled) baseRenderers[i].color = color;
+                    if (baseRenderers[i] != null && baseRenderers[i].enabled) baseRenderers[i].color = tinted;
         }
         else if (classVisualRenderer != null)
         {
-            classVisualRenderer.color = color;
+            classVisualRenderer.color = tinted;
         }
         if (lance)
         {
@@ -522,11 +528,12 @@ public class Bullet : MonoBehaviour
         speed = Mathf.Max(0.1f, shotSpeed);
         explosionRadius = Mathf.Max(0f, blastRadius);
         lifetime = Mathf.Max(0.1f, seconds);
+        float efAlpha = CombatFeedbackFX.EffectAlpha;
         if (kind == SurvivorClassKind.Gunner)
         {
             if (baseRenderers != null)
                 for (int i = 0; i < baseRenderers.Length; i++)
-                    if (baseRenderers[i] != null) baseRenderers[i].enabled = true;
+                    if (baseRenderers[i] != null) { baseRenderers[i].enabled = true; baseRenderers[i].color = new Color(1f, 1f, 1f, efAlpha); }
             if (classVisualRenderer != null) classVisualRenderer.enabled = false;
             return;
         }
@@ -542,7 +549,7 @@ public class Bullet : MonoBehaviour
         }
         classVisualRenderer.enabled = true;
         classVisualRenderer.sprite = SurvivorSprites.Projectile(kind);
-        classVisualRenderer.color = Color.white;
+        classVisualRenderer.color = new Color(1f, 1f, 1f, efAlpha);
         transform.localScale = Vector3.one * (kind == SurvivorClassKind.Archer ? 0.7f : 0.4f);
     }
 

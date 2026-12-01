@@ -22,8 +22,8 @@ public class GameManager : MonoBehaviour
 
 	public bool IsChoosingUpgrade { get; private set; }
 	public bool IsChoosingClass { get; private set; }
-    // Kept as an API adapter for existing scripts; selection now resumes immediately.
-    public bool IsResumingCombat => false;
+    public bool IsWaitingMobileResume { get; private set; }
+    public bool IsResumingCombat => IsWaitingMobileResume;
     public float ResumeRemaining => 0f;
     public int LastUpgradeSelectionFrame { get; private set; } = -1;
     public bool IsRevealingGamble { get; private set; }
@@ -31,8 +31,14 @@ public class GameManager : MonoBehaviour
     private GameObject endlessModalRoot;
     private TMP_Text endlessModalText;
     public void SetRiftReveal(bool active) { IsRevealingGamble = active && !IsGameOver; Time.timeScale = IsGameplayBlocked ? 0f : 1f; }
-    public bool IsGameplayBlocked => RiftRelicSystem.IsOpen || IsChoosingEndlessNext || IsRevealingGamble || IsGameOver || IsPaused || IsChoosingUpgrade || IsChoosingClass;
-    public void BeginUpgradeResume() { Time.timeScale = IsGameplayBlocked ? 0f : 1f; }
+    public bool IsGameplayBlocked => RiftRelicSystem.IsOpen || IsChoosingEndlessNext || IsRevealingGamble || IsGameOver || IsPaused || IsChoosingUpgrade || IsChoosingClass || IsWaitingMobileResume;
+    public void BeginUpgradeResume()
+    {
+        LastUpgradeSelectionFrame = Time.frameCount;
+        if (SurvivorDevice.IsMobile && !IsGameOver && !IsPaused && !IsChoosingUpgrade && !IsChoosingClass && !IsChoosingEndlessNext && !IsRevealingGamble && !RiftRelicSystem.IsOpen)
+            IsWaitingMobileResume = true;
+        Time.timeScale = IsGameplayBlocked ? 0f : 1f;
+    }
 	public TMP_Text HealthLabel => healthText;
 
 	public void SetClassSelection(bool active)
@@ -45,6 +51,9 @@ public class GameManager : MonoBehaviour
 	{
         LastUpgradeSelectionFrame = Time.frameCount;
         IsChoosingUpgrade = active && !IsGameOver;
+        if (active) IsWaitingMobileResume = false;
+        else if (SurvivorDevice.IsMobile && !IsGameOver && !IsPaused && !IsChoosingClass && !IsChoosingEndlessNext && !IsRevealingGamble && !RiftRelicSystem.IsOpen)
+            IsWaitingMobileResume = true;
 		Time.timeScale = IsGameplayBlocked ? 0f : 1f;
 	}
 
@@ -92,8 +101,16 @@ public class GameManager : MonoBehaviour
 		wasFullScreen = isFullScreen;
 
 		if (IsGameOver || IsChoosingUpgrade || IsChoosingClass || IsRevealingGamble || IsChoosingEndlessNext) return;
+		if (IsWaitingMobileResume && !IsPaused && !RiftRelicSystem.IsOpen)
+		{
+			if (Time.frameCount > LastUpgradeSelectionFrame + 1 && SurvivorInput.GetAnyTouchOrClickDown())
+			{
+				IsWaitingMobileResume = false;
+				Time.timeScale = IsGameplayBlocked ? 0f : 1f;
+			}
+		}
 
-		if (exitedFullScreen && !IsPaused)
+		if (exitedFullScreen && !IsPaused && !SurvivorDevice.IsMobile)
 		{
 			PauseGame();
 			return;

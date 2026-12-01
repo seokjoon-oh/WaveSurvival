@@ -7,9 +7,11 @@ public sealed class CombatFeedbackFX : MonoBehaviour
 {
     private const string BgmPrefKey = "WaveSurvival.BgmEnabled";
     private const string HitboxPrefKey = "WaveSurvival.ShowHitbox";
+    private const string OpacityPrefKey = "WaveSurvival.EffectOpacity";
     private static CombatFeedbackFX instance;
     private static bool? bgmEnabledCache;
     private static bool? showHitboxCache;
+    private static int? opacityStepCache;
 
     private AudioSource sfx;
     private AudioClip evoClip, bossClip, awakeClip, relicClip;
@@ -47,6 +49,30 @@ public sealed class CombatFeedbackFX : MonoBehaviour
             PersistentStorage.SetString(HitboxPrefKey, value ? "1" : "0");
         }
     }
+
+    // 0 = 100% (선명), 1 = 55% (보통, 기본), 2 = 25% (은은)
+    public static int EffectOpacityStep
+    {
+        get
+        {
+            if (!opacityStepCache.HasValue)
+            {
+                string raw = PersistentStorage.GetString(OpacityPrefKey, "1");
+                opacityStepCache = int.TryParse(raw, out int v) ? Mathf.Clamp(v, 0, 2) : 1;
+            }
+            return opacityStepCache.Value;
+        }
+        set
+        {
+            int clamped = ((value % 3) + 3) % 3;
+            opacityStepCache = clamped;
+            PersistentStorage.SetString(OpacityPrefKey, clamped.ToString());
+        }
+    }
+
+    public static float EffectAlpha => EffectOpacityStep == 0 ? 1f : EffectOpacityStep == 1 ? 0.55f : 0.25f;
+
+    public static string EffectOpacityLabel => EffectOpacityStep == 0 ? "100% (상)" : EffectOpacityStep == 1 ? "55% (중)" : "25% (하)";
 
     private static CombatFeedbackFX Ensure()
     {

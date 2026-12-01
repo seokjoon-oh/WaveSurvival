@@ -218,7 +218,7 @@ public static class EndlessLeaderboard
         if (string.IsNullOrWhiteSpace(raw)) return "모험가";
         string trimmed = raw.Trim().Replace("\n", "").Replace("\r", "").Replace("\"", "").Replace("\\", "").Replace("#", "");
         if (trimmed.Length == 0) return "모험가";
-        return trimmed.Length > 7 ? trimmed.Substring(0, 7) : trimmed;
+        return trimmed.Length > 30 ? trimmed.Substring(0, 30) : trimmed;
     }
 
     public static List<Entry> LoadLocal()

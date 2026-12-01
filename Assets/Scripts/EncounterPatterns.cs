@@ -1,7 +1,7 @@
 // Pure encounter policy. Dash variants have distinct, locked trajectories.
 public static class EncounterPatterns
 {
-    public enum Kind { Slash, Dash, Fan, Slam, Nova, Cross, ReturnDash, FlankDash, Leap, FlameZone, SpiralNova, StaggerSlam, ShockwaveRing, CrossBeam, RandomScatter, MeteorRain, DoubleRing, EmberTempest }
+    public enum Kind { Slash, Dash, Fan, Slam, Nova, Cross, ReturnDash, FlankDash, Leap, FlameZone, SpiralNova, StaggerSlam, ShockwaveRing, CrossBeam, RandomScatter, MeteorRain, DoubleRing, EmberTempest, RotatingCrossBeam }
     public static bool IsDash(Kind kind) => kind == Kind.Dash || kind == Kind.ReturnDash || kind == Kind.FlankDash;
 
     public static Kind Choose(char role, int region, int cycle) => Choose(role, region, cycle, false, false);
@@ -25,7 +25,7 @@ public static class EncounterPatterns
                 return cycle % 4 == 0 ? Kind.CrossBeam : cycle % 4 == 1 ? Kind.DoubleRing : cycle % 4 == 2 ? Kind.ReturnDash : Kind.SpiralNova;
             switch (cycle % 10)
             {
-                case 0: return Kind.CrossBeam;
+                case 0: return Kind.RotatingCrossBeam;
                 case 1: return Kind.EmberTempest;
                 case 2: return Kind.DoubleRing;
                 case 3: return Kind.SpiralNova;
@@ -64,6 +64,7 @@ public static class EncounterPatterns
         }
 
         // Stage 2 Boss (Ember Lord Valrak): rich 9-pattern lava/leap/beam rotation + Phase 3 EmberTempest
+        if (phase3 && role == 'B' && region == 1 && cycle % 9 == 3) return Kind.RotatingCrossBeam;
         if (phase3 && role == 'B' && region == 1 && cycle % 3 == 0) return Kind.EmberTempest;
         switch (cycle % 9)
         {
@@ -86,6 +87,7 @@ public static class EncounterPatterns
         if (pattern == Kind.StaggerSlam) return role == 'E' ? 1 : (enraged ? 3 : 2);
         if (pattern == Kind.SpiralNova) return enraged ? 3 : 2;
         if (pattern == Kind.CrossBeam) return enraged ? 2 : 1;
+        if (pattern == Kind.RotatingCrossBeam) return enraged ? 6 : 5;
         if (pattern == Kind.ShockwaveRing) return enraged ? 2 : 1;
         if (pattern == Kind.EmberTempest) return 3;
         if (pattern == Kind.DoubleRing) return 2;
@@ -107,6 +109,7 @@ public static class EncounterPatterns
         if (pattern == Kind.DoubleRing) return .72f;
         if (pattern == Kind.MeteorRain) return .88f;
         if (pattern == Kind.CrossBeam) return .85f;
+        if (pattern == Kind.RotatingCrossBeam) return .82f;
         if (pattern == Kind.FlameZone) return .82f;
         if (pattern == Kind.StaggerSlam) return .70f;
         if (pattern == Kind.SpiralNova) return .72f;

@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 [DisallowMultipleComponent]
 public class ClassSkillController : MonoBehaviour
@@ -45,7 +46,7 @@ public class ClassSkillController : MonoBehaviour
             string tierBadge = tier >= 3 ? " [초월 Lv.50]" : tier == 2 ? " [각성 Lv.25]" : " (Lv.25 각성)";
             string effect=kind==SurvivorClassKind.Knight ? $"심판의 대검 낙하 · 무기 피해 {(tier >= 3 ? "9.5" : tier == 2 ? "6.5" : "4")}배 + 처형 추가 피해{tierBadge}" :
                 kind==SurvivorClassKind.Gunner ? $"{EffectiveGunnerDuration:0.#}초간 연사 가속 · 탄환 +1발 · {(tier >= 2 ? "화염 폭발+연쇄 번개" : "화염 폭발")} 속성 부여{tierBadge}" :
-                kind==SurvivorClassKind.Archer ? $"적 밀집 지역에 성광 결계 전개 · {(tier >= 3 ? "3.6초 화살비+성광 대창 피날레" : tier == 2 ? "3.0초 강화 화살비" : "2.4초 빛 화살비")} 강림{tierBadge}" :
+                kind==SurvivorClassKind.Archer ? $"전방 관통 쌍룡 화염 파동 발사 · 지나간 경로에 {(tier >= 3 ? "4.6초 화염 장판 도트+용염 폭발" : tier == 2 ? "3.8초 화염 장판 도트" : "3.0초 화염 장판 도트")}{tierBadge}" :
                 $"관통 마력 광선 발사 · 무기 피해 {(tier >= 3 ? "7.5" : tier == 2 ? "5" : "3")}배{tierBadge}";
             string charge=kind==SurvivorClassKind.Knight ? "검으로 적 명중" : kind==SurvivorClassKind.Archer ? "화살 명중과 회수 화살 획득" :
                 kind==SurvivorClassKind.Mage ? "경험치 획득과 전투 시간 경과" : "총알 명중";
@@ -61,7 +62,7 @@ public class ClassSkillController : MonoBehaviour
     }
     public string SkillName => NameFor(attack != null ? attack.CurrentClass : SurvivorClassKind.Gunner) + (UltimateTier >= 3 ? " ★★★" : UltimateTier == 2 ? " ★" : "");
     public static string NameFor(SurvivorClassKind kind) => kind == SurvivorClassKind.Knight ? "정의의 대검" :
-        kind == SurvivorClassKind.Archer ? "화살 폭풍" : kind == SurvivorClassKind.Mage ? "마력 해방" : "과충전";
+        kind == SurvivorClassKind.Archer ? "용의 화살" : kind == SurvivorClassKind.Mage ? "마력 해방" : "과충전";
     public string Status => activeRemaining > 0f ? activeRemaining.ToString("0.0") + "초" : volleysLeft > 0 ? "발사 중" :
         gauge < 100f ? Mathf.FloorToInt(gauge) + "%" : !IsCombatActive ? "전투 대기" : useCooldown > 0f ? "준비 중" : !HasSkillTarget ? "대상 없음" : "사용 가능";
 
@@ -173,7 +174,8 @@ public class ClassSkillController : MonoBehaviour
         activeRemaining = Mathf.Max(0f, activeRemaining - Time.deltaTime);
         useCooldown = Mathf.Max(0f, useCooldown - Time.deltaTime);
         if (attack.CurrentClass == SurvivorClassKind.Mage) AddCharge(2f * Time.deltaTime);
-        if (SurvivorInput.GetKeyDown(KeyCode.R)) TryActivate();
+        bool leftClick = !SurvivorDevice.IsMobile && SurvivorInput.GetLeftClickDown() && (EventSystem.current == null || !EventSystem.current.IsPointerOverGameObject());
+        if (SurvivorInput.GetKeyDown(KeyCode.R) || leftClick) TryActivate();
         if (IsGunnerOvercharged)
         {
             auraTimer -= Time.deltaTime;

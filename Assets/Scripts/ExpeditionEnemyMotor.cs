@@ -164,7 +164,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
     private readonly List<CombatTelegraph> tells = new List<CombatTelegraph>();
     private SpriteRenderer art;
     private Vector3 neutralScale, neutralPosition, lastPosition;
-    private float radius, innerSafeRadius, arc, dashWidth;
+    private float radius, innerSafeRadius, arc, dashWidth, rotatingCrossBaseAngle, rotatingCrossStepDeg;
     public bool IsWinding => state != State.Pursue;
     public bool CanReceiveCrowdPush => state == State.Pursue || state == State.Recover;
     private bool Boss => role == 'B' || role == 'M';
@@ -173,8 +173,8 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             ? (WaveSpawner.Active.EndlessWave >= 5 ? 4 : WaveSpawner.Active.EndlessWave >= 3 ? 3 : 2)
             : 2)
         : (region >= 1 && (role == 'H' || role == 'J' || role == 'E') ? 2 : 1);
-    private bool Phase3 => role == 'B' && region == 1 && enemy.HealthRatio <= 0.30f;
-    private bool Enraged => Boss && enemy.HealthRatio <= (role == 'B' && region == 1 ? 0.60f : 0.50f);
+    private bool Phase3 => role == 'B' && region >= 1 && enemy.HealthRatio <= 0.30f;
+    private bool Enraged => Boss && enemy.HealthRatio <= (role == 'B' && region >= 1 ? 0.60f : 0.50f);
     private int ProjectileDamage => Boss && region >= 1 ? 2 : 1;
     private Vector2 Pos => transform.position;
 
@@ -408,7 +408,9 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             if (!ReserveAttack()) { clock = .18f; return; }
             chainOrigin = Pos; flankSide = Random.value < .5f ? -1 : 1;
             pattern = nextPattern; cycle++;
-            remaining = EncounterPatterns.Repeats(role, region, pattern, Enraged); chainIndex = 0; BeginStep();
+            remaining = EncounterPatterns.Repeats(role, region, pattern, Enraged);
+            if (pattern == EncounterPatterns.Kind.RotatingCrossBeam && Phase3) remaining = 8;
+            chainIndex = 0; BeginStep();
         }
     }
 
@@ -565,6 +567,31 @@ public class ExpeditionEnemyMotor : MonoBehaviour
                 tells.Add(CombatTelegraph.WarningCapsule(origin, end, dashWidth, new Color(1f, .32f, .14f)));
             }
         }
+        else if (pattern == EncounterPatterns.Kind.RotatingCrossBeam)
+        {
+            // Sweeping cross beams rotating 15 degrees per pulse in rapid succession.
+            dashWidth = 0.48f;
+            if (chainIndex == 0)
+            {
+                rotatingCrossBaseAngle = Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg;
+                rotatingCrossStepDeg = (cycle % 2 == 0) ? 15f : -15f;
+            }
+            else
+            {
+                warning = Phase3 ? 0.27f : Enraged ? 0.34f : 0.40f;
+                clock = warning;
+            }
+            float baseAngle = rotatingCrossBaseAngle + chainIndex * rotatingCrossStepDeg;
+            Color beamColor = region >= 2 ? new Color(.86f, .28f, 1f) : new Color(1f, .22f, .36f);
+            for (int i = 0; i < 4; i++)
+            {
+                float rad = (baseAngle + i * 90f) * Mathf.Deg2Rad;
+                Vector2 dir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
+                Vector2 end = origin + dir * 10.5f;
+                beamEnds.Add(end);
+                tells.Add(CombatTelegraph.WarningCapsule(origin, end, dashWidth, beamColor));
+            }
+        }
         else if (pattern == EncounterPatterns.Kind.EmberTempest)
         {
             // Phase 3 signature: fast rotating 12-bolt ember storm + 3 targeted meteor strikes simultaneously.
@@ -683,7 +710,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             if (dist >= innerSafeRadius && dist <= radius) hero.TakeDamage(HeavyDamage);
             CameraFollow2D.Shake(0.12f, 0.12f);
         }
-        else if (pattern == EncounterPatterns.Kind.CrossBeam)
+        else if (pattern == EncounterPatterns.Kind.CrossBeam || pattern == EncounterPatterns.Kind.RotatingCrossBeam)
         {
             for (int i = 0; i < beamEnds.Count; i++)
             {

@@ -105,7 +105,9 @@ public class MobileGameControls : MonoBehaviour
     private void StopAndPause()
     {
         if (joystick != null) joystick.ResetInput();
+#if !UNITY_WEBGL
         if (UseTouch && GameManager.Instance != null && !GameManager.Instance.IsGameplayBlocked) GameManager.Instance.PauseGame();
+#endif
     }
     private void OnApplicationPause(bool paused) { if (paused) StopAndPause(); }
     private void OnApplicationFocus(bool focused) { if (!focused) StopAndPause(); }

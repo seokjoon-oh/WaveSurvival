@@ -91,25 +91,25 @@ public class WaveSpawner : MonoBehaviour
     private static WaveTuning[] Campaign(int region)
     {
         if (region == 0) return new[] {
-            // Higher horde volume & brisk spawn tempo (HP values untouched).
-            new WaveTuning(Repeat("NNNF", 6), .38f, 5, 1f),
-            new WaveTuning(Repeat("NNFD", 8), .38f, 9, 1f),
-            new WaveTuning(Repeat("NNFDH", 8), .36f, 23, 1.02f),
-            new WaveTuning("M" + Repeat("NNFD", 10), .36f, 28, 1.03f),
-            new WaveTuning(Repeat("NNFDH", 13) + "EE", .32f, 40, 1.06f),
-            new WaveTuning(Repeat("NFDFH", 16) + "EEE", .30f, 64, 1.08f),
-            new WaveTuning(Repeat("NNFDE", 18), .28f, 75, 1.09f),
-            new WaveTuning("B" + Repeat("NNFD", 14) + "EE", .36f, 81, 1.10f) };
-        // U: return-blade duelist, V: flank hound, J: landing brute. Higher pack pressure.
+            // Phase 109: Tighter Stage 1 mob HP (+20~25%) & brisker movement speed.
+            new WaveTuning(Repeat("NNNF", 6), .38f, 6, 1.04f),
+            new WaveTuning(Repeat("NNFD", 8), .38f, 12, 1.06f),
+            new WaveTuning(Repeat("NNFDH", 8), .36f, 28, 1.08f),
+            new WaveTuning("M" + Repeat("NNFD", 10), .36f, 35, 1.09f),
+            new WaveTuning(Repeat("NNFDH", 13) + "EE", .32f, 50, 1.12f),
+            new WaveTuning(Repeat("NFDFH", 16) + "EEE", .30f, 78, 1.14f),
+            new WaveTuning(Repeat("NNFDE", 18), .28f, 92, 1.16f),
+            new WaveTuning("B" + Repeat("NNFD", 14) + "EE", .36f, 100, 1.17f) };
+        // U: return-blade duelist, V: flank hound, J: landing brute. Phase 109: Stage 2 mob HP (+20%) & speed boost.
         return new[] {
-            new WaveTuning(Repeat("NFUVH", 13), .34f, 132, 1.08f),
-            new WaveTuning(Repeat("NDUVJ", 14) + "NNE", .32f, 145, 1.10f),
-            new WaveTuning(Repeat("NFUVJ", 16) + "EE", .30f, 159, 1.10f),
-            new WaveTuning("M" + Repeat("NUVJ", 16), .34f, 173, 1.10f),
-            new WaveTuning(Repeat("NDUVJ", 19) + "EE", .28f, 258, 1.12f),
-            new WaveTuning(Repeat("UVJNH", 21) + "EE", .26f, 286, 1.12f),
-            new WaveTuning(Repeat("DNUVJ", 23) + "EEE", .25f, 304, 1.12f),
-            new WaveTuning("B" + Repeat("NUVJ", 17) + "E", .34f, 322, 1.12f) };
+            new WaveTuning(Repeat("NFUVH", 13), .34f, 160, 1.15f),
+            new WaveTuning(Repeat("NDUVJ", 14) + "NNE", .32f, 176, 1.17f),
+            new WaveTuning(Repeat("NFUVJ", 16) + "EE", .30f, 192, 1.18f),
+            new WaveTuning("M" + Repeat("NUVJ", 16), .34f, 210, 1.18f),
+            new WaveTuning(Repeat("NDUVJ", 19) + "EE", .28f, 310, 1.20f),
+            new WaveTuning(Repeat("UVJNH", 21) + "EE", .26f, 345, 1.20f),
+            new WaveTuning(Repeat("DNUVJ", 23) + "EEE", .25f, 368, 1.21f),
+            new WaveTuning("B" + Repeat("NUVJ", 17) + "E", .34f, 390, 1.21f) };
     }
     private int totalWaves => useTwoRegionCampaign ? CampaignWaveCount : useRecommendedWaves
         ? (recommendedWaves == null ? 0 : recommendedWaves.Length)

@@ -85,7 +85,7 @@ public class ClassShotEffect : MonoBehaviour
         effect.ring.sortingOrder = 19;
         effect.radius = Mathf.Max(0.1f, blastRadius);
         effect.duration = 0.22f;
-        effect.baseColor = color;
+        effect.baseColor = new Color(color.r, color.g, color.b, color.a * CombatFeedbackFX.EffectAlpha);
         effect.ApplyFrame();
     }
 

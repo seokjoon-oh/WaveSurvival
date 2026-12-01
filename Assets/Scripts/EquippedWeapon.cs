@@ -46,24 +46,24 @@ public sealed class EquippedWeapon
 
     // No upgrade ceiling and no fixed cooldown floor. The scheduler carries attack debt.
     private float IntervalWithPower(float power) => interval * (Build != null ? Build.interval : 1f) *
-        (SwordStyle == 1 ? .85f : SwordStyle == 2 ? 1.2f : 1f) / (1f + power) * (Transcendent ? (evolutionName == "파멸의 성검" ? .54f : .57f) : Evolved ? (evolutionName == "광전사의 도끼" ? .64f : evolutionName == "비전 폭풍봉" ? .65f : evolutionName == "쌍권총 난사" ? .68f : .74f) : 1f) / RiftGamble.AttackRateScale;
+        (SwordStyle == 1 ? .85f : SwordStyle == 2 ? 1.2f : 1f) / (1f + power) * (Transcendent ? (evolutionName == "파멸의 성검" ? .54f : .57f) : Evolved ? (evolutionName == "독침 세검" ? .62f : evolutionName == "광전사의 도끼" ? .64f : evolutionName == "비전 발도검" ? .66f : evolutionName == "비전 폭풍봉" ? .65f : evolutionName == "쌍권총 난사" ? .68f : .74f) : 1f) / RiftGamble.AttackRateScale;
     public float Interval => IntervalWithPower(upgrades.SpeedPower + common.SpeedPower);
     public float IntervalAfterSpeed(float fraction, int stacks = 1) => IntervalWithPower(upgrades.SpeedPower + common.SpeedPower +
         stacks * Mathf.Clamp(fraction, 0f, .5f) / Mathf.Max(.01f, 1f - Mathf.Clamp(fraction, 0f, .5f)));
     public float Range => baseRange * (Build != null ? Build.range : 1f);
-    public float MeleeReach => Range * Size * (SwordStyle == 2 ? 1.25f : 1f) * (Transcendent && evolutionName == "파멸의 성검" ? 1.45f : Evolved && evolutionName == "기사의 성검" ? 1.30f : 1f);
+    public float MeleeReach => Range * Size * (SwordStyle == 2 ? 1.25f : 1f) * (Transcendent && evolutionName == "파멸의 성검" ? 1.45f : Evolved && evolutionName == "비전 발도검" ? 1.35f : Evolved && evolutionName == "기사의 성검" ? 1.30f : 1f);
     public float MeleeReachAfterLocalSize(int stacks) => Range * SizeAfterLocal(stacks) * (SwordStyle == 2 ? 1.25f : 1f);
     public float Speed => baseSpeed * (Build != null ? Build.speed : 1f) * (1f + common.ProjectileSpeedBonus + upgrades.ProjectileSpeedBonus);
     public float SpeedAfterBonus(float addedBonus) => baseSpeed * (Build != null ? Build.speed : 1f) * (1f + common.ProjectileSpeedBonus + upgrades.ProjectileSpeedBonus + addedBonus);
     public int Projectiles => (Build != null ? Build.pellets : 1) + Spread + (Transcendent ? (evolutionName == "공허의 대현자" ? 2 : 4) : Evolved ? (evolutionName == "폭풍 산탄포" ? 3 : (evolutionName == "폭풍 연발" || evolutionName == "쌍권총 난사" || evolutionName == "비전 폭풍봉" || evolutionName == "뇌전 산탄포") ? 2 : 1) : 0);
-    public int Piercing => Transcendent ? (evolutionName == "별빛 신기전" ? (Build != null ? Build.piercing : 2) + Caliber + 6 : (Build != null ? Build.piercing : 1) + Caliber + 3) : Evolved && (evolutionName == "천공 관통포" || evolutionName == "성좌 레일건") ? (Build != null ? Build.piercing : 1) + Caliber + 3 : Evolved && (evolutionName == "빙결 화염포" || evolutionName == "성광의 활") ? Mathf.Max(3, (Build != null ? Build.piercing : 1) + Caliber + 2) : Kind == SurvivorClassKind.Archer ? (Build != null ? Build.piercing : 2) + Caliber + (Evolved ? 2 : 0) : 1;
+    public int Piercing => Transcendent ? (evolutionName == "별빛 신기전" ? (Build != null ? Build.piercing : 2) + Caliber + 6 : (Build != null ? Build.piercing : 1) + Caliber + 3) : Evolved && evolutionName == "공허 저격포" ? (Build != null ? Build.piercing : 1) + Caliber + 4 : Evolved && (evolutionName == "천공 관통포" || evolutionName == "성좌 레일건") ? (Build != null ? Build.piercing : 1) + Caliber + 3 : Evolved && (evolutionName == "빙결 화염포" || evolutionName == "성광의 활") ? Mathf.Max(3, (Build != null ? Build.piercing : 1) + Caliber + 2) : Kind == SurvivorClassKind.Archer ? (Build != null ? Build.piercing : 2) + Caliber + (Evolved ? 2 : 0) : 1;
     public int ChainTargets => 3 + Spread + Caliber + (Evolved ? 1 : 0);
     public float ChainRange => 3f * Size;
     public int PoisonDamage => Mathf.Max(1, Mathf.RoundToInt(Damage * (.25f + .05f * Caliber)));
     public int PoisonDamageAfterCaliber(int added) => Mathf.Max(1, Mathf.RoundToInt(Damage * (.25f + .05f * (Caliber + added))));
     public float PoisonDuration => 3f + .5f * Caliber;
     public float PoisonDurationAfterCaliber(int added) => 3f + .5f * (Caliber + added);
-    public float Blast => (Kind == SurvivorClassKind.Mage || AttackType == WeaponAttackType.Rocket ? ((Build != null ? Build.blast : 1.2f) + .35f * Caliber) * Size : 0f) + (Transcendent ? (evolutionName == "공허의 대현자" ? 1.45f : evolutionName == "종말의 화력포" ? 1.25f : evolutionName == "별빛 신기전" ? 1.10f : 0f) : Evolved && evolutionName == "운석 포격" ? 0.9f : Evolved && evolutionName == "성광의 활" ? 0.95f : Evolved && (evolutionName == "성좌 레일건" || evolutionName == "빙결 화염포") ? 0.75f : Evolved && evolutionName == "비전 폭풍봉" ? 0.50f : 0f);
+    public float Blast => (Kind == SurvivorClassKind.Mage || AttackType == WeaponAttackType.Rocket ? ((Build != null ? Build.blast : 1.2f) + .35f * Caliber) * Size : 0f) + (Transcendent ? (evolutionName == "공허의 대현자" ? 1.45f : evolutionName == "종말의 화력포" ? 1.25f : evolutionName == "별빛 신기전" ? 1.10f : 0f) : Evolved && evolutionName == "운석 포격" ? 0.9f : Evolved && evolutionName == "성광의 활" ? 0.95f : Evolved && evolutionName == "공허 저격포" ? 0.85f : Evolved && (evolutionName == "성좌 레일건" || evolutionName == "빙결 화염포") ? 0.75f : Evolved && evolutionName == "비전 폭풍봉" ? 0.50f : 0f);
     public float BlastAfterCaliber(int added) => Kind == SurvivorClassKind.Mage || AttackType == WeaponAttackType.Rocket ? ((Build != null ? Build.blast : 1.2f) + .35f * (Caliber + added)) * Size : 0f;
     public bool IsLance => Kind == SurvivorClassKind.Mage && Choice == 2;
 

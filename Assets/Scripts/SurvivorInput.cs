@@ -7,6 +7,51 @@ using UnityEngine.InputSystem.Controls;
 // Keeps this update usable with Input Manager (Old), Input System (New), or Both.
 public static class SurvivorInput
 {
+    public static bool GetAnyTouchOrClickDown()
+    {
+#if ENABLE_INPUT_SYSTEM
+        var ts = Touchscreen.current;
+        if (ts != null)
+        {
+            var touches = ts.touches;
+            for (int i = 0; i < touches.Count; i++)
+                if (touches[i].press.wasPressedThisFrame) return true;
+        }
+        var m = Mouse.current;
+        return m != null && m.leftButton.wasPressedThisFrame;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+        for (int i = 0; i < Input.touchCount; i++)
+            if (Input.GetTouch(i).phase == TouchPhase.Began) return true;
+        return Input.GetMouseButtonDown(0);
+#else
+        return false;
+#endif
+    }
+
+    public static bool GetLeftClickDown()
+    {
+#if ENABLE_INPUT_SYSTEM
+        var m = Mouse.current;
+        return m != null && m.leftButton.wasPressedThisFrame;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+        return Input.GetMouseButtonDown(0);
+#else
+        return false;
+#endif
+    }
+
+    public static bool GetRightClickDown()
+    {
+#if ENABLE_INPUT_SYSTEM
+        var m = Mouse.current;
+        return m != null && m.rightButton.wasPressedThisFrame;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+        return Input.GetMouseButtonDown(1);
+#else
+        return false;
+#endif
+    }
+
     public static bool GetKeyDown(KeyCode key)
     {
 #if ENABLE_INPUT_SYSTEM

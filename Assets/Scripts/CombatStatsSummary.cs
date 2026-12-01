@@ -26,6 +26,8 @@ public static class CombatStatsSummary
         if(gamble!=null && gamble.Owned)b.Append("\n\n<b>균열의 도박</b>\n").Append(gamble.StatusText).Append("\n대성공 10% · 일반 80% · 대실패 10%");
         string relicLine=RiftRelicSystem.SummaryText();
         if(!string.IsNullOrEmpty(relicLine))b.Append("\n\n<b>균열 유물</b>\n<color=#FFD27D>").Append(relicLine).Append("</color>");
+        string resLine=ElementalResonance.ActiveResonanceSummary(a);
+        if(!string.IsNullOrEmpty(resLine))b.Append("\n\n<b>속성 공명</b>\n<color=#8CEBFF>").Append(resLine).Append("</color>");
         b.Append("\n\n<b>직업 특성</b>\n").Append(passive);
 
         if(a.Skills!=null)b.Append("\n\n").Append(a.Skills.BriefDescription);

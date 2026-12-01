@@ -33,9 +33,10 @@ public class CombatResumeHUD : MonoBehaviour
     {
         if (root == null) return;
         bool visible = manager != null && manager.IsResumingCombat && !manager.IsPaused && !manager.IsGameOver &&
-            !manager.IsChoosingClass && !manager.IsChoosingUpgrade;
+            !manager.IsChoosingClass && !manager.IsChoosingUpgrade && !manager.IsChoosingEndlessNext &&
+            !manager.IsRevealingGamble && !RiftRelicSystem.IsOpen;
         root.SetActive(visible);
-        if (visible) label.text = "전투 재개  " + manager.ResumeRemaining.ToString("0.0") + "초";
+        if (visible) label.text = "화면 터치 시 전투 재개";
     }
     private void OnDisable() { if (root != null) root.SetActive(false); }
     private void OnDestroy() { if (root != null) Destroy(root); }
