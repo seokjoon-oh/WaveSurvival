@@ -13,6 +13,9 @@ public class ExpeditionHUD : MonoBehaviour
     private RectTransform skillFill, xpFill;
     private Image skillImage, flash;
     private TMP_Text title, skillLabel, xpLabel, regionBanner;
+    private RectTransform frenzyBox, freezeBox, frenzyFill, freezeFill;
+    private TMP_Text frenzyLabel, freezeLabel;
+    private int lastFrenzyTenths = -1, lastFreezeTenths = -1;
     private readonly Image[] crystalPips = new Image[MaxPipIcons];
     private Image compactCrystalIcon, shieldIcon, shieldDivider;
     private TMP_Text compactHpLabel;
@@ -156,6 +159,8 @@ public class ExpeditionHUD : MonoBehaviour
         var autoNav = autoButton.navigation; autoNav.mode = Navigation.Mode.None; autoButton.navigation = autoNav;
         autoButton.onClick.AddListener(() => attack.SelectRepresentative(-1));
         Label("Auto Label", autoRect, Vector2.zero, Vector2.one, 13, TextAlignmentOptions.Center).text = "무기 자동 선택";
+        frenzyBox = BuildPowerupBar(content.transform, "Frenzy Buff", new Color(1f, .54f, .16f), out frenzyFill, out frenzyLabel);
+        freezeBox = BuildPowerupBar(content.transform, "Freeze Buff", new Color(.36f, .86f, 1f), out freezeFill, out freezeLabel);
         regionBanner = Label("Region Banner", content.transform, new Vector2(.22f, .72f), new Vector2(.78f, .84f), 28, TextAlignmentOptions.Center);
         var shadow = regionBanner.gameObject.AddComponent<Shadow>(); shadow.effectColor = Color.black; shadow.effectDistance = new Vector2(2, -2);
         flash = Paint(Rect("Damage Edge", root.transform, Vector2.zero, Vector2.one), Color.clear);
@@ -260,6 +265,8 @@ public class ExpeditionHUD : MonoBehaviour
             weaponColors[i].color = w != null && i == repSlot ? Gold : new Color(.23f, .29f, .31f);
         }
 
+        RefreshPowerupTimers();
+
         var arena = ArenaFloorVisual.Active;
         if (arena != null && lastRegion != arena.Region)
         { lastRegion = arena.Region; bannerTime = 3.5f; regionBanner.text = lastRegion >= 2 ? "무한 균열 · " + arena.RegionName : (lastRegion + 1) + "지역 · " + arena.RegionName; }
@@ -267,6 +274,64 @@ public class ExpeditionHUD : MonoBehaviour
         flashTime = Mathf.Max(0, flashTime - Time.deltaTime);
         regionBanner.color = new Color(1, .88f, .65f, Mathf.Clamp01(bannerTime));
         flash.color = new Color(1, .2f, .22f, flashTime / .45f * .12f);
+    }
+
+    private void RefreshPowerupTimers()
+    {
+        float frenzy = FieldPowerupState.FrenzyRemaining;
+        float freeze = FieldPowerupState.FreezeRemaining;
+        bool hasFrenzy = frenzy > 0.01f;
+        bool hasFreeze = freeze > 0.01f;
+
+        if (frenzyBox != null)
+        {
+            if (frenzyBox.gameObject.activeSelf != hasFrenzy) frenzyBox.gameObject.SetActive(hasFrenzy);
+            if (hasFrenzy)
+            {
+                frenzyBox.anchorMin = new Vector2(.37f, .126f);
+                frenzyBox.anchorMax = new Vector2(.63f, .168f);
+                Fill(frenzyFill, frenzy / 5.0f);
+                int tenths = Mathf.CeilToInt(frenzy * 10f);
+                if (tenths != lastFrenzyTenths)
+                {
+                    lastFrenzyTenths = tenths;
+                    frenzyLabel.text = "광폭화   " + (tenths * 0.1f).ToString("0.0") + "초";
+                }
+            }
+            else lastFrenzyTenths = -1;
+        }
+
+        if (freezeBox != null)
+        {
+            if (freezeBox.gameObject.activeSelf != hasFreeze) freezeBox.gameObject.SetActive(hasFreeze);
+            if (hasFreeze)
+            {
+                float bottom = hasFrenzy ? .174f : .126f;
+                freezeBox.anchorMin = new Vector2(.37f, bottom);
+                freezeBox.anchorMax = new Vector2(.63f, bottom + .042f);
+                Fill(freezeFill, freeze / 4.0f);
+                int tenths = Mathf.CeilToInt(freeze * 10f);
+                if (tenths != lastFreezeTenths)
+                {
+                    lastFreezeTenths = tenths;
+                    freezeLabel.text = "시간 정지   " + (tenths * 0.1f).ToString("0.0") + "초";
+                }
+            }
+            else lastFreezeTenths = -1;
+        }
+    }
+
+    private static RectTransform BuildPowerupBar(Transform parent, string name, Color fillColor, out RectTransform fill, out TMP_Text label)
+    {
+        var box = Rect(name, parent, new Vector2(.37f, .126f), new Vector2(.63f, .168f));
+        SurvivorUITheme.ApplyPanel(Paint(box, new Color(.08f, .07f, .07f, .92f)), new Color(.08f, .07f, .07f, .92f));
+        var track = Rect("Track", box, new Vector2(.03f, .14f), new Vector2(.97f, .86f));
+        Paint(track, new Color(.05f, .045f, .05f, .95f));
+        fill = Rect("Fill", track, Vector2.zero, Vector2.one);
+        Paint(fill, new Color(fillColor.r, fillColor.g, fillColor.b, .82f));
+        label = Label("Label", box, new Vector2(.04f, .04f), new Vector2(.96f, .96f), 15, TextAlignmentOptions.Center);
+        box.gameObject.SetActive(false);
+        return box;
     }
 
     private static void Fill(RectTransform fill, float ratio) { fill.anchorMax = new Vector2(Mathf.Clamp01(ratio), 1); }

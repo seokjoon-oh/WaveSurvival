@@ -30,7 +30,7 @@ public class SurvivorClassDefinition
     };
     public static SurvivorClassDefinition ArcherDefaults() => new SurvivorClassDefinition
     {
-        maxHealth = 3, moveSpeed = 6.25f, damage = 2,
+        maxHealth = 3, moveSpeed = 6.25f, damage = 3,
         attackInterval = 0.55f, attackRange = 8.5f, projectileSpeed = 14f
     };
     public static SurvivorClassDefinition MageDefaults() => new SurvivorClassDefinition

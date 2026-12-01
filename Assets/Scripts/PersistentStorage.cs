@@ -15,7 +15,46 @@ public static class PersistentStorage
 
     [DllImport("__Internal")]
     private static extern void WS_StorageSet(string key, string value);
+
+    [DllImport("__Internal")]
+    private static extern string WS_PromptText(string message, string defaultValue);
+
+    [DllImport("__Internal")]
+    private static extern void WS_OpenNicknameModal(string goName, string methodName, string currentValue, float xNorm, float yTopNorm, float wNorm, float hNorm);
 #endif
+
+    public static void OpenWebNicknameInline(string gameObjectName, string methodName, string currentValue, float xNorm, float yTopNorm, float wNorm, float hNorm)
+    {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        WebGLInput.captureAllKeyboardInput = false;
+        try { WS_OpenNicknameModal(gameObjectName ?? "", methodName ?? "", currentValue ?? "", xNorm, yTopNorm, wNorm, hNorm); } catch { WebGLInput.captureAllKeyboardInput = true; }
+#endif
+    }
+
+    public static void RestoreWebKeyboardCapture()
+    {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        WebGLInput.captureAllKeyboardInput = true;
+#endif
+    }
+
+    public static bool TryPromptWebText(string message, string defaultValue, out string result)
+    {
+        result = defaultValue;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        try
+        {
+            string raw = WS_PromptText(message ?? "", defaultValue ?? "");
+            if (raw != null && raw != "__CANCEL__")
+            {
+                result = raw;
+                return true;
+            }
+        }
+        catch { }
+#endif
+        return false;
+    }
 
     public static string GetString(string key, string defaultValue = "")
     {

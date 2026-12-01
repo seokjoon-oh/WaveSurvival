@@ -569,8 +569,13 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         }
         else if (pattern == EncounterPatterns.Kind.RotatingCrossBeam)
         {
-            // Sweeping cross beams rotating 15 degrees per pulse in rapid succession.
-            dashWidth = 0.48f;
+            // Sweeping cross beams rotating 15 degrees per pulse; escalates sequentially from 4 rays -> 6 rays mid-combo.
+            int sixRayStart = region >= 2
+                ? (Phase3 ? 2 : Enraged ? 3 : 99)
+                : (Phase3 ? 4 : 99);
+            int rayCount = chainIndex >= sixRayStart ? 6 : 4;
+            bool justExpanded = chainIndex == sixRayStart;
+            dashWidth = rayCount >= 6 ? 0.44f : 0.48f;
             if (chainIndex == 0)
             {
                 rotatingCrossBaseAngle = Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg;
@@ -578,16 +583,19 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             }
             else
             {
-                warning = Phase3 ? 0.27f : Enraged ? 0.34f : 0.40f;
+                warning = justExpanded ? 0.44f : (Phase3 ? (rayCount >= 6 ? 0.30f : 0.27f) : Enraged ? 0.34f : 0.40f);
                 clock = warning;
             }
             float baseAngle = rotatingCrossBaseAngle + chainIndex * rotatingCrossStepDeg;
-            Color beamColor = region >= 2 ? new Color(.86f, .28f, 1f) : new Color(1f, .22f, .36f);
-            for (int i = 0; i < 4; i++)
+            float rayStep = 360f / rayCount;
+            Color beamColor = rayCount >= 6
+                ? (region >= 2 ? new Color(1f, .28f, .92f) : new Color(1f, .42f, .12f))
+                : (region >= 2 ? new Color(.86f, .28f, 1f) : new Color(1f, .22f, .36f));
+            for (int i = 0; i < rayCount; i++)
             {
-                float rad = (baseAngle + i * 90f) * Mathf.Deg2Rad;
+                float rad = (baseAngle + i * rayStep) * Mathf.Deg2Rad;
                 Vector2 dir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
-                Vector2 end = origin + dir * 10.5f;
+                Vector2 end = origin + dir * 14.5f;
                 beamEnds.Add(end);
                 tells.Add(CombatTelegraph.WarningCapsule(origin, end, dashWidth, beamColor));
             }

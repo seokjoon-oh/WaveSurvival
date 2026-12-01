@@ -11,7 +11,10 @@ public enum RiftRelicKind
     FrostCloak,
     WarBanner,
     WindBoots,
-    ArcaneHeart
+    ArcaneHeart,
+    RicochetSigil,
+    SplitCore,
+    BladeWaveTome
 }
 
 // Boss / Midboss 3-choice Rift Relic system for distinct run-to-run build variety.
@@ -20,13 +23,18 @@ public sealed class RiftRelicSystem : MonoBehaviour
     private static RiftRelicSystem instance;
     private static readonly HashSet<RiftRelicKind> owned = new HashSet<RiftRelicKind>();
     private static readonly List<EnemyChase> scratch = new List<EnemyChase>(32);
+    public const int TotalCount = 9;
     private static int vampKillCounter;
     private static float vampReadyAt;
     private static float frostCloakReadyAt;
+    private static readonly float[] splitReadyAt = new float[5];
+    private static readonly float[] bladeWaveReadyAt = new float[5];
+    private static readonly int[] rangedWaveCounters = new int[5];
+    private static float meleeRicochetReadyAt;
 
     public static bool IsOpen => instance != null && instance.modal != null && instance.modal.activeSelf;
     public static bool Has(RiftRelicKind kind) => owned.Contains(kind);
-    public static bool AllOwned => owned.Count >= 6;
+    public static bool AllOwned => owned.Count >= TotalCount;
 
     public static void ResetForRun()
     {
@@ -34,6 +42,8 @@ public sealed class RiftRelicSystem : MonoBehaviour
         vampKillCounter = 0;
         vampReadyAt = 0f;
         frostCloakReadyAt = 0f;
+        meleeRicochetReadyAt = 0f;
+        for (int i = 0; i < 5; i++) { splitReadyAt[i] = 0f; bladeWaveReadyAt[i] = 0f; rangedWaveCounters[i] = 0; }
         if (instance != null && instance.modal != null) instance.modal.SetActive(false);
     }
 
@@ -46,7 +56,10 @@ public sealed class RiftRelicSystem : MonoBehaviour
             case RiftRelicKind.FrostCloak: return "서리 망토";
             case RiftRelicKind.WarBanner: return "전투의 문장";
             case RiftRelicKind.WindBoots: return "신속의 장화";
-            default: return "마력의 심장";
+            case RiftRelicKind.ArcaneHeart: return "마력의 심장";
+            case RiftRelicKind.RicochetSigil: return "도탄의 인장";
+            case RiftRelicKind.SplitCore: return "분열의 핵";
+            default: return "검기의 서";
         }
     }
 
@@ -59,7 +72,10 @@ public sealed class RiftRelicSystem : MonoBehaviour
             case RiftRelicKind.FrostCloak: return "피격 시 주변 적 강한 밀치기\n+ 2.5초 빙결 (쿨 10초)";
             case RiftRelicKind.WarBanner: return "보스 · 중간보스 · 정예 대상\n모든 피해 +25%";
             case RiftRelicKind.WindBoots: return "이동속도 +0.75\n공격속도 +12% 즉시 강화";
-            default: return "궁극기 충전 효율 +30%\n경험치 획득 +15% 즉시 강화";
+            case RiftRelicKind.ArcaneHeart: return "궁극기 충전 효율 +30%\n경험치 획득 +15% 즉시 강화";
+            case RiftRelicKind.RicochetSigil: return "명중 시 주변 적에게 1회 도탄 (55% 피해)\n근접 타격 시 주변 1명에게 파편 반사";
+            case RiftRelicKind.SplitCore: return "적 명중 시 좌우 2갈래 파편탄 분열\n(42% 피해 · 슬롯별 0.32초 쿨)";
+            default: return "근접 공격 시 전방 관통 검기 발사 (55% 피해)\n원거리 무기 4타마다 관통 충격파 발사";
         }
     }
 
@@ -121,6 +137,104 @@ public sealed class RiftRelicSystem : MonoBehaviour
         KnightRecoveryEffect.Show(hero.transform, 1, "서리 망토 발동!");
     }
 
+    public static void OnProjectileHit(EnemyChase hitEnemy, Vector2 hitPos, Vector2 dir, int baseDamage, int weaponSlot, bool isRelicSubShot)
+    {
+        if (isRelicSubShot || hitEnemy == null || baseDamage <= 0) return;
+        int slotIdx = Mathf.Clamp(weaponSlot, 0, 4);
+        if (Has(RiftRelicKind.RicochetSigil))
+        {
+            EnemyChase bounceTarget = FindNearestOther(hitPos, hitEnemy, 5.2f);
+            if (bounceTarget != null)
+            {
+                int dmg = Mathf.Max(50, Mathf.CeilToInt(baseDamage * 0.55f));
+                WeaponLightningTrace.Show(hitPos, bounceTarget.transform.position);
+                bounceTarget.TakeDamage(dmg, 0, DamageVisualKind.Normal, weaponSlot);
+                ClassShotEffect.ShowHitSpark(bounceTarget.transform.position, new Color(1f, 0.90f, 0.42f, 0.90f), 0.42f);
+            }
+        }
+        if (Has(RiftRelicKind.SplitCore) && Time.time >= splitReadyAt[slotIdx])
+        {
+            splitReadyAt[slotIdx] = Time.time + 0.32f;
+            Vector2 fwd = dir.sqrMagnitude > 0.001f ? dir.normalized : Vector2.right;
+            int splitDmg = Mathf.Max(40, Mathf.CeilToInt(baseDamage * 0.42f));
+            Vector2 leftDir = Quaternion.Euler(0f, 0f, 38f) * (Vector3)fwd;
+            Vector2 rightDir = Quaternion.Euler(0f, 0f, -38f) * (Vector3)fwd;
+            Color shardCol = new Color(0.55f, 1f, 0.65f, 0.95f);
+            PlayerAutoAttack.SpawnRelicSubBolt(hitPos + leftDir * 0.35f, leftDir, splitDmg, weaponSlot, shardCol, 1, 0, 0.78f, 1, 5.5f, 11.5f);
+            PlayerAutoAttack.SpawnRelicSubBolt(hitPos + rightDir * 0.35f, rightDir, splitDmg, weaponSlot, shardCol, 1, 0, 0.78f, 1, 5.5f, 11.5f);
+        }
+    }
+
+    public static void OnMeleeHit(EnemyChase hitEnemy, Vector2 playerPos, int baseDamage, int weaponSlot)
+    {
+        if (hitEnemy == null || baseDamage <= 0) return;
+        Vector2 hitPos = hitEnemy.transform.position;
+        int slotIdx = Mathf.Clamp(weaponSlot, 0, 4);
+        if (Has(RiftRelicKind.RicochetSigil) && Time.time >= meleeRicochetReadyAt)
+        {
+            EnemyChase bounceTarget = FindNearestOther(hitPos, hitEnemy, 4.8f);
+            if (bounceTarget != null)
+            {
+                meleeRicochetReadyAt = Time.time + 0.16f;
+                int dmg = Mathf.Max(50, Mathf.CeilToInt(baseDamage * 0.45f));
+                WeaponLightningTrace.Show(hitPos, bounceTarget.transform.position);
+                bounceTarget.TakeDamage(dmg, 0, DamageVisualKind.Normal, weaponSlot);
+                ClassShotEffect.ShowHitSpark(bounceTarget.transform.position, new Color(1f, 0.90f, 0.42f, 0.88f), 0.40f);
+            }
+        }
+        if (Has(RiftRelicKind.SplitCore) && Time.time >= splitReadyAt[slotIdx])
+        {
+            splitReadyAt[slotIdx] = Time.time + 0.32f;
+            Vector2 outDir = hitPos - playerPos;
+            if (outDir.sqrMagnitude < 0.001f) outDir = Vector2.right;
+            else outDir.Normalize();
+            int splitDmg = Mathf.Max(40, Mathf.CeilToInt(baseDamage * 0.42f));
+            Vector2 leftDir = Quaternion.Euler(0f, 0f, 34f) * (Vector3)outDir;
+            Vector2 rightDir = Quaternion.Euler(0f, 0f, -34f) * (Vector3)outDir;
+            Color shardCol = new Color(0.55f, 1f, 0.65f, 0.95f);
+            PlayerAutoAttack.SpawnRelicSubBolt(hitPos + leftDir * 0.35f, leftDir, splitDmg, weaponSlot, shardCol, 1, 0, 0.78f, 1, 5.2f, 11.0f);
+            PlayerAutoAttack.SpawnRelicSubBolt(hitPos + rightDir * 0.35f, rightDir, splitDmg, weaponSlot, shardCol, 1, 0, 0.78f, 1, 5.2f, 11.0f);
+        }
+    }
+
+    public static void OnWeaponAttack(Transform playerTransform, Vector2 dir, EquippedWeapon weapon, int weaponSlot)
+    {
+        if (playerTransform == null || weapon == null || !Has(RiftRelicKind.BladeWaveTome)) return;
+        int slotIdx = Mathf.Clamp(weaponSlot, 0, 4);
+        Vector2 fwd = dir.sqrMagnitude > 0.001f ? dir.normalized : Vector2.right;
+        if (weapon.Kind == SurvivorClassKind.Knight)
+        {
+            if (Time.time < bladeWaveReadyAt[slotIdx]) return;
+            bladeWaveReadyAt[slotIdx] = Time.time + 0.30f;
+            int waveDmg = Mathf.Max(60, Mathf.CeilToInt(weapon.Damage * 0.55f));
+            PlayerAutoAttack.SpawnRelicSubBolt(playerTransform.position + (Vector3)(fwd * 0.55f), fwd, waveDmg, weaponSlot, new Color(0.62f, 0.90f, 1f, 0.95f), 2, 2, 1.15f, 4, 7.8f, 12.5f);
+        }
+        else
+        {
+            rangedWaveCounters[slotIdx]++;
+            if (rangedWaveCounters[slotIdx] < 4 || Time.time < bladeWaveReadyAt[slotIdx]) return;
+            rangedWaveCounters[slotIdx] = 0;
+            bladeWaveReadyAt[slotIdx] = Time.time + 0.35f;
+            int waveDmg = Mathf.Max(60, Mathf.CeilToInt(weapon.Damage * 0.65f));
+            PlayerAutoAttack.SpawnRelicSubBolt(playerTransform.position + (Vector3)(fwd * 0.55f), fwd, waveDmg, weaponSlot, new Color(0.70f, 0.94f, 1f, 0.95f), 2, 2, 1.10f, 4, 8.2f, 13.0f);
+        }
+    }
+
+    private static EnemyChase FindNearestOther(Vector2 origin, EnemyChase exclude, float maxDist)
+    {
+        EnemySpatialGrid.QueryCircle(origin, maxDist, scratch);
+        EnemyChase best = null;
+        float bestSqr = maxDist * maxDist;
+        for (int i = 0; i < scratch.Count; i++)
+        {
+            var e = scratch[i];
+            if (e == null || e == exclude || !e.IsAlive) continue;
+            float sqr = ((Vector2)e.transform.position - origin).sqrMagnitude;
+            if (sqr < bestSqr) { bestSqr = sqr; best = e; }
+        }
+        return best;
+    }
+
     public static bool TryOpenOffer(Transform playerTransform)
     {
         if (AllOwned || playerTransform == null) return false;
@@ -139,6 +253,7 @@ public sealed class RiftRelicSystem : MonoBehaviour
     private readonly TMP_Text[] labels = new TMP_Text[3];
     private readonly List<RiftRelicKind> offered = new List<RiftRelicKind>(3);
     private Transform playerRef;
+    private bool picking;
 
     private void BuildUI()
     {
@@ -183,9 +298,11 @@ public sealed class RiftRelicSystem : MonoBehaviour
     private void Open(Transform playerTransform)
     {
         playerRef = playerTransform;
+        picking = false;
         offered.Clear();
+        for (int i = 0; i < buttons.Length; i++) if (buttons[i] != null) { buttons[i].interactable = true; buttons[i].transform.localScale = Vector3.one; }
         var pool = new List<RiftRelicKind>();
-        for (int i = 0; i < 6; i++)
+        for (int i = 0; i < TotalCount; i++)
         {
             var k = (RiftRelicKind)i;
             if (!owned.Contains(k)) pool.Add(k);
@@ -213,7 +330,53 @@ public sealed class RiftRelicSystem : MonoBehaviour
 
     private void Pick(int index)
     {
-        if (modal == null || !modal.activeSelf || index < 0 || index >= offered.Count) return;
+        if (picking || modal == null || !modal.activeSelf || index < 0 || index >= offered.Count) return;
+        picking = true;
+        for (int i = 0; i < buttons.Length; i++) if (buttons[i] != null) buttons[i].interactable = false;
+        StartCoroutine(FinishPickWithFeedback(index));
+    }
+
+    private System.Collections.IEnumerator FinishPickWithFeedback(int index)
+    {
+        var origColors = new Color[buttons.Length];
+        for (int i = 0; i < buttons.Length; i++)
+            if (buttons[i] != null && buttons[i].targetGraphic != null)
+                origColors[i] = buttons[i].targetGraphic.color;
+
+        const float duration = 0.18f;
+        float t = 0f;
+        while (t < duration)
+        {
+            t += Time.unscaledDeltaTime;
+            float p = Mathf.Clamp01(t / duration);
+            float scale = p < 0.35f
+                ? Mathf.Lerp(1f, 0.93f, p / 0.35f)
+                : Mathf.Lerp(0.93f, 1.05f, (p - 0.35f) / 0.65f);
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (buttons[i] == null) continue;
+                var g = buttons[i].targetGraphic;
+                if (i == index)
+                {
+                    buttons[i].transform.localScale = Vector3.one * scale;
+                    if (g != null) g.color = Color.Lerp(origColors[i], new Color(1f, 0.92f, 0.56f, 1f), 0.72f);
+                }
+                else
+                {
+                    buttons[i].transform.localScale = Vector3.one * 0.97f;
+                    if (g != null) g.color = Color.Lerp(origColors[i], new Color(0.08f, 0.08f, 0.10f, 1f), 0.58f);
+                }
+            }
+            yield return null;
+        }
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            if (buttons[i] == null) continue;
+            buttons[i].transform.localScale = Vector3.one;
+            if (buttons[i].targetGraphic != null) buttons[i].targetGraphic.color = origColors[i];
+        }
+        picking = false;
+        if (modal == null || !modal.activeSelf || index < 0 || index >= offered.Count) yield break;
         var chosen = offered[index];
         owned.Add(chosen);
         EvolutionCodex.UnlockRelic(chosen);

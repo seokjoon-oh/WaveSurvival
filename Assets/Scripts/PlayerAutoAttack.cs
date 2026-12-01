@@ -4,6 +4,7 @@ using UnityEngine;
 
 public class PlayerAutoAttack : MonoBehaviour
 {
+    public static PlayerAutoAttack ActiveInstance { get; private set; }
     [SerializeField] private Bullet bulletPrefab;
     [SerializeField] private float attackInterval = 0.6f;
     [SerializeField] private float attackRange = 7f;
@@ -158,6 +159,29 @@ public class PlayerAutoAttack : MonoBehaviour
 
     public string AvailableTranscendenceName() => TryGetTranscendence(out string n, out _, out _, out _) ? n : null;
 
+    public bool HasAllTranscendentComponents()
+    {
+        if (!classConfigured || HasAnyTranscendent) return false;
+        for (int r = 0; r < TranscendRecipes.Length; r++)
+        {
+            var rec = TranscendRecipes[r];
+            if (rec.Kind != CurrentClass) continue;
+            bool all = true;
+            for (int c = 0; c < rec.Choices.Length; c++)
+            {
+                bool found = false;
+                for (int i = 0; i < weapons.Count; i++)
+                {
+                    var w = weapons[i];
+                    if (w != null && !w.Evolved && w.Kind == rec.Kind && w.Choice == rec.Choices[c]) { found = true; break; }
+                }
+                if (!found) { all = false; break; }
+            }
+            if (all) return true;
+        }
+        return false;
+    }
+
     private bool TryGetTranscendence(out string name, out int keepSlot, out int[] matchedSlots, out TranscendRecipe matchedRecipe)
     {
         name = null; keepSlot = -1; matchedSlots = null; matchedRecipe = default;
@@ -184,7 +208,7 @@ public class PlayerAutoAttack : MonoBehaviour
                 }
                 if (slotIdx < 0) { allFound = false; break; }
                 found[c] = slotIdx;
-                if (weapons[slotIdx].Rank >= 5) rank5Count++;
+                if (weapons[slotIdx].Rank >= 6) rank5Count++;
                 if (rec.Choices[c] == rec.BaseChoice) baseIdx = slotIdx;
             }
             if (allFound && rank5Count >= 4 && baseIdx >= 0)
@@ -419,14 +443,15 @@ public class PlayerAutoAttack : MonoBehaviour
         {
             long grandTotal = 0;
             for (int i = 0; i < weapons.Count; i++) grandTotal += slotDamageTotals[i];
+            if (PassiveWeaponSystem.Active != null && PassiveWeaponSystem.Active.HasPassive)
+                grandTotal += PassiveWeaponSystem.Active.TotalDamageDealt;
             return grandTotal;
         }
     }
 
     public string BuildRunSummaryReport()
     {
-        long grandTotal = 0;
-        for (int i = 0; i < weapons.Count; i++) grandTotal += slotDamageTotals[i];
+        long grandTotal = TotalDamageDealt;
         var sb = new StringBuilder();
         float elapsed = Mathf.Max(0f, Time.time - RunStartedAt);
         int mins = Mathf.FloorToInt(elapsed / 60f);
@@ -439,6 +464,21 @@ public class PlayerAutoAttack : MonoBehaviour
             {
                 float pct = grandTotal > 0 ? slotDamageTotals[i] * 100f / grandTotal : 0f;
                 sb.Append($"\n{weapons[i].Name} Lv.{weapons[i].Rank} : {CombatNumbers.Format((int)System.Math.Min(int.MaxValue, slotDamageTotals[i]))} ({pct:0.#}%)");
+            }
+            if (PassiveWeaponSystem.Active != null && PassiveWeaponSystem.Active.HasPassive)
+            {
+                var pas = PassiveWeaponSystem.Active;
+                long pDmg = pas.TotalDamageDealt;
+                string pName = PassiveWeaponSystem.NameOf(pas.CurrentKind);
+                if (pDmg > 0)
+                {
+                    float pct = grandTotal > 0 ? pDmg * 100f / grandTotal : 0f;
+                    sb.Append($"\n[패시브] {pName} Lv.{pas.Level} : {CombatNumbers.Format((int)System.Math.Min(int.MaxValue, pDmg))} ({pct:0.#}%)");
+                }
+                else
+                {
+                    sb.Append($"\n[패시브] {pName} Lv.{pas.Level} : 보조 효과");
+                }
             }
         }
         return sb.ToString();
@@ -505,6 +545,7 @@ public class PlayerAutoAttack : MonoBehaviour
 
     private void Awake()
     {
+        ActiveInstance = this;
         facing = GetComponent<PlayerFacing>(); if (facing == null) facing = gameObject.AddComponent<PlayerFacing>();
         sustain = GetComponent<KnightSustain>();
         if (sustain == null) sustain = gameObject.AddComponent<KnightSustain>();
@@ -641,6 +682,7 @@ public class PlayerAutoAttack : MonoBehaviour
 
     public string CurrentWeaponStats(int slot) { var w = WeaponAt(slot); return w != null ? w.GetDetailedStats(IntervalFor(w), TravelSpeed(w)) : ""; }
     public float TravelSpeed(EquippedWeapon w) => Mathf.Max(.1f, w.Speed * Mathf.Clamp(projectileSpeedMultiplier, .25f, 1.5f));
+    public float TravelSpeedAfterBonus(EquippedWeapon w, float addedBonus) => Mathf.Max(.1f, w.SpeedAfterBonus(addedBonus) * Mathf.Clamp(projectileSpeedMultiplier, .25f, 1.5f));
     public float IntervalFor(EquippedWeapon w) => w.Interval * (skills != null && w.Kind == CurrentClass ? skills.AttackIntervalScale : 1f) * FieldPowerupState.AttackIntervalScale * PassiveWeaponSystem.AttackIntervalScale;
 
     private void SwingSword(EquippedWeapon w, int slot, Vector2 direction, bool finisher = false)
@@ -835,12 +877,13 @@ public class PlayerAutoAttack : MonoBehaviour
             for (int i = 0; i < shotCount; i++)
             {
                 var roll = w.RollHit();
-                SpawnProjectile(w, slot, Quaternion.Euler(0, 0, ArcherTargeting.FanOffset(i, shotCount)) * (Vector3)direction,
+                SpawnProjectile(w, slot, Quaternion.Euler(0, 0, ArcherTargeting.FanOffset(i, shotCount, w)) * (Vector3)direction,
                     roll, pierceHits, window, tracker, overcharged);
             }
             ClassShotEffect.ShowMuzzleFlash(transform.position, direction, w.Kind, w.AttackType);
             PlayShot(.32f, w.Kind, w.AttackType);
         }
+        RiftRelicSystem.OnWeaponAttack(transform, direction, w, slot);
         w.Timer += IntervalFor(w);
     }
 
@@ -904,44 +947,101 @@ public class PlayerAutoAttack : MonoBehaviour
             int ocTier = skills != null ? skills.UltimateTier : 1;
             bullet.SetOverchargeTier(ocTier);
             bullet.transform.localScale *= 1.08f;
-            bullet.SetBuildTint(ocTier >= 2 ? new Color(1f, 0.84f, 0.32f, 0.54f) : new Color(1f, 0.58f, 0.24f, 0.58f), false);
+            bullet.SetAtlasSprite(0, 0, 1.08f, ocTier >= 2 ? new Color(1f, 0.90f, 0.48f, 0.85f) : new Color(1f, 0.72f, 0.38f, 0.85f));
         }
         else if (skillShot && w.Kind == SurvivorClassKind.Archer)
         {
-            bullet.SetBuildTint(new Color(0.45f, 1f, 0.86f), false);
+            bullet.SetAtlasSprite(3, 1, 1.18f, new Color(0.65f, 1f, 0.92f));
         }
         else if (w.Evolved)
         {
             Color evCol;
-            Bullet.CustomProjectileShape shape;
+            int col = -1, row = -1;
+            float sz = 1.18f;
+            bool spin = false;
+            Bullet.CustomProjectileShape fallbackShape = Bullet.CustomProjectileShape.SkyPiercer;
             switch (w.EvolutionName)
             {
-                case "운석 포격": evCol = new Color(1f, 0.46f, 0.12f); shape = Bullet.CustomProjectileShape.MeteorRock; break;
-                case "역병 뇌전": evCol = new Color(0.38f, 1f, 0.45f); shape = Bullet.CustomProjectileShape.VenomBolt; break;
-                case "폭풍 연발": evCol = new Color(0.28f, 0.94f, 1f); shape = Bullet.CustomProjectileShape.WindArrow; break;
-                case "천공 관통포": evCol = new Color(0.55f, 0.88f, 1f); shape = Bullet.CustomProjectileShape.SkyPiercer; break;
-                case "폭풍 산탄포": evCol = new Color(0.36f, 0.72f, 1f); shape = Bullet.CustomProjectileShape.StormBuckshot; break;
-                case "성좌 레일건": evCol = new Color(0.76f, 0.45f, 1f); shape = Bullet.CustomProjectileShape.AstralRailBeam; break;
-                case "공허 저격포": evCol = new Color(0.68f, 0.36f, 1f); shape = Bullet.CustomProjectileShape.AstralRailBeam; break;
-                case "빙결 화염포": evCol = new Color(0.45f, 0.92f, 1f); shape = Bullet.CustomProjectileShape.FrostFireOrb; break;
-                case "쌍권총 난사": evCol = new Color(1f, 0.86f, 0.28f); shape = Bullet.CustomProjectileShape.GoldenBullet; break;
-                case "성광의 활": evCol = new Color(1f, 0.94f, 0.52f); shape = Bullet.CustomProjectileShape.HolyWingArrow; break;
-                case "비전 폭풍봉": evCol = new Color(0.84f, 0.50f, 1f); shape = Bullet.CustomProjectileShape.ArcaneTornado; break;
-                case "뇌전 산탄포": evCol = new Color(1f, 0.94f, 0.30f); shape = Bullet.CustomProjectileShape.ThunderSpike; break;
-                case "종말의 화력포": evCol = new Color(1f, 0.30f, 0.10f); shape = Bullet.CustomProjectileShape.ApocalypseMissile; break;
-                case "별빛 신기전": evCol = new Color(0.38f, 1f, 0.84f); shape = Bullet.CustomProjectileShape.StarlightTrident; break;
-                case "공허의 대현자": evCol = new Color(0.86f, 0.40f, 1f); shape = Bullet.CustomProjectileShape.VoidGalaxyOrb; break;
-                default: evCol = new Color(0.5f, 0.95f, 1f); shape = Bullet.CustomProjectileShape.SkyPiercer; break;
+                case "운석 포격": evCol = new Color(1f, 0.46f, 0.12f); fallbackShape = Bullet.CustomProjectileShape.MeteorRock; spin = true; break;
+                case "역병 뇌전": evCol = new Color(0.38f, 1f, 0.45f); col = 2; row = 1; sz = 1.18f; break;
+                case "폭풍 연발": evCol = new Color(0.28f, 0.94f, 1f); col = 1; row = 1; sz = 1.16f; break;
+                case "천공 관통포": evCol = new Color(0.55f, 0.88f, 1f); col = 2; row = 0; sz = 1.42f; break;
+                case "폭풍 산탄포": evCol = new Color(0.36f, 0.72f, 1f); col = 1; row = 0; sz = 1.08f; break;
+                case "성좌 레일건": evCol = new Color(0.76f, 0.45f, 1f); col = 1; row = 2; sz = 1.42f; break;
+                case "공허 저격포": evCol = new Color(0.68f, 0.36f, 1f); col = 2; row = 0; sz = 1.44f; break;
+                case "빙결 화염포": evCol = new Color(0.45f, 0.92f, 1f); col = 0; row = 2; sz = 1.24f; break;
+                case "쌍권총 난사": evCol = new Color(1f, 0.86f, 0.28f); col = 0; row = 0; sz = 1.04f; break;
+                case "성광의 활": evCol = new Color(1f, 0.94f, 0.52f); col = 1; row = 1; sz = 1.26f; break;
+                case "비전 폭풍봉": evCol = new Color(0.84f, 0.50f, 1f); col = 2; row = 2; sz = 1.20f; break;
+                case "뇌전 산탄포": evCol = new Color(1f, 0.94f, 0.30f); col = 1; row = 0; sz = 1.08f; break;
+                case "종말의 화력포": evCol = new Color(1f, 0.30f, 0.10f); col = 3; row = 0; sz = 1.46f; break;
+                case "별빛 신기전": evCol = new Color(0.38f, 1f, 0.84f); col = 3; row = 1; sz = 1.38f; break;
+                case "공허의 대현자": evCol = new Color(0.86f, 0.40f, 1f); col = 3; row = 2; sz = 1.44f; spin = true; break;
+                default: evCol = new Color(0.5f, 0.95f, 1f); col = 2; row = 0; sz = 1.22f; break;
             }
-            bullet.SetBuildTint(evCol, w.IsLance);
-            bool spinBody = shape == Bullet.CustomProjectileShape.MeteorRock
-                || shape == Bullet.CustomProjectileShape.FrostFireOrb
-                || shape == Bullet.CustomProjectileShape.ArcaneTornado
-                || shape == Bullet.CustomProjectileShape.VoidGalaxyOrb;
-            bullet.SetCustomShape(shape, Color.white, spinBody);
+            if (col >= 0) bullet.SetAtlasSprite(col, row, sz, Color.Lerp(Color.white, evCol, 0.22f), spin);
+            else bullet.SetCustomShape(fallbackShape, Color.white, spin);
             bullet.SetVisualTier(w.Transcendent ? 2 : 1, evCol, w.Transcendent);
         }
-        else if (w.Build != null) bullet.SetBuildTint(w.Build.color, w.IsLance);
+        else
+        {
+            ApplyBaseProjectileArt(bullet, w);
+        }
+    }
+
+    public static void SpawnRelicSubBolt(Vector3 origin, Vector2 dir, int damage, int weaponSlot, Color tint, int atlasCol, int atlasRow, float size, int pierce, float range, float speed)
+    {
+        var inst = ActiveInstance;
+        if (inst == null || inst.bulletPrefab == null) return;
+        var bullet = ObjectPool.RentBullet(inst.bulletPrefab, origin);
+        bullet.SetRelicSubShot(true);
+        bullet.SetDamageVisual(DamageVisualKind.Normal);
+        bullet.SetWeaponSlot(weaponSlot);
+        bullet.SetDamage(Mathf.Max(1, damage));
+        bullet.ConfigureClass(SurvivorClassKind.Archer, speed, 0f, range / Mathf.Max(0.1f, speed));
+        bullet.SetMaxTravelDistance(range);
+        bullet.SetHitRadius(0.30f);
+        bullet.Launch(dir, Mathf.Max(1, pierce));
+        bullet.SetAtlasSprite(atlasCol, atlasRow, size, tint);
+    }
+
+    private static void ApplyBaseProjectileArt(Bullet bullet, EquippedWeapon w)
+    {
+        if (w.Kind == SurvivorClassKind.Gunner)
+        {
+            switch (w.Choice)
+            {
+                case 1: bullet.SetAtlasSprite(1, 0, 0.92f, Color.white); break; // 샷건: 각진 산탄 파편
+                case 2: bullet.SetAtlasSprite(2, 0, 1.32f, Color.white); break; // 저격총: 레일 창
+                case 4: bullet.SetAtlasSprite(3, 0, 1.26f, Color.white); break; // 로켓 발사기: 미사일
+                case 5: bullet.SetAtlasSprite(0, 2, 1.16f, Color.white); break; // 화염탄 발사기: 화염 혜성
+                default: bullet.SetAtlasSprite(0, 0, 0.94f, Color.white); break; // 권총/기관총: 황금 탄두
+            }
+        }
+        else if (w.Kind == SurvivorClassKind.Archer)
+        {
+            switch (w.Choice)
+            {
+                case 2: bullet.SetAtlasSprite(1, 1, 1.24f, Color.white); break; // 장궁: 묵직한 강철 장화살
+                case 4: bullet.SetAtlasSprite(2, 1, 1.06f, Color.white); break; // 맹독궁: 독침 화살
+                case 5: bullet.SetAtlasSprite(3, 1, 1.10f, Color.white); break; // 빙결궁: 얼음 화살
+                default: bullet.SetAtlasSprite(0, 1, 1.00f, Color.white); break; // 활/산탄궁/속사궁: 깃털 화살
+            }
+        }
+        else if (w.Kind == SurvivorClassKind.Mage)
+        {
+            switch (w.Choice)
+            {
+                case 1: bullet.SetAtlasSprite(0, 2, 1.18f, Color.white); break; // 폭렬 마법: 화염구 혜성
+                case 2: bullet.SetAtlasSprite(1, 2, 1.24f, Color.white); break; // 집중 마력탄: 푸른 마력 창
+                case 5: bullet.SetAtlasSprite(3, 2, 1.26f, Color.white, true); break; // 성좌 구체: 별빛 섬광체
+                default: bullet.SetAtlasSprite(2, 2, 1.00f, Color.white); break; // 지팡이/마력 연사: 초승달 마력파
+            }
+        }
+        else if (w.Build != null)
+        {
+            bullet.SetBuildTint(w.Build.color, w.IsLance);
+        }
     }
 
     private void PlayShot(float volume, SurvivorClassKind? weaponKind = null, WeaponAttackType attackType = WeaponAttackType.Projectile)

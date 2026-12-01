@@ -34,10 +34,12 @@ public class WorldBounds2D : MonoBehaviour
 
     public Vector3 ClampCamera(Vector3 position, Camera camera)
     {
-        float availableX = Mathf.Max(0f, Size.x * 0.5f - camera.orthographicSize * camera.aspect);
-        float availableY = Mathf.Max(0f, Size.y * 0.5f - camera.orthographicSize);
-        position.x = Mathf.Clamp(position.x, Center.x - availableX, Center.x + availableX);
-        position.y = Mathf.Clamp(position.y, Center.y - availableY, Center.y + availableY);
+        float aspect = (camera != null && float.IsFinite(camera.aspect) && camera.aspect > 0.1f && camera.aspect < 10f) ? camera.aspect : (16f / 9f);
+        float ortho = (camera != null && float.IsFinite(camera.orthographicSize) && camera.orthographicSize > 0.1f) ? camera.orthographicSize : 6f;
+        float availableX = Mathf.Max(0f, Size.x * 0.5f - ortho * aspect);
+        float availableY = Mathf.Max(0f, Size.y * 0.5f - ortho);
+        position.x = Mathf.Clamp(float.IsFinite(position.x) ? position.x : Center.x, Center.x - availableX, Center.x + availableX);
+        position.y = Mathf.Clamp(float.IsFinite(position.y) ? position.y : Center.y, Center.y - availableY, Center.y + availableY);
         return position;
     }
 

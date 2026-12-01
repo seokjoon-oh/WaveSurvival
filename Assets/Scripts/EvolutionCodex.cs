@@ -56,10 +56,10 @@ public static class EvolutionCodex
         new RecipeInfo("용암 전투도끼", "화염탄 발사기 + 전투 도끼", "타오르는 화염탄과 무거운 도끼가 맞부딪힐 때", SurvivorClassKind.Knight, 5),
         new RecipeInfo("독침 세검", "맹독궁 + 레이피어", "독이 스민 화살촉과 예리한 세검이 하나 될 때", SurvivorClassKind.Knight, 3),
         new RecipeInfo("비전 발도검", "카타나 + 마력 연사", "예리한 검술과 몰아치는 마력 연사가 합쳐질 때", SurvivorClassKind.Knight, 1),
-        new RecipeInfo("종말의 화력포", "[초월] 권총+샷건+기관총+로켓", "[총사 극의] 총사의 4대 화기가 모두 Lv.5 이상 모일 때", SurvivorClassKind.Gunner, 4, true),
-        new RecipeInfo("별빛 신기전", "[초월] 활+산탄궁+장궁+빙결궁", "[궁수 극의] 궁수의 4대 활이 모두 Lv.5 이상 모일 때", SurvivorClassKind.Archer, 5, true),
-        new RecipeInfo("공허의 대현자", "[초월] 지팡이+폭렬+번개+성좌구체", "[마법사 극의] 4대 마법이 모두 Lv.5 이상 모일 때", SurvivorClassKind.Mage, 5, true),
-        new RecipeInfo("파멸의 성검", "[초월] 검+카타나+대검+사신의 낫", "[검사 극의] 검사의 4대 무기가 모두 Lv.5 이상 모일 때", SurvivorClassKind.Knight, 4, true),
+        new RecipeInfo("종말의 화력포", "[초월] 권총+샷건+기관총+로켓", "[총사 극의] 총사의 지정 4종 화기가 모두 Lv.6 이상 모일 때", SurvivorClassKind.Gunner, 4, true),
+        new RecipeInfo("별빛 신기전", "[초월] 활+산탄궁+장궁+빙결궁", "[궁수 극의] 궁수의 지정 4종 활이 모두 Lv.6 이상 모일 때", SurvivorClassKind.Archer, 5, true),
+        new RecipeInfo("공허의 대현자", "[초월] 지팡이+폭렬+번개+성좌구체", "[마법사 극의] 마법사의 지정 4종 마법이 모두 Lv.6 이상 모일 때", SurvivorClassKind.Mage, 5, true),
+        new RecipeInfo("파멸의 성검", "[초월] 검+카타나+대검+사신의 낫", "[검사 극의] 검사의 지정 4종 무기가 모두 Lv.6 이상 모일 때", SurvivorClassKind.Knight, 4, true),
     };
 
     private static HashSet<string> unlocked;
@@ -122,13 +122,13 @@ public static class EvolutionCodex
         {
             EnsureLoaded();
             int n = 0;
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < RiftRelicSystem.TotalCount; i++)
                 if (unlockedRelics.Contains(i)) n++;
             return n;
         }
     }
 
-    public static int TotalDiscoverableCount => Recipes.Length + PassiveWeaponSystem.TotalCount + 6;
+    public static int TotalDiscoverableCount => Recipes.Length + PassiveWeaponSystem.TotalCount + RiftRelicSystem.TotalCount;
     public static int TotalUnlockedCount => UnlockedCount + UnlockedPassiveCount + UnlockedRelicCount;
 
     public static void Unlock(string evolutionName)
@@ -188,7 +188,10 @@ public static class EvolutionCodex
             case RiftRelicKind.FrostCloak: return new Color(0.45f, 0.90f, 1f);
             case RiftRelicKind.WarBanner: return new Color(1f, 0.80f, 0.28f);
             case RiftRelicKind.WindBoots: return new Color(0.48f, 0.96f, 0.68f);
-            default: return new Color(0.78f, 0.54f, 1f);
+            case RiftRelicKind.ArcaneHeart: return new Color(0.78f, 0.54f, 1f);
+            case RiftRelicKind.RicochetSigil: return new Color(1f, 0.88f, 0.36f);
+            case RiftRelicKind.SplitCore: return new Color(0.42f, 1f, 0.56f);
+            default: return new Color(0.55f, 0.84f, 1f);
         }
     }
 
@@ -225,24 +228,24 @@ public static class EvolutionCodex
     {
         switch (evolutionName)
         {
-            case "운석 포격": return "폭발 반경 +0.9 대형 운석 폭격";
+            case "운석 포격": return "초고위력 대형 운석 · 폭발 +0.9 · 보스 +15%";
             case "역병 뇌전": return "중독·연쇄 번개 연계 방전 (단독 공명 불가)";
             case "영혼 수확자": return "360° 회전 낫 · 처치 시 체력 회복";
             case "폭풍 연발": return "발사체 +2 초고속 관통 연사";
-            case "천공 관통포": return "관통 +3 · 보스 피해 +35%";
-            case "화염 대검": return "매 타격 화염 폭발 광역 베기";
+            case "천공 관통포": return "초고위력 저격 관통 +3 · 보스 +18%";
+            case "화염 대검": return "초중량 화염 일격 · 매 타격 화염 대폭발";
             case "폭풍 산탄포": return "발사체 +3 · 강한 밀치기 산탄";
-            case "성좌 레일건": return "관통 +3 · 폭발 +0.75 · 보스 +35%";
+            case "성좌 레일건": return "초고위력 관통 +3 · 폭발 +0.75 · 보스 +18%";
             case "빙결 화염포": return "관통·폭발 +0.75 · 밀치기 (단독 공명 불가)";
             case "광전사의 도끼": return "공속 대폭 증가 · 360° 회전 · 처치 회복";
             case "쌍권총 난사": return "발사체 +2 · 초고속 탄막 난사";
-            case "성광의 활": return "관통 +2 · 마력 폭발 +0.95 · 보스 +25%";
+            case "성광의 활": return "관통 +2 · 마력 폭발 +0.95 · 보스 +15%";
             case "비전 폭풍봉": return "발사체 +2 · 초고속 마력 폭발 연사";
-            case "기사의 성검": return "사거리 ×1.3 · 매 타격 황금 대폭발";
+            case "기사의 성검": return "초중량 성검 일격 · 사거리 ×1.3 · 황금 대폭발";
             case "뇌전 산탄포": return "발사체 +2 · 적중 시 연쇄 번개 방전";
             case "빙결 사신낫": return "360° 서리 낫 · 강한 밀치기 · 처치 회복";
-            case "공허 저격포": return "관통 +4 · 공허 폭발 +0.85 · 보스 +40%";
-            case "용암 전투도끼": return "360° 화염 도끼 회전 · 매 타격 용암 폭발";
+            case "공허 저격포": return "초고위력 저격 관통 +4 · 폭발 +0.85 · 보스 +20%";
+            case "용암 전투도끼": return "초중량 360° 도끼 일격 · 매 타격 용암 폭발";
             case "독침 세검": return "초고속 360° 찌르기 · 맹독 확산 · 처치 회복";
             case "비전 발도검": return "사거리 ×1.35 · 초고속 마력 검기 폭발 베기";
             case "종말의 화력포": return "[초월] +4발 로켓 탄막 · 대형 폭발+번개 · 보스 +40%";
@@ -256,7 +259,7 @@ public static class EvolutionCodex
     public static string BuildHeaderText()
     {
         EnsureLoaded();
-        return $"<color=#FFD27D><b>발견한 진화 · 초월: {UnlockedCount} / {Recipes.Length}</b></color>   <size=76%><color=#C8C0B4>2종 진화(Lv.5+Lv.3) · 4종 직업 초월(4종 모두 Lv.5+)</color></size>";
+        return $"<color=#FFD27D><b>발견한 진화 · 초월: {UnlockedCount} / {Recipes.Length}</b></color>   <size=76%><color=#C8C0B4>2종 진화(Lv.5+Lv.3) · 직업 초월(지정 4종 모두 Lv.6+)</color></size>";
     }
 
     public static string BuildColumnText(int start, int count)
@@ -336,7 +339,7 @@ public static class EvolutionCodex
         {
             $"진화 · 초월 ({UnlockedCount}/{Recipes.Length})",
             "기본 무기 (24)",
-            $"패시브 · 유물 ({UnlockedPassiveCount + UnlockedRelicCount}/16)"
+            $"패시브 · 유물 ({UnlockedPassiveCount + UnlockedRelicCount}/{PassiveWeaponSystem.TotalCount + RiftRelicSystem.TotalCount})"
         };
 
         void SelectTab(int idx)
@@ -360,7 +363,7 @@ public static class EvolutionCodex
             }
             else
             {
-                subHeader.text = $"<color=#FFD27D><b>발견한 패시브 · 유물: {UnlockedPassiveCount + UnlockedRelicCount} / 16</b></color>   <size=78%><color=#C8C0B4>패시브(3진화 후 4번 슬롯) · 유물(보스 처치) (드래그 · 휠 스크롤)</color></size>";
+                subHeader.text = $"<color=#FFD27D><b>발견한 패시브 · 유물: {UnlockedPassiveCount + UnlockedRelicCount} / {PassiveWeaponSystem.TotalCount + RiftRelicSystem.TotalCount}</b></color>   <size=78%><color=#C8C0B4>패시브(3진화 후 4번 슬롯) · 유물(보스 처치) (드래그 · 휠 스크롤)</color></size>";
                 BuildPassiveRelicTab(content, font);
             }
             content.anchoredPosition = Vector2.zero;
@@ -460,7 +463,7 @@ public static class EvolutionCodex
     {
         int pCount = PassiveWeaponSystem.TotalCount;
         int pRows = (pCount + 1) / 2;
-        const int rCount = 6;
+        int rCount = RiftRelicSystem.TotalCount;
         int rRows = (rCount + 1) / 2;
         float secH = 34f;
         float totalH = secH + pRows * (CardHeight + CardGap) + 14f + secH + rRows * (CardHeight + CardGap) + 12f;

@@ -26,6 +26,7 @@ public sealed class PassiveWeaponSystem : MonoBehaviour
     public bool HasPassive => owned.HasValue;
     public PassiveWeaponKind CurrentKind => owned ?? PassiveWeaponKind.RiftPulse;
     public int Level { get; private set; }
+    public long TotalDamageDealt { get; private set; }
     public bool IsMaxLevel => Level >= MaxLevel;
 
     private PlayerAutoAttack attack;
@@ -266,6 +267,7 @@ public sealed class PassiveWeaponSystem : MonoBehaviour
     {
         owned = null;
         Level = 0;
+        TotalDamageDealt = 0L;
         pulseTimer = blackHoleTimer = trailTimer = frostTimer = totemTimer = chronoTimer = aegisTimer = 0f;
         bloodBuffUntil = bloodHealReadyAt = 0f;
         bloodKillCount = 0;
@@ -347,7 +349,7 @@ public sealed class PassiveWeaponSystem : MonoBehaviour
                         var foe = scratch[i];
                         if (foe == null || !foe.IsAlive) continue;
                         vulnerableUntil[foe.GetEntityId().GetHashCode()] = Time.time + 2.0f;
-                        foe.TakeDamage(dmg, 0, DamageVisualKind.Normal);
+                        foe.TakeDamage(dmg, 0, DamageVisualKind.Normal); TotalDamageDealt += dmg;
                         Vector2 away = (Vector2)(foe.transform.position - transform.position);
                         if (away.sqrMagnitude > 0.001f) foe.ApplyKnockback(away.normalized, foe.IsBoss ? 0.4f : 2.6f, 0.06f);
                     }
@@ -376,7 +378,7 @@ public sealed class PassiveWeaponSystem : MonoBehaviour
                         {
                             var foe = scratch[j];
                             if (foe == null || !foe.IsAlive) continue;
-                            foe.TakeDamage(satDmg, 0, DamageVisualKind.Normal);
+                            foe.TakeDamage(satDmg, 0, DamageVisualKind.Normal); TotalDamageDealt += satDmg;
                             Vector2 away = (Vector2)(foe.transform.position - transform.position);
                             if (away.sqrMagnitude > 0.001f) foe.ApplyKnockback(away.normalized, foe.IsBoss ? 0.3f : 2.4f, 0.05f);
                         }
@@ -401,7 +403,7 @@ public sealed class PassiveWeaponSystem : MonoBehaviour
                         {
                             var foe = scratch[i];
                             if (foe == null || !foe.IsAlive) continue;
-                            foe.TakeDamage(dmg, 0, DamageVisualKind.Heavy);
+                            foe.TakeDamage(dmg, 0, DamageVisualKind.Heavy); TotalDamageDealt += dmg;
                             if (!foe.IsBoss)
                             {
                                 Vector2 pull = (Vector2)(center - foe.transform.position);
@@ -425,7 +427,7 @@ public sealed class PassiveWeaponSystem : MonoBehaviour
                     for (int i = 0; i < scratch.Count; i++)
                     {
                         var foe = scratch[i];
-                        if (foe != null && foe.IsAlive) foe.TakeDamage(dmg, 0, DamageVisualKind.Normal);
+                        if (foe != null && foe.IsAlive) foe.TakeDamage(dmg, 0, DamageVisualKind.Normal); TotalDamageDealt += dmg;
                     }
                 }
                 break;
@@ -447,7 +449,7 @@ public sealed class PassiveWeaponSystem : MonoBehaviour
                         {
                             var foe = scratch[i];
                             if (foe == null || !foe.IsAlive) continue;
-                            foe.TakeDamage(dmg, 0, DamageVisualKind.Heavy);
+                            foe.TakeDamage(dmg, 0, DamageVisualKind.Heavy); TotalDamageDealt += dmg;
                             Vector2 away = (Vector2)(foe.transform.position - c);
                             if (away.sqrMagnitude > 0.001f) foe.ApplyKnockback(away.normalized, foe.IsBoss ? 0.4f : 4.2f, 0.10f);
                         }
@@ -467,9 +469,9 @@ public sealed class PassiveWeaponSystem : MonoBehaviour
                         if (target != null && target.IsAlive)
                         {
                             int dmg = Mathf.CeilToInt(BasePassiveDamage * 1.35f);
-                            target.TakeDamage(dmg, 0, DamageVisualKind.Heavy);
+                            target.TakeDamage(dmg, 0, DamageVisualKind.Heavy); TotalDamageDealt += dmg;
                             ClassShotEffect.ShowExplosion(target.transform.position, 1.25f, new Color(1f, 0.92f, 0.40f, 0.85f));
-                            WeaponSpecialAttacks.MiniArc(target.transform.position, target, Mathf.CeilToInt(dmg * 0.65f), -1);
+                            int arcD = Mathf.CeilToInt(dmg * 0.65f); WeaponSpecialAttacks.MiniArc(target.transform.position, target, arcD, -1); TotalDamageDealt += arcD;
                         }
                     }
                 }

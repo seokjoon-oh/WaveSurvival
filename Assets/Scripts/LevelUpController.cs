@@ -28,6 +28,7 @@ public class LevelUpController : MonoBehaviour
     private readonly List<Choice> eligible = new List<Choice>();
     private readonly List<Choice> savedChoices = new List<Choice>(3);
     private readonly List<Choice> cachedReplacementChoices = new List<Choice>(3);
+    private readonly List<Choice> lastSkippedAcquisitions = new List<Choice>(3);
     private PlayerExperience experience;
     private PlayerAutoAttack attack;
     private PlayerHealth health;
@@ -91,6 +92,10 @@ public class LevelUpController : MonoBehaviour
             gm == null || gm.IsGameOver || gm.IsPaused || gm.IsChoosingClass || !gm.IsChoosingUpgrade ||
             experience.PendingUpgrades <= 0 || lastSkipFrame == Time.frameCount) return;
         lastSkipFrame = Time.frameCount;
+        lastSkippedAcquisitions.Clear();
+        for (int i = 0; i < choices.Count; i++)
+            if (choices[i].Kind == Upgrade.Acquire || choices[i].Kind == Upgrade.AcquirePassive)
+                lastSkippedAcquisitions.Add(choices[i]);
         category = UpgradeScreenSchedule.Next(attack.WeaponCount, false, previousCategory, sameScreenCount, Random.value);
         previousCategory = category; sameScreenCount = 1;
         // Same reward, no reroll cost; this screen can no longer return to acquisition.
@@ -339,7 +344,7 @@ public class LevelUpController : MonoBehaviour
             foreach (var definition in WeaponDatabase.All)
                 if (attack.CanAcquire(definition.Kind, definition.Choice))
                     eligible.Add(new Choice(Upgrade.Acquire, -1, definition.Choice, definition.Kind));
-            // Prefer two own-class weapons when available; guarantee at least one on every offer.
+            // Prefer own-class & synergy partner weapons for consistent high-roll builds, while excluding just-skipped weapons on next offer.
             for (int card = 0; card < 3 && eligible.Count > 0; card++)
             {
                 List<Choice> pool;
@@ -358,10 +363,16 @@ public class LevelUpController : MonoBehaviour
                     var fresh = pool.FindAll(c => !previousChoices.Exists(p => SameChoice(c, p)));
                     if (fresh.Count > 0) pool = fresh;
                 }
+                else if (lastSkippedAcquisitions.Count > 0)
+                {
+                    var fresh = pool.FindAll(c => !lastSkippedAcquisitions.Exists(p => SameChoice(c, p)));
+                    if (fresh.Count == 0) fresh = eligible.FindAll(c => !lastSkippedAcquisitions.Exists(p => SameChoice(c, p)));
+                    if (fresh.Count > 0) pool = fresh;
+                }
                 var selected = pool[Random.Range(0, pool.Count)]; choices.Add(selected);
                 eligible.RemoveAll(c => SameChoice(c, selected));
             }
-            if (choices.Count > 0) return;
+            if (choices.Count > 0) { lastSkippedAcquisitions.Clear(); return; }
             category = UpgradeCategory.WeaponUpgrade;
         }
         if (commonScreen)
@@ -394,7 +405,12 @@ public class LevelUpController : MonoBehaviour
             if (RewardPower == 1 && attack.AvailableTranscendenceName() != null)
                 choices.Add(new Choice(Upgrade.Transcend, -1));
             var evolutions = eligible.FindAll(c => c.Kind == Upgrade.Evolve);
-            if (evolutions.Count > 0 && choices.Count < 3) { choices.Add(evolutions[Random.Range(0, evolutions.Count)]); eligible.RemoveAll(c => c.Kind == Upgrade.Evolve); }
+            bool forceEvo = !attack.HasAllTranscendentComponents() || Random.value < 0.35f;
+            if (evolutions.Count > 0 && choices.Count < 3)
+            {
+                if (forceEvo) choices.Add(evolutions[Random.Range(0, evolutions.Count)]);
+                eligible.RemoveAll(c => c.Kind == Upgrade.Evolve);
+            }
         }
         if (reroll)
         {
@@ -560,7 +576,7 @@ public class LevelUpController : MonoBehaviour
                 break;
             case Upgrade.ProjectileSpeed:
                 if (local)
-                    detail = "투사체 속도\n" + Arrow(attack.TravelSpeed(w).ToString("0.0"), (w.SpeedAfterBonus(.25f * power) * 0.85f).ToString("0.0"));
+                    detail = "투사체 속도\n" + Arrow(attack.TravelSpeed(w).ToString("0.0"), attack.TravelSpeedAfterBonus(w, .25f * power).ToString("0.0"));
                 else
                 {
                     float curSpd = common.ProjectileSpeedBonus * 100f;
@@ -637,16 +653,66 @@ public class LevelUpController : MonoBehaviour
 
         selecting = true; lastChooseFrame = Time.frameCount;
         foreach (var button in buttons) button.interactable = false;
+        StartCoroutine(FinishChooseWithFeedback(index));
+    }
+
+    private System.Collections.IEnumerator FinishChooseWithFeedback(int index)
+    {
+        var origColors = new Color[buttons.Length];
+        for (int i = 0; i < buttons.Length; i++)
+            if (buttons[i] != null && buttons[i].targetGraphic != null)
+                origColors[i] = buttons[i].targetGraphic.color;
+
+        const float duration = 0.18f;
+        float t = 0f;
+        while (t < duration)
+        {
+            t += Time.unscaledDeltaTime;
+            float p = Mathf.Clamp01(t / duration);
+            float scale = p < 0.35f
+                ? Mathf.Lerp(1f, 0.93f, p / 0.35f)
+                : Mathf.Lerp(0.93f, 1.05f, (p - 0.35f) / 0.65f);
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (buttons[i] == null) continue;
+                var rt = buttons[i].transform;
+                var g = buttons[i].targetGraphic;
+                if (i == index)
+                {
+                    rt.localScale = Vector3.one * scale;
+                    if (g != null) g.color = Color.Lerp(origColors[i], new Color(1f, 0.92f, 0.56f, 1f), 0.72f);
+                }
+                else
+                {
+                    rt.localScale = Vector3.one * 0.97f;
+                    if (g != null) g.color = Color.Lerp(origColors[i], new Color(0.08f, 0.08f, 0.10f, 1f), 0.58f);
+                }
+            }
+            yield return null;
+        }
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            if (buttons[i] == null) continue;
+            buttons[i].transform.localScale = Vector3.one;
+            if (buttons[i].targetGraphic != null) buttons[i].targetGraphic.color = origColors[i];
+        }
+
+        var gm = GameManager.Instance;
+        if (gm == null || gm.IsGameOver || index < 0 || index >= choices.Count || experience.PendingUpgrades <= 0)
+        {
+            selecting = false;
+            yield break;
+        }
         Choice item = choices[index]; var w = attack.WeaponAt(item.Slot);
         if (item.Kind == Upgrade.Acquire && !attack.AcquireWeapon(item.WeaponKind, item.Build))
-        { RollChoices(true); selecting = false; return; }
+        { RollChoices(true); selecting = false; yield break; }
         if (item.Kind == Upgrade.AcquirePassive && (PassiveWeaponSystem.Active == null || !PassiveWeaponSystem.Active.Acquire((PassiveWeaponKind)item.Build)))
-        { RollChoices(true); selecting = false; return; }
+        { RollChoices(true); selecting = false; yield break; }
         if (item.Kind == Upgrade.UpgradePassive && (PassiveWeaponSystem.Active == null || !PassiveWeaponSystem.Active.Upgrade()))
-        { RollChoices(true); selecting = false; return; }
+        { RollChoices(true); selecting = false; yield break; }
 
-        if (item.Kind == Upgrade.Transcend && !attack.TranscendWeapon()) { RollChoices(true); selecting = false; return; }
-        if (item.Kind == Upgrade.Evolve && !attack.EvolveWeapon(item.Slot)) { RollChoices(true); selecting = false; return; }
+        if (item.Kind == Upgrade.Transcend && !attack.TranscendWeapon()) { RollChoices(true); selecting = false; yield break; }
+        if (item.Kind == Upgrade.Evolve && !attack.EvolveWeapon(item.Slot)) { RollChoices(true); selecting = false; yield break; }
         int repeat = (item.Kind == Upgrade.Acquire || item.Kind == Upgrade.AcquirePassive || item.Kind == Upgrade.UpgradePassive || item.Kind == Upgrade.Evolve || item.Kind == Upgrade.Transcend || item.Kind == Upgrade.Gamble) ? 1 : RewardPower;
         for (int step = 0; step < repeat; step++)
         {

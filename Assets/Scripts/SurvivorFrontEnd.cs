@@ -20,6 +20,16 @@ public class SurvivorFrontEnd : MonoBehaviour
     private bool initialized;
     public bool IsTitleOpen { get; private set; }
 
+    public void OnWebNicknameSubmitted(string entered)
+    {
+        PersistentStorage.RestoreWebKeyboardCapture();
+        if (entered == "__CANCEL__") return;
+        string clean = EndlessLeaderboard.SanitizeName(entered);
+        if (titleNicknameInput != null) titleNicknameInput.SetTextWithoutNotify(clean);
+        EndlessLeaderboard.SavedNickname = clean;
+    }
+
+
     public void Initialize(TMP_FontAsset uiFont)
     {
         if (initialized) return;
@@ -172,6 +182,27 @@ public class SurvivorFrontEnd : MonoBehaviour
         titleNicknameInput.characterLimit = 30;
         titleNicknameInput.enabled = false;
         titleNicknameInput.enabled = true;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        titleNicknameInput.interactable = false;
+        var clickCover = Rect("WebNickClickCover", inRect, Vector2.zero, Vector2.one);
+        var coverImg = clickCover.gameObject.AddComponent<Image>();
+        coverImg.color = new Color(0f, 0f, 0f, 0f);
+        var coverBtn = clickCover.gameObject.AddComponent<Button>();
+        var coverNav = coverBtn.navigation; coverNav.mode = Navigation.Mode.None; coverBtn.navigation = coverNav;
+        coverBtn.onClick.AddListener(() =>
+        {
+            var corners = new Vector3[4];
+            inRect.GetWorldCorners(corners);
+            float sw = Mathf.Max(1f, Screen.width);
+            float sh = Mathf.Max(1f, Screen.height);
+            float xNorm = Mathf.Clamp01(corners[0].x / sw);
+            float wNorm = Mathf.Clamp01((corners[2].x - corners[0].x) / sw);
+            float yTopNorm = Mathf.Clamp01(1f - corners[2].y / sh);
+            float hNorm = Mathf.Clamp01((corners[2].y - corners[0].y) / sh);
+            string cur = titleNicknameInput.text ?? "";
+            PersistentStorage.OpenWebNicknameInline(gameObject.name, nameof(OnWebNicknameSubmitted), cur, xNorm, yTopNorm, wNorm, hNorm);
+        });
+#endif
         string saved = EndlessLeaderboard.SavedNickname;
         if (saved != "모험가") titleNicknameInput.text = saved;
         titleNicknameInput.onSelect.AddListener(_ => { if (inBg != null) inBg.color = new Color(0.20f, 0.17f, 0.12f, 0.98f); });

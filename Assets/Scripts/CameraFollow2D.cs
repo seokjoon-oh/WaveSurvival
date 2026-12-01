@@ -14,6 +14,7 @@ public class CameraFollow2D : MonoBehaviour
     private float depth;
     private const string ShakePrefKey = "WaveSurvival.ScreenShake";
     private float shakeRemaining, shakeDuration, shakeMagnitude, nextShakeAt;
+    private int lastScreenW, lastScreenH;
 
     public static bool ShakeEnabled
     {
@@ -59,19 +60,37 @@ public class CameraFollow2D : MonoBehaviour
         return clampToWorld && worldBounds != null ? worldBounds.ClampCamera(point, view) : point;
     }
 
+    private static bool IsFiniteVec(Vector3 v) => float.IsFinite(v.x) && float.IsFinite(v.y) && float.IsFinite(v.z);
+
     private void LateUpdate()
     {
-        if (target == null || (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked))
+        if (target == null) return;
+        bool resized = Screen.width != lastScreenW || Screen.height != lastScreenH;
+        if (resized && Screen.width > 0 && Screen.height > 0)
+        {
+            lastScreenW = Screen.width;
+            lastScreenH = Screen.height;
+            velocity = Vector3.zero;
+            transform.position = Destination();
+        }
+        if (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked)
             return;
         Vector3 destination = Destination();
-        Vector3 pos = smoothTime <= 0f
+        if (!IsFiniteVec(transform.position) || !IsFiniteVec(velocity))
+        {
+            velocity = Vector3.zero;
+            transform.position = destination;
+        }
+        float dt = Mathf.Min(Time.deltaTime, 0.1f);
+        Vector3 pos = smoothTime <= 0f || dt <= 0f
             ? destination
             : Vector3.SmoothDamp(transform.position, destination, ref velocity,
-                smoothTime, Mathf.Infinity, Time.deltaTime);
+                smoothTime, Mathf.Infinity, dt);
+        if (!IsFiniteVec(pos)) { velocity = Vector3.zero; pos = destination; }
 
         if (shakeRemaining > 0f)
         {
-            shakeRemaining = Mathf.Max(0f, shakeRemaining - Time.deltaTime);
+            shakeRemaining = Mathf.Max(0f, shakeRemaining - dt);
             float t = shakeRemaining / Mathf.Max(0.01f, shakeDuration);
             Vector2 offset = Random.insideUnitCircle * (shakeMagnitude * t);
             pos.x += offset.x;

@@ -119,7 +119,7 @@ public sealed class CombatTrialDirector : MonoBehaviour
             {Clear();return;}
             var altar=Mark(objective,1.8f,new Color(.55f,1f,.9f),true);
             Mark(objective,trialKind==2?4.4f:2.5f,new Color(.35f,.95f,.85f,.65f));
-            if(trialKind==2){goal=wave.RegionIndex==0?8:10;remaining=26f;}
+            if(trialKind==2){goal=wave.RegionIndex==0?8:10;remaining=35f;}
             else
             {
                 goal=3;remaining=34f;

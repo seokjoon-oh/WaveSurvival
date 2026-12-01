@@ -8,10 +8,30 @@ public static class ArcherTargeting
     private static readonly Vector2[] sharedDirections = new Vector2[17];
     private static readonly Vector2[] sharedOffsets = new Vector2[48];
 
-    public static float FanOffset(int index, int count)
+    public static float FanOffset(int index, int count) => FanOffset(index, count, 16f, 80f);
+
+    public static float FanOffset(int index, int count, float maxStepDeg, float maxHalfArcDeg)
     {
         int pairs = Mathf.Max(1, Mathf.CeilToInt((count - 1) / 2f));
-        return index == 0 ? 0f : ((index + 1) / 2) * Mathf.Min(16f, 80f / pairs) * (index % 2 == 1 ? 1f : -1f);
+        return index == 0 ? 0f : ((index + 1) / 2) * Mathf.Min(maxStepDeg, maxHalfArcDeg / pairs) * (index % 2 == 1 ? 1f : -1f);
+    }
+
+    public static float FanOffset(int index, int count, EquippedWeapon weapon)
+    {
+        if (weapon == null) return FanOffset(index, count);
+        if (weapon.Kind == SurvivorClassKind.Archer)
+        {
+            // Archer piercing focus: compress extra arrows into a tight forward cone (wider only for scatter bow)
+            bool scatter = weapon.Choice == 1 && !weapon.Transcendent;
+            return scatter ? FanOffset(index, count, 11f, 42f) : FanOffset(index, count, 7.5f, 26f);
+        }
+        if (weapon.Kind == SurvivorClassKind.Gunner)
+        {
+            // Gunner compressed cone (within 110~120 deg max) so extra projectiles pack densely forward
+            bool shotgun = weapon.Choice == 1 && !weapon.Transcendent;
+            return shotgun ? FanOffset(index, count, 13f, 55f) : FanOffset(index, count, 9.5f, 38f);
+        }
+        return FanOffset(index, count, 16f, 80f);
     }
 
     public static Vector2 Choose(Vector2 origin, List<EnemyChase> nearestFirst, EquippedWeapon weapon)
@@ -33,7 +53,7 @@ public static class ArcherTargeting
             if (rotation > 0) aim = Quaternion.Euler(0, 0, rotation == 1 ? 8f : -8f) * (Vector3)aim;
             for (int r = 0; r < rays; r++) sharedRayHits[r] = 0;
             for (int i = 0; i < rays; i++)
-                sharedDirections[i] = Quaternion.Euler(0, 0, FanOffset(rays == 1 ? 0 : Mathf.RoundToInt(i * (weapon.Projectiles - 1f) / (rays - 1)), weapon.Projectiles)) * (Vector3)aim;
+                sharedDirections[i] = Quaternion.Euler(0, 0, FanOffset(rays == 1 ? 0 : Mathf.RoundToInt(i * (weapon.Projectiles - 1f) / (rays - 1)), weapon.Projectiles, weapon)) * (Vector3)aim;
             float score = 0f;
             float width = .24f * weapon.Size;
             float widthSqr = width * width;

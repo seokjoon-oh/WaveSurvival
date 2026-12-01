@@ -61,6 +61,22 @@
     canvas.addEventListener("contextmenu", e => e.preventDefault());
     canvas.addEventListener("touchmove", e => e.preventDefault(), { passive:false });
     canvas.addEventListener("pointerdown", () => canvas.focus({ preventScroll:true }));
+    function syncViewport() {
+      const g = document.getElementById("game");
+      if (g) { g.style.inset = "0px"; g.style.width = "100%"; g.style.height = "100%"; }
+      canvas.style.width = "100%";
+      canvas.style.height = "100%";
+      window.scrollTo(0, 0);
+      canvas.focus({ preventScroll:true });
+    }
+    const scheduleSync = () => {
+      syncViewport();
+      requestAnimationFrame(syncViewport);
+      setTimeout(syncViewport, 150);
+    };
+    document.addEventListener("fullscreenchange", scheduleSync);
+    document.addEventListener("webkitfullscreenchange", scheduleSync);
+    window.addEventListener("resize", syncViewport);
     const loader = document.createElement("script");
     loader.src = loaderUrl;
     loader.onerror = () => showError("빌드 파일을 불러오지 못했습니다. Build 폴더가 ZIP에 포함되었는지 확인해주세요.");

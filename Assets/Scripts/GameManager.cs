@@ -97,7 +97,7 @@ public class GameManager : MonoBehaviour
 	private void Update()
 	{
 		bool isFullScreen = Screen.fullScreen;
-		bool exitedFullScreen = wasFullScreen && !isFullScreen;
+		bool toggledFullScreen = wasFullScreen != isFullScreen;
 		wasFullScreen = isFullScreen;
 
 		if (IsGameOver || IsChoosingUpgrade || IsChoosingClass || IsRevealingGamble || IsChoosingEndlessNext) return;
@@ -110,7 +110,7 @@ public class GameManager : MonoBehaviour
 			}
 		}
 
-		if (exitedFullScreen && !IsPaused && !SurvivorDevice.IsMobile)
+		if (toggledFullScreen && !IsPaused && !SurvivorDevice.IsMobile)
 		{
 			PauseGame();
 			return;

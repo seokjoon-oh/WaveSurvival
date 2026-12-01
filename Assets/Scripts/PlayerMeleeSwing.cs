@@ -106,6 +106,7 @@ public class PlayerMeleeSwing : MonoBehaviour
                 }
                 // Only accepted damage can trigger recovery. Misses and blocked hits cannot.
                 if (sustainWindow != null) sustainWindow.OnDamageDealt();
+                RiftRelicSystem.OnMeleeHit(enemy, owner.position, damage, weaponSlot);
             }
         }
         if (visual != null) visual.DrawSector(owner.position, direction, radius, angle);

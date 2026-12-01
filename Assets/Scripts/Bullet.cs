@@ -89,6 +89,7 @@ public class Bullet : MonoBehaviour
     private bool spinVisualRing;
     private bool spinBodyVisual;
     private bool pooled;
+    private bool isRelicSubShot;
     private static Material sharedTrailMat;
     private static Sprite sharedGlowDisc;
     private static readonly Sprite[] customShapeCache = new Sprite[15];
@@ -100,6 +101,7 @@ public class Bullet : MonoBehaviour
     public void SetOverchargeTier(int tier) { overchargeTier = tier; }
     public void SetVolleyTracker(VolleyHitTracker tracker) { volleyTracker = tracker; }
     public void SetPooled(bool value) { pooled = value; }
+    public void SetRelicSubShot(bool value) { isRelicSubShot = value; }
 
     public void SetCriticalTier(int tier) { criticalTier = 0; }
     private ClassSkillController.HitWindow chargeWindow;
@@ -151,6 +153,7 @@ public class Bullet : MonoBehaviour
         if (visualTrail != null) { visualTrail.Clear(); visualTrail.emitting = false; }
         spinVisualRing = false;
         spinBodyVisual = false;
+        isRelicSubShot = false;
     }
 
     private static Sprite GetCustomShapeSprite(CustomProjectileShape shape)
@@ -333,6 +336,33 @@ public class Bullet : MonoBehaviour
             transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg);
     }
 
+    public void SetAtlasSprite(int col, int topRow, float worldSize, Color tint, bool spinBody = false)
+    {
+        float classNorm = classKind == SurvivorClassKind.Gunner ? 2.80f
+            : classKind == SurvivorClassKind.Mage ? 1.85f
+            : 1.15f;
+        Sprite sp = ExpeditionArt.Cell("ProjectileAtlas", 4, 3, col, topRow, Mathf.Max(0.25f, worldSize * classNorm));
+        if (sp == null) return;
+        if (baseRenderers != null)
+            for (int i = 0; i < baseRenderers.Length; i++)
+                if (baseRenderers[i] != null) baseRenderers[i].enabled = false;
+        if (classVisualRenderer == null)
+        {
+            var visual = new GameObject("Class Projectile Art");
+            visual.transform.SetParent(transform, false);
+            classVisualRenderer = visual.AddComponent<SpriteRenderer>();
+            classVisualRenderer.sortingOrder = 20;
+        }
+        classVisualRenderer.enabled = true;
+        classVisualRenderer.sprite = sp;
+        Color cTint = tint;
+        cTint.a *= CombatFeedbackFX.EffectAlpha;
+        classVisualRenderer.color = cTint;
+        spinBodyVisual = spinBody;
+        if (!spinBody)
+            transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg);
+    }
+
     private static Sprite GlowDiscSprite
     {
         get
@@ -427,14 +457,18 @@ public class Bullet : MonoBehaviour
         int finalDamage = Mathf.Max(1, Mathf.RoundToInt(damage * mult));
         int before = enemy.CurrentHealth;
         if ((evolutionName == "천공 관통포" || evolutionName == "성좌 레일건" || evolutionName == "성광의 활" || evolutionName == "공허 저격포" ||
-             evolutionName == "종말의 화력포" || evolutionName == "별빛 신기전" || evolutionName == "공허의 대현자") && enemy.IsBoss)
+             evolutionName == "운석 포격" || evolutionName == "종말의 화력포" || evolutionName == "별빛 신기전" || evolutionName == "공허의 대현자") && enemy.IsBoss)
         {
             float bm = evolutionName == "별빛 신기전" ? 1.45f
-                : (evolutionName == "종말의 화력포" || evolutionName == "공허의 대현자" || evolutionName == "공허 저격포") ? 1.40f
-                : evolutionName == "성광의 활" ? 1.25f : 1.35f;
+                : (evolutionName == "종말의 화력포" || evolutionName == "공허의 대현자") ? 1.40f
+                : evolutionName == "공허 저격포" ? 1.20f
+                : (evolutionName == "천공 관통포" || evolutionName == "성좌 레일건") ? 1.18f
+                : (evolutionName == "운석 포격" || evolutionName == "성광의 활") ? 1.15f : 1.15f;
             finalDamage = Mathf.CeilToInt(finalDamage * bm);
         }
         enemy.TakeDamage(finalDamage, criticalTier, damageVisual, weaponSlot);
+        if (enemy.CurrentHealth < before)
+            RiftRelicSystem.OnProjectileHit(enemy, enemy.transform.position, direction, finalDamage, weaponSlot, isRelicSubShot);
         if (enemy.CurrentHealth < before)
         {
             Color sparkColor = poisonDamage > 0 ? new Color(0.45f, 1f, 0.35f, 0.9f)
