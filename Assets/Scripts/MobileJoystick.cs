@@ -68,8 +68,7 @@ public class MobileJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler,
             if (host == null || !IsRaycastLocationValid(data.position, data.pressEventCamera)) return;
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(host, data.position,
                 data.pressEventCamera, out origin)) return;
-            // The artwork stays inside the safe area; input still starts at the actual finger.
-            // Clamping the input origin would make an edge tap move the player immediately.
+            
             float available = Mathf.Min(host.rect.width, host.rect.height) - EdgeInset * 2f;
             float size = Mathf.Max(1f, Mathf.Min(requestedSize, available));
             pad.sizeDelta = Vector2.one * size;

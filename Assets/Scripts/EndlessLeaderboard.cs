@@ -10,9 +10,9 @@ using UnityEngine.Networking;
 // - When SupabaseUrl & SupabaseAnonKey are filled in, automatically syncs with Supabase PostgreSQL online TOP 10 (WebGL/PC/Mobile).
 public static class EndlessLeaderboard
 {
-    // === 온라인 랭킹 연동 설정 (Supabase Project Settings -> API 에서 복사해 붙여넣으세요) ===
+    // === 온라인 랭킹 연동 설정  ===
     public const string SupabaseUrl = "https://fbkxlwewffplwqcpsmcu.supabase.co";
-    public const string SupabaseAnonKey = "sb_publishable_OsuPu9R_Eu2dLKWm5sHlCg_9iaFST_C";  // 여기에 복사한 sb_publishable_... 키 붙여넣기
+    public const string SupabaseAnonKey = "sb_publishable_OsuPu9R_Eu2dLKWm5sHlCg_9iaFST_C";  
     private const string TableName = "endless_leaderboard";
 
     private const string LocalListKey = "WaveSurvival.EndlessLeaderboard.V1";

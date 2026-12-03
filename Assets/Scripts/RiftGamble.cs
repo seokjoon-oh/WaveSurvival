@@ -23,16 +23,16 @@ public sealed class RiftGamble : MonoBehaviour
     private static bool Positive => Applies && Active.Result != 2;
     private static bool Negative => Applies && Active.Result != 0;
     public static float DamageScale => Positive && Active.Contract == 0 ? 1.30f : Positive && Active.Contract == 5 ? 1.20f : Negative && (Active.Contract == 1 || Active.Contract == 4) ? .85f : 1f;
-    public static float AttackRateScale => Positive && Active.Contract == 1 ? 1.35f : Negative && Active.Contract == 2 ? .85f : 1f;
-    public static float MoveScale => Positive && Active.Contract == 2 ? 1.25f : Negative && (Active.Contract == 0 || Active.Contract == 3) ? .85f : 1f;
+    public static float AttackRateScale => Positive && Active.Contract == 1 ? 1.35f : Negative && Active.Contract == 2 ? .85f : Negative && Active.Contract == 3 ? .88f : 1f;
+    public static float MoveScale => Positive && Active.Contract == 2 ? 1.25f : 1f;
     public static float SizeScale => Positive && Active.Contract == 3 ? 1.35f : Negative && Active.Contract == 5 ? .85f : 1f;
-    public static float ExperienceScale => Positive && Active.Contract == 4 ? 1.35f : 1f;
+    public static float ExperienceScale => Positive && Active.Contract == 4 ? 1.35f : Negative && Active.Contract == 0 ? .85f : 1f;
     public static float CritBonus => 0f;
     public static float CritMultiplierBonus => 0f;
     public static int Outcome(float roll) => roll < .10f ? 0 : roll < .90f ? 1 : 2;
     public static string ContractName(int i) => new[] { "광전사의 계약", "폭주", "질풍", "거인의 힘", "탐구자의 계약", "응축된 힘" }[Mathf.Clamp(i, 0, 5)];
     private static string BonusText(int i) => new[] { "피해 +30%", "공속 +35%", "이속 +25%", "크기 +35%", "경험치 +35%", "피해 +20%" }[i];
-    private static string PenaltyText(int i) => new[] { "이속 -15%", "피해 -15%", "공속 -15%", "이속 -15%", "피해 -15%", "크기 -15%" }[i];
+    private static string PenaltyText(int i) => new[] { "경험치 -15%", "피해 -15%", "공속 -15%", "공속 -12%", "피해 -15%", "크기 -15%" }[i];
     public string StatusText => !Owned ? "미획득" : !HasResult ? "다음 웨이브 추첨 대기" :
         (Result == 0 ? "대성공" : Result == 2 ? "대실패" : "일반") + " · " + ContractName(Contract) + "\n" +
         (Result != 2 ? "<color=#91DBAC>" + BonusText(Contract) + "</color>" : "") +
@@ -52,6 +52,7 @@ public sealed class RiftGamble : MonoBehaviour
     public IEnumerator RevealForWave(int key)
     {
         if (!RollForWave(key, Random.value, Random.Range(0, 6))) yield break;
+        if (Result == 0) AchievementSystem.Unlock("gamble_jackpot");
         var gm = GameManager.Instance; if (gm == null || gm.IsGameOver) yield break;
         revealing = true; gm.SetRiftReveal(true);
         if (revealPanel != null) { revealPanel.SetActive(true); revealText.text = "<size=34>균열의 도박</size>\n\n" + StatusText + "\n\n<size=16>이 웨이브 종료까지 적용 · 다시 뽑기 불가</size>"; }

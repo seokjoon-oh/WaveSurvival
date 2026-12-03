@@ -158,6 +158,7 @@ public static class ElementalResonance
             ElementTag a = st.Element;
             ElementTag b = incoming;
             bool reacted = TryTriggerReaction(enemy, a, b, dealtDamage, ref st);
+            if (reacted) AchievementSystem.Unlock("resonance_1");
             if (reacted)
             {
                 st.Element = ElementTag.None;

@@ -250,7 +250,7 @@ public class SurvivorFrontEnd : MonoBehaviour
 
             string tag = isOnline ? "<color=#7FFFA0>● 온라인</color>" : "<color=#FFD27D>● 로컬</color>";
             if (titleRankStatusText != null)
-                titleRankStatusText.text = $"{tag}  <color=#B8B0A4>행 클릭 또는 [상세]로 빌드 · 정확한 딜량 확인</color>";
+                titleRankStatusText.text = $"{tag}  <color=#B8B0A4>2지역 클리어 후 무한 균열 진입 시 랭킹 등록 · [상세]로 빌드 확인</color>";
 
             if (entries == null || entries.Count == 0)
             {

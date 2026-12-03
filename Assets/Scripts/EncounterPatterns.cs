@@ -8,32 +8,84 @@ public static class EncounterPatterns
 
     public static Kind Choose(char role, int region, int cycle, bool phase3, bool endless = false)
     {
+        if (endless)
+        {
+            if (role == 'U') return cycle % 2 == 1 ? Kind.Cross : Kind.ReturnDash;
+            if (role == 'V') return cycle % 2 == 1 ? Kind.Fan : Kind.FlankDash;
+            if (role == 'J') return cycle % 2 == 1 ? Kind.ShockwaveRing : Kind.Leap;
+            if (role == 'F' || role == 'D') return cycle % 3 == 2 ? Kind.Cross : Kind.Dash;
+            if (role == 'E')
+            {
+                switch (cycle % 5)
+                {
+                    case 0: return Kind.Fan;
+                    case 1: return Kind.SpiralNova;
+                    case 2: return Kind.StaggerSlam;
+                    case 3: return Kind.DoubleRing;
+                    default: return Kind.RandomScatter;
+                }
+            }
+            if (role == 'N') return cycle % 3 == 2 ? Kind.Dash : Kind.Slash;
+            if (role == 'H')
+            {
+                switch (cycle % 4)
+                {
+                    case 0: return Kind.Cross;
+                    case 1: return Kind.ShockwaveRing;
+                    case 2: return Kind.Slam;
+                    default: return Kind.MeteorRain;
+                }
+            }
+        }
+
         if (role == 'U') return Kind.ReturnDash;
         if (role == 'V') return Kind.FlankDash;
         if (role == 'J') return Kind.Leap;
-        if (role == 'F' || role == 'D') return Kind.Dash;
-        // Ranged Elites alternate Fan, delayed Slam, and randomized artillery StaggerSlam.
-        if (role == 'E') return cycle % 3 == 2 ? Kind.StaggerSlam : Kind.Fan;
+        if (role == 'F' || role == 'D') return (region >= 1 && cycle % 3 == 2) ? Kind.ReturnDash : Kind.Dash;
+        // Ranged Elites: Stage 1 (3 patterns) -> Stage 2 (4 patterns)
+        if (role == 'E')
+        {
+            if (region >= 1)
+                return cycle % 4 == 0 ? Kind.Fan : cycle % 4 == 1 ? Kind.SpiralNova : cycle % 4 == 2 ? Kind.StaggerSlam : Kind.DoubleRing;
+            return cycle % 3 == 0 ? Kind.Fan : cycle % 3 == 1 ? Kind.DoubleRing : Kind.StaggerSlam;
+        }
         if (role == 'N') return Kind.Slash;
-        // Heavies alternate Slam and Cross shockwaves in both regions.
-        if (role == 'H') return cycle % 2 == 1 ? Kind.Cross : Kind.Slam;
+        // Heavies: Stage 1 (3 patterns) -> Stage 2 (4 patterns)
+        if (role == 'H')
+        {
+            if (region >= 1)
+                return cycle % 4 == 0 ? Kind.Slam : cycle % 4 == 1 ? Kind.Cross : cycle % 4 == 2 ? Kind.ShockwaveRing : Kind.MeteorRain;
+            return cycle % 3 == 0 ? Kind.Slam : cycle % 3 == 1 ? Kind.Cross : Kind.ShockwaveRing;
+        }
 
-        // Void Bosses (region >= 2): Azar (10-pattern Void Master) vs Void Arbiter (4-pattern midboss)
+        // Void Bosses (region >= 2): Azar (12-pattern Void Master) vs Void Arbiter (6-pattern midboss)
         if (region >= 2 && (role == 'B' || role == 'M'))
         {
             if (role == 'M')
-                return cycle % 4 == 0 ? Kind.CrossBeam : cycle % 4 == 1 ? Kind.DoubleRing : cycle % 4 == 2 ? Kind.ReturnDash : Kind.SpiralNova;
-            switch (cycle % 10)
+            {
+                switch (cycle % 6)
+                {
+                    case 0: return Kind.CrossBeam;
+                    case 1: return Kind.DoubleRing;
+                    case 2: return Kind.ReturnDash;
+                    case 3: return Kind.SpiralNova;
+                    case 4: return Kind.MeteorRain;
+                    default: return Kind.ShockwaveRing;
+                }
+            }
+            switch (cycle % 12)
             {
                 case 0: return Kind.RotatingCrossBeam;
                 case 1: return Kind.EmberTempest;
-                case 2: return Kind.DoubleRing;
-                case 3: return Kind.SpiralNova;
-                case 4: return Kind.MeteorRain;
-                case 5: return Kind.ReturnDash;
-                case 6: return Kind.RandomScatter;
-                case 7: return Kind.ShockwaveRing;
-                case 8: return Kind.StaggerSlam;
+                case 2: return Kind.Leap;
+                case 3: return Kind.DoubleRing;
+                case 4: return Kind.SpiralNova;
+                case 5: return Kind.MeteorRain;
+                case 6: return Kind.ReturnDash;
+                case 7: return Kind.Cross;
+                case 8: return Kind.RandomScatter;
+                case 9: return Kind.ShockwaveRing;
+                case 10: return Kind.StaggerSlam;
                 default: return Kind.FlankDash;
             }
         }
@@ -63,15 +115,15 @@ public static class EncounterPatterns
             }
         }
 
-        // Stage 2 Boss (Ember Lord Valrak): rich 9-pattern lava/leap/beam rotation + Phase 3 EmberTempest
-        if (phase3 && role == 'B' && region == 1 && cycle % 9 == 3) return Kind.RotatingCrossBeam;
-        if (phase3 && role == 'B' && region == 1 && cycle % 3 == 0) return Kind.EmberTempest;
+        // Stage 2 Boss (Ember Lord Valrak): RotatingCrossBeam from Phase 1, twice per cycle in Phase 3 + EmberTempest without overriding Cross
+        if (phase3 && role == 'B' && region == 1 && (cycle % 9 == 3 || cycle % 9 == 7)) return Kind.RotatingCrossBeam;
+        if (phase3 && role == 'B' && region == 1 && (cycle % 9 == 0 || cycle % 9 == 5)) return Kind.EmberTempest;
         switch (cycle % 9)
         {
             case 0: return Kind.ReturnDash;
             case 1: return Kind.FlameZone;
             case 2: return Kind.MeteorRain;
-            case 3: return Kind.CrossBeam;
+            case 3: return Kind.RotatingCrossBeam;
             case 4: return Kind.Leap;
             case 5: return Kind.DoubleRing;
             case 6: return Kind.Cross;

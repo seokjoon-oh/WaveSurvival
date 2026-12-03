@@ -15,7 +15,7 @@ public class LevelUpController : MonoBehaviour
     [SerializeField] private GameObject legacyShopPanel;
     [SerializeField] private GameObject legacyGoldText;
 
-    private enum Upgrade { Attack, AttackSpeed, Caliber, Spread, Size, Thrust, Rank, Acquire, Health, Heal, Move, Gamble, ExperienceBonus, SkillCharge, Continue, Evolve, AcquirePassive, UpgradePassive, ProjectileSpeed, Transcend }
+    private enum Upgrade { Attack, AttackSpeed, Caliber, Spread, Size, Thrust, Rank, Acquire, Health, Heal, Move, Gamble, ExperienceBonus, SkillCharge, Continue, Evolve, AcquirePassive, UpgradePassive, ProjectileSpeed, Transcend, BasicMastery }
     private struct Choice
     {
         public Upgrade Kind;
@@ -402,7 +402,9 @@ public class LevelUpController : MonoBehaviour
             }
             if (PassiveWeaponSystem.Active != null && PassiveWeaponSystem.Active.HasPassive && !PassiveWeaponSystem.Active.IsMaxLevel)
                 eligible.Add(new Choice(Upgrade.UpgradePassive, -1));
-            if (RewardPower == 1 && attack.AvailableTranscendenceName() != null)
+            if (RewardPower == 1 && attack.CanAwakenBasicMastery)
+                choices.Add(new Choice(Upgrade.BasicMastery, -1));
+            if (RewardPower == 1 && attack.AvailableTranscendenceName() != null && choices.Count < 3)
                 choices.Add(new Choice(Upgrade.Transcend, -1));
             var evolutions = eligible.FindAll(c => c.Kind == Upgrade.Evolve);
             bool forceEvo = !attack.HasAllTranscendentComponents() || Random.value < 0.35f;
@@ -445,7 +447,7 @@ public class LevelUpController : MonoBehaviour
             {
                 cardLabels[i].text = CardText(choices[i], i + 1);
                 buttons[i].targetGraphic.color = choices[i].Kind == Upgrade.Gamble ? SurvivorUITheme.CardGamble
-                    : (choices[i].Kind == Upgrade.Evolve || choices[i].Kind == Upgrade.Transcend) ? SurvivorUITheme.CardEvolve
+                    : (choices[i].Kind == Upgrade.Evolve || choices[i].Kind == Upgrade.Transcend || choices[i].Kind == Upgrade.BasicMastery) ? SurvivorUITheme.CardEvolve
                     : (choices[i].Kind == Upgrade.AcquirePassive && PassiveWeaponSystem.IsRare((PassiveWeaponKind)choices[i].Build)) ? SurvivorUITheme.CardEvolve
                     : (choices[i].Kind == Upgrade.Acquire || choices[i].Kind == Upgrade.AcquirePassive || choices[i].Kind == Upgrade.UpgradePassive) ? SurvivorUITheme.CardAcquire
                     : choices[i].Slot >= 0 ? SurvivorUITheme.CardWeapon : SurvivorUITheme.CardCommon;
@@ -489,12 +491,18 @@ public class LevelUpController : MonoBehaviour
     private string CardText(Choice item, int number)
     {
         var w = attack.WeaponAt(item.Slot); int power = RewardPower;
+        if (item.Kind == Upgrade.BasicMastery)
+        {
+            return "<b>" + number + ". ★★★ 초심의 극의</b>\n<color=#FFD27D>[히든 각성 · 기본 무기 4종 Lv.10 돌파]</color>\n\n" +
+                "<color=#7FFFA0>기본 무기 4종 동시 폭주: 피해 +2,600 · 연사 대폭 가속 · 투사체 +2 · 크기 +45%p</color>\n" +
+                "이후 개별 무기 강화 시 4종 무기 전체에 2배 동시 적용\n<color=#FFB86C>※ 각성 후 진화·초월·교체 불가</color>";
+        }
         if (item.Kind == Upgrade.Transcend)
         {
             string tName = attack.AvailableTranscendenceName() ?? "초월 무기";
             string tEff = EvolutionCodex.EffectSummary(tName);
             return "<b>" + number + ". ★★★ " + tName + "</b>\n<color=#FFD27D>[4→1 직업 극의 · 초월 합체]</color>\n\n" +
-                $"<color=#7FFFA0>고유 효과: {tEff}</color>\n피해 +1,400 · 공속·크기 극대화 · 빈 슬롯 3칸 생성\n합체한 4종 재료 무기는 이번 판 재등장 제외";
+                $"<color=#7FFFA0>고유 효과: {tEff}</color>\n피해 +2,200 · 공속·크기 극대화 · 빈 슬롯 3칸 생성\n초월 후에도 빈 슬롯에 자유롭게 무기·진화 조합 가능";
         }
         if (item.Kind == Upgrade.Evolve)
         {
@@ -522,10 +530,12 @@ public class LevelUpController : MonoBehaviour
             var build = WeaponDatabase.Get(item.WeaponKind, item.Build);
             string tag = replacementMode ? "무기 교체 후보 · 강화 50% 계승" : SurvivorClassDefinition.ClassName(item.WeaponKind) + " 무기 · 신규 획득";
             return "<b>" + number + ". " + build.Name + ElementalResonance.BadgeOfName(build.Name) + "</b>\n<color=#FFD27D>[" + tag + "]</color>\n\n" + build.Description +
-                (replacementMode ? "\n\n선택 후 교체할 슬롯 지정" : "\n\n기존 무기 유지 · 공통 강화 계승");
+                (replacementMode ? "\n\n선택 후 교체할 슬롯 지정 (기본 무기 포함)" : "\n\n기존 무기 유지 · 공통 강화 계승");
         }
 
         bool local = item.Slot >= 0 && w != null;
+        bool masteryBoost = local && attack.IsBasicMasteryAwakened;
+        if (masteryBoost) power *= 2;
         var common = attack.CommonUpgrades;
         var rep = attack.WeaponAt(Mathf.Max(0, attack.RepresentativeSlot));
         string detail;
@@ -616,7 +626,7 @@ public class LevelUpController : MonoBehaviour
                 detail = "현재 체력\n" + Arrow(health.CurrentHealth.ToString(), healed.ToString()) + " / " + health.MaxHealth;
                 break;
             case Upgrade.Move:
-                detail = "이동 속도\n" + Arrow(movement.MoveSpeed.ToString("0.00"), (movement.MoveSpeed + .35f * power * RiftGamble.MoveScale).ToString("0.00"));
+                detail = "이동 속도\n" + Arrow(movement.BaseMoveSpeed.ToString("0.00"), (movement.BaseMoveSpeed + .35f * power * RiftGamble.MoveScale).ToString("0.00"));
                 break;
             case Upgrade.Gamble: detail = "다음 웨이브부터 자동 발동"; break;
             case Upgrade.ExperienceBonus:
@@ -634,9 +644,10 @@ public class LevelUpController : MonoBehaviour
             return "<b>" + number + ". 균열의 도박</b>\n<color=#C9A4FF>[희귀 · 한 번만 획득]</color>\n\n다음 웨이브부터 매번 추첨\n대성공 10% / 일반 80% / 대실패 10%\n\n<color=#F3A49C>선택 후 이번 게임 끝까지 유지</color>";
         string title = local ? w.Name + "\n<color=#FFD27D>" + WeaponUpgradeName(w, item.Kind) + "</color>" : NameOf(item.Kind);
         int level = CurrentLevel(item);
-        string badge = local ? "<color=#91C9FF>[개별 무기 강화]</color>" : "<color=#8EE8D8>[공통 능력치 강화]</color>";
-        return "<b>" + number + ". " + title + "</b>\n" + badge + "\nLv." + level + " → " + (level + power) +
-            (power > 1 ? " · <color=#FFD27D>" + power + "배 보상</color>" : "") + "\n\n" + detail;
+        string badge = masteryBoost ? "<color=#FFD27D>[초심의 극의 · 4종 ×2 동시 강화]</color>" : local ? "<color=#91C9FF>[개별 무기 강화]</color>" : "<color=#8EE8D8>[공통 능력치 강화]</color>";
+        int rankAdd = RewardPower;
+        return "<b>" + number + ". " + title + "</b>\n" + badge + "\nLv." + level + " → " + (level + rankAdd) +
+            (rankAdd > 1 ? " · <color=#FFD27D>" + rankAdd + "배 보상</color>" : "") + "\n\n" + detail;
     }
 
     private void Choose(int index)
@@ -711,24 +722,50 @@ public class LevelUpController : MonoBehaviour
         if (item.Kind == Upgrade.UpgradePassive && (PassiveWeaponSystem.Active == null || !PassiveWeaponSystem.Active.Upgrade()))
         { RollChoices(true); selecting = false; yield break; }
 
+        if (item.Kind == Upgrade.BasicMastery && !attack.AwakenBasicMastery()) { RollChoices(true); selecting = false; yield break; }
         if (item.Kind == Upgrade.Transcend && !attack.TranscendWeapon()) { RollChoices(true); selecting = false; yield break; }
         if (item.Kind == Upgrade.Evolve && !attack.EvolveWeapon(item.Slot)) { RollChoices(true); selecting = false; yield break; }
-        int repeat = (item.Kind == Upgrade.Acquire || item.Kind == Upgrade.AcquirePassive || item.Kind == Upgrade.UpgradePassive || item.Kind == Upgrade.Evolve || item.Kind == Upgrade.Transcend || item.Kind == Upgrade.Gamble) ? 1 : RewardPower;
+        int repeat = (item.Kind == Upgrade.Acquire || item.Kind == Upgrade.AcquirePassive || item.Kind == Upgrade.UpgradePassive || item.Kind == Upgrade.Evolve || item.Kind == Upgrade.Transcend || item.Kind == Upgrade.BasicMastery || item.Kind == Upgrade.Gamble) ? 1 : RewardPower;
         for (int step = 0; step < repeat; step++)
         {
             if (item.Slot >= 0 && w != null && item.Kind != Upgrade.Evolve)
             {
-                switch (item.Kind)
+                if (attack.IsBasicMasteryAwakened)
                 {
-                    case Upgrade.ProjectileSpeed: w.AddProjectileSpeed(.25f); break;
-                    case Upgrade.Attack: w.AddDamage(WeaponUpgradeRule.IndividualAttackSteps(w)); break;
-                    case Upgrade.AttackSpeed: w.ImproveSpeed(.25f); break;
-                    case Upgrade.Caliber: w.AddCaliber(); break;
-                    case Upgrade.Spread: w.AddSpread(); break;
-                    case Upgrade.Size: w.AddSize(); break;
-                    case Upgrade.Thrust: w.AddThrust(); break;
+                    for (int s = 0; s < attack.WeaponCount; s++)
+                    {
+                        var tw = attack.WeaponAt(s);
+                        if (tw == null) continue;
+                        for (int m = 0; m < 2; m++)
+                        {
+                            switch (item.Kind)
+                            {
+                                case Upgrade.ProjectileSpeed: tw.AddProjectileSpeed(.25f); break;
+                                case Upgrade.Attack: tw.AddDamage(WeaponUpgradeRule.IndividualAttackSteps(tw)); break;
+                                case Upgrade.AttackSpeed: tw.ImproveSpeed(.25f); break;
+                                case Upgrade.Caliber: tw.AddCaliber(); break;
+                                case Upgrade.Spread: tw.AddSpread(); break;
+                                case Upgrade.Size: tw.AddSize(); break;
+                                case Upgrade.Thrust: tw.AddThrust(); break;
+                            }
+                        }
+                        tw.UpgradeRank();
+                    }
                 }
-                w.UpgradeRank();
+                else
+                {
+                    switch (item.Kind)
+                    {
+                        case Upgrade.ProjectileSpeed: w.AddProjectileSpeed(.25f); break;
+                        case Upgrade.Attack: w.AddDamage(WeaponUpgradeRule.IndividualAttackSteps(w)); break;
+                        case Upgrade.AttackSpeed: w.ImproveSpeed(.25f); break;
+                        case Upgrade.Caliber: w.AddCaliber(); break;
+                        case Upgrade.Spread: w.AddSpread(); break;
+                        case Upgrade.Size: w.AddSize(); break;
+                        case Upgrade.Thrust: w.AddThrust(); break;
+                    }
+                    w.UpgradeRank();
+                }
             }
             else
             {
@@ -750,7 +787,7 @@ public class LevelUpController : MonoBehaviour
                     case Upgrade.SkillCharge: attack.Skills.ImproveChargeRate(); break;
                 }
             }
-            if (item.Slot < 0 && item.Kind != Upgrade.Acquire && item.Kind != Upgrade.AcquirePassive && item.Kind != Upgrade.UpgradePassive && item.Kind != Upgrade.Transcend && item.Kind != Upgrade.Heal && item.Kind != Upgrade.Continue) levels[(int)item.Kind]++;
+            if (item.Slot < 0 && item.Kind != Upgrade.Acquire && item.Kind != Upgrade.AcquirePassive && item.Kind != Upgrade.UpgradePassive && item.Kind != Upgrade.Transcend && item.Kind != Upgrade.BasicMastery && item.Kind != Upgrade.Heal && item.Kind != Upgrade.Continue) levels[(int)item.Kind]++;
         }
         attack.RefreshWeaponVisuals();
         experience.ConsumeUpgrade(); RefreshExperienceUI();

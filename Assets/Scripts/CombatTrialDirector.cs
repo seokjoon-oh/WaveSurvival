@@ -178,7 +178,7 @@ public sealed class CombatTrialDirector : MonoBehaviour
     private void Finish(bool success)
     {
         if(!IsActive)return;Clear();notice=success?"이벤트 성공 · 추가 강화 선택 1회":"이벤트 종료 · 추가 보상 없음";noticeTime=4;
-        if(success&&hero.CurrentHealth>0)xp.GrantReward("미니 이벤트 성공",1);
+        if(success&&hero.CurrentHealth>0){AchievementSystem.Unlock("trial_clear");xp.GrantReward("미니 이벤트 성공",1);}
     }
     private void Clear()
     {

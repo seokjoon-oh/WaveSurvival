@@ -104,7 +104,7 @@ public class ClassWeaponVisual : MonoBehaviour
         held.enabled = showFloating;
         if (transcendentAura != null)
         {
-            bool hasTrans = attack.HasAnyTranscendent;
+            bool hasTrans = attack.HasAnyTranscendent || attack.IsBasicMasteryAwakened;
             transcendentAura.enabled = hasTrans;
             if (hasTrans)
             {
@@ -133,7 +133,7 @@ public class ClassWeaponVisual : MonoBehaviour
             held.color = w.Definition.Tint;
         if (transcendentAura != null)
         {
-            bool hasTrans = attack.HasAnyTranscendent;
+            bool hasTrans = attack.HasAnyTranscendent || attack.IsBasicMasteryAwakened;
             transcendentAura.enabled = hasTrans;
             if (hasTrans)
             {

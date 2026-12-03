@@ -56,10 +56,10 @@ public static class EvolutionCodex
         new RecipeInfo("용암 전투도끼", "화염탄 발사기 + 전투 도끼", "타오르는 화염탄과 무거운 도끼가 맞부딪힐 때", SurvivorClassKind.Knight, 5),
         new RecipeInfo("독침 세검", "맹독궁 + 레이피어", "독이 스민 화살촉과 예리한 세검이 하나 될 때", SurvivorClassKind.Knight, 3),
         new RecipeInfo("비전 발도검", "카타나 + 마력 연사", "예리한 검술과 몰아치는 마력 연사가 합쳐질 때", SurvivorClassKind.Knight, 1),
-        new RecipeInfo("종말의 화력포", "[초월] 권총+샷건+기관총+로켓", "[총사 극의] 총사의 지정 4종 화기가 모두 Lv.6 이상 모일 때", SurvivorClassKind.Gunner, 4, true),
-        new RecipeInfo("별빛 신기전", "[초월] 활+산탄궁+장궁+빙결궁", "[궁수 극의] 궁수의 지정 4종 활이 모두 Lv.6 이상 모일 때", SurvivorClassKind.Archer, 5, true),
-        new RecipeInfo("공허의 대현자", "[초월] 지팡이+폭렬+번개+성좌구체", "[마법사 극의] 마법사의 지정 4종 마법이 모두 Lv.6 이상 모일 때", SurvivorClassKind.Mage, 5, true),
-        new RecipeInfo("파멸의 성검", "[초월] 검+카타나+대검+사신의 낫", "[검사 극의] 검사의 지정 4종 무기가 모두 Lv.6 이상 모일 때", SurvivorClassKind.Knight, 4, true),
+        new RecipeInfo("종말의 화력포", "[초월] 권총+기관총+로켓+화염탄", "[총사 극의] 총사의 지정 4종 화기가 모두 Lv.6 이상 모일 때", SurvivorClassKind.Gunner, 4, true),
+        new RecipeInfo("별빛 신기전", "[초월] 활+장궁+속사궁+빙결궁", "[궁수 극의] 궁수의 지정 4종 활이 모두 Lv.6 이상 모일 때", SurvivorClassKind.Archer, 5, true),
+        new RecipeInfo("공허의 대현자", "[초월] 지팡이+집중마력탄+번개+성좌구체", "[마법사 극의] 마법사의 지정 4종 마법이 모두 Lv.6 이상 모일 때", SurvivorClassKind.Mage, 5, true),
+        new RecipeInfo("파멸의 성검", "[초월] 검+대검+사신의 낫+전투도끼", "[검사 극의] 검사의 지정 4종 무기가 모두 Lv.6 이상 모일 때", SurvivorClassKind.Knight, 4, true),
     };
 
     private static HashSet<string> unlocked;
@@ -67,9 +67,23 @@ public static class EvolutionCodex
     private static HashSet<int> unlockedRelics;
     private static Sprite relicBadgeSprite;
 
+    private const string TranscendResetKey = "WS_TranscendRecipeV2_Reset";
+
     private static void EnsureLoaded()
     {
-        if (unlocked == null) unlocked = PersistentStorage.LoadMergedStringSet(PrefKey);
+        if (unlocked == null)
+        {
+            unlocked = PersistentStorage.LoadMergedStringSet(PrefKey);
+            if (string.IsNullOrEmpty(PersistentStorage.GetString(TranscendResetKey, "")))
+            {
+                bool changed = false;
+                for (int i = 0; i < Recipes.Length; i++)
+                    if (Recipes[i].IsTranscendent && unlocked.Remove(Recipes[i].EvolutionName))
+                        changed = true;
+                if (changed) SaveStringSet(PrefKey, unlocked);
+                PersistentStorage.SetString(TranscendResetKey, "1");
+            }
+        }
         if (unlockedPassives == null) unlockedPassives = PersistentStorage.LoadMergedIntSet(PassivePrefKey);
         if (unlockedRelics == null) unlockedRelics = PersistentStorage.LoadMergedIntSet(RelicPrefKey);
     }
@@ -137,6 +151,7 @@ public static class EvolutionCodex
         EnsureLoaded();
         if (!unlocked.Add(evolutionName)) return;
         SaveStringSet(PrefKey, unlocked);
+        AchievementSystem.CheckCodexMilestones();
     }
 
     public static void UnlockPassive(PassiveWeaponKind kind)
@@ -144,6 +159,7 @@ public static class EvolutionCodex
         EnsureLoaded();
         if (!unlockedPassives.Add((int)kind)) return;
         SaveIntSet(PassivePrefKey, unlockedPassives);
+        AchievementSystem.CheckCodexMilestones();
     }
 
     public static void UnlockRelic(RiftRelicKind kind)
@@ -151,6 +167,7 @@ public static class EvolutionCodex
         EnsureLoaded();
         if (!unlockedRelics.Add((int)kind)) return;
         SaveIntSet(RelicPrefKey, unlockedRelics);
+        AchievementSystem.CheckCodexMilestones();
     }
 
     private static void SaveStringSet(string key, HashSet<string> set) => PersistentStorage.SaveStringSet(key, set);
@@ -290,7 +307,7 @@ public static class EvolutionCodex
         for (int i = container.childCount - 1; i >= 0; i--)
             Object.Destroy(container.GetChild(i).gameObject);
 
-        var tabImages = new Image[3];
+        var tabImages = new Image[4];
         var subHeader = MakeText(MakeRect("Sub Header", container, new Vector2(0.025f, 0.805f), new Vector2(0.975f, 0.875f)), font, 17, TextAlignmentOptions.MidlineLeft, 12);
 
         // ScrollRect container (supports mouse wheel, mouse drag, and mobile touch drag)
@@ -339,12 +356,13 @@ public static class EvolutionCodex
         {
             $"진화 · 초월 ({UnlockedCount}/{Recipes.Length})",
             "기본 무기 (24)",
-            $"패시브 · 유물 ({UnlockedPassiveCount + UnlockedRelicCount}/{PassiveWeaponSystem.TotalCount + RiftRelicSystem.TotalCount})"
+            $"패시브 · 유물 ({UnlockedPassiveCount + UnlockedRelicCount}/{PassiveWeaponSystem.TotalCount + RiftRelicSystem.TotalCount})",
+            $"도전과제 ({AchievementSystem.UnlockedCount}/{AchievementSystem.TotalCount})"
         };
 
         void SelectTab(int idx)
         {
-            for (int t = 0; t < 3; t++)
+            for (int t = 0; t < 4; t++)
                 if (tabImages[t] != null)
                     tabImages[t].color = t == idx ? new Color(0.32f, 0.25f, 0.14f, 0.98f) : new Color(0.13f, 0.15f, 0.18f, 0.95f);
 
@@ -361,20 +379,25 @@ public static class EvolutionCodex
                 subHeader.text = "<color=#FFD27D><b>기본 무기 도감 (24종)</b></color>   <size=78%><color=#C8C0B4>직업별 기본 1종 + 추가 5종 · 모든 무기 교차 습득 가능 (드래그 · 휠 스크롤)</color></size>";
                 BuildBaseWeaponTab(content, font);
             }
-            else
+            else if (idx == 2)
             {
                 subHeader.text = $"<color=#FFD27D><b>발견한 패시브 · 유물: {UnlockedPassiveCount + UnlockedRelicCount} / {PassiveWeaponSystem.TotalCount + RiftRelicSystem.TotalCount}</b></color>   <size=78%><color=#C8C0B4>패시브(3진화 후 4번 슬롯) · 유물(보스 처치) (드래그 · 휠 스크롤)</color></size>";
                 BuildPassiveRelicTab(content, font);
+            }
+            else
+            {
+                subHeader.text = $"<color=#FFD27D><b>달성한 도전과제: {AchievementSystem.UnlockedCount} / {AchievementSystem.TotalCount}</b></color>   <size=78%><color=#C8C0B4>모든 도전과제는 달성 시 아이콘과 조건이 공개됩니다 (드래그 · 휠 스크롤)</color></size>";
+                BuildAchievementTab(content, font);
             }
             content.anchoredPosition = Vector2.zero;
             scrollRect.verticalNormalizedPosition = 1f;
         }
 
-        for (int t = 0; t < 3; t++)
+        for (int t = 0; t < 4; t++)
         {
             int tabIdx = t;
-            float x0 = 0.02f + t * 0.325f;
-            float x1 = x0 + 0.31f;
+            float x0 = 0.02f + t * 0.244f;
+            float x1 = x0 + 0.232f;
             var btnRect = MakeRect("Tab_" + t, container, new Vector2(x0, 0.885f), new Vector2(x1, 0.975f));
             var img = btnRect.gameObject.AddComponent<Image>();
             img.color = new Color(0.13f, 0.15f, 0.18f, 0.95f);
@@ -391,7 +414,7 @@ public static class EvolutionCodex
             lbl.text = tabTitles[t];
         }
 
-        SelectTab(Mathf.Clamp(initialTab, 0, 2));
+        SelectTab(Mathf.Clamp(initialTab, 0, 3));
     }
 
     private const float CardHeight = 76f;
@@ -590,5 +613,56 @@ public static class EvolutionCodex
         t.color = Color.white; t.raycastTarget = false;
         t.enableAutoSizing = true; t.fontSizeMin = minSize; t.fontSizeMax = size;
         return t;
+    }
+
+    private static void BuildAchievementTab(RectTransform content, TMP_FontAsset font)
+    {
+        var list = AchievementSystem.All;
+        int rows = (list.Length + 1) / 2;
+        content.sizeDelta = new Vector2(0f, rows * (CardHeight + CardGap) + 12f);
+        for (int i = 0; i < list.Length; i++)
+        {
+            var a = list[i];
+            int col = i % 2;
+            int row = i / 2;
+            float x0 = col == 0 ? 0.004f : 0.506f;
+            float x1 = col == 0 ? 0.494f : 0.996f;
+            float yTop = -(6f + row * (CardHeight + CardGap));
+            bool done = AchievementSystem.IsUnlocked(a.Id);
+
+            var cardGo = new GameObject("Ach_" + i, typeof(RectTransform));
+            cardGo.transform.SetParent(content, false);
+            var cr = (RectTransform)cardGo.transform;
+            cr.anchorMin = new Vector2(x0, 1f);
+            cr.anchorMax = new Vector2(x1, 1f);
+            cr.pivot = new Vector2(0.5f, 1f);
+            cr.offsetMin = new Vector2(0f, yTop - CardHeight);
+            cr.offsetMax = new Vector2(0f, yTop);
+
+            var bg = cardGo.AddComponent<Image>();
+            bg.color = done ? new Color(0.18f, 0.15f, 0.09f, 0.96f) : new Color(0.11f, 0.12f, 0.15f, 0.92f);
+            bg.raycastTarget = false;
+            var ol = cardGo.AddComponent<Outline>();
+            ol.effectColor = done ? new Color(0.95f, 0.78f, 0.28f, 0.92f) : new Color(0.32f, 0.35f, 0.40f, 0.60f);
+            ol.effectDistance = new Vector2(1.2f, -1.2f);
+
+            var iconGo = new GameObject("Icon", typeof(RectTransform));
+            iconGo.transform.SetParent(cr, false);
+            var ir = (RectTransform)iconGo.transform;
+            ir.anchorMin = new Vector2(0.02f, 0.10f);
+            ir.anchorMax = new Vector2(0.165f, 0.90f);
+            ir.offsetMin = ir.offsetMax = Vector2.zero;
+            var iconImg = iconGo.AddComponent<Image>();
+            iconImg.sprite = AchievementSystem.IconFor(i);
+            iconImg.preserveAspect = true;
+            iconImg.raycastTarget = false;
+            iconImg.color = done ? Color.white : new Color(0.12f, 0.13f, 0.17f, 0.88f);
+
+            var txt = MakeText(MakeRect("Text", cr, new Vector2(0.185f, 0.08f), new Vector2(0.97f, 0.92f)), font, 14, TextAlignmentOptions.Left, 11);
+            if (done)
+                txt.text = $"<color=#FFD27D><b>★ {a.Title}</b></color>  <size=82%><color=#7FFFA0>[달성 완료]</color></size>\n<size=84%><color=#E8E2D5>{a.Description}</color></size>";
+            else
+                txt.text = "<color=#9AA4B2><b>???</b></color>\n<size=84%><color=#78808C>조건을 달성하면 아이콘과 내용이 해금됩니다.</color></size>";
+        }
     }
 }

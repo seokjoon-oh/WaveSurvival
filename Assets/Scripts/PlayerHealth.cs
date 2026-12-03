@@ -49,6 +49,7 @@ public class PlayerHealth : MonoBehaviour
 	}
 
 	public int CurrentHealth { get; private set; }
+	public static int DamageTakenCount { get; private set; }
 	public int MaxHealth => maxHealth;
     public int ShieldCapacity { get; private set; }
     public int CurrentShield { get; private set; }
@@ -115,7 +116,7 @@ public class PlayerHealth : MonoBehaviour
         int absorbed=Mathf.Min(CurrentShield,damage);CurrentShield-=absorbed;
         int lost = Mathf.Min(CurrentHealth, damage-absorbed);
 		CurrentHealth -= lost;
-		if(lost>0){GateFeedback.Hurt(transform.position, lost); CombatFeedbackFX.ShowDamageFlash(); RiftRelicSystem.OnPlayerDamaged(this);}
+		if(lost>0){DamageTakenCount++; GateFeedback.Hurt(transform.position, lost); CombatFeedbackFX.ShowDamageFlash(); RiftRelicSystem.OnPlayerDamaged(this);}
         else KnightRecoveryEffect.Show(transform,absorbed,"방어");
         if (feedback != null) feedback.NotifyChange(true);
         if(hitAudio!=null)hitAudio.Play();if(expeditionHUD!=null)expeditionHUD.Hit();

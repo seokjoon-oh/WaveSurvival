@@ -30,7 +30,6 @@ public class PlayerAutoAttack : MonoBehaviour
     public const int MaxReplacementsPerRun = 1;
     private WeaponUpgradeProfile sharedUpgrades = new WeaponUpgradeProfile();
     private readonly List<EquippedWeapon> weapons = new List<EquippedWeapon>(MaxWeapons);
-    private readonly HashSet<string> lockedAfterTranscend = new HashSet<string>();
     private readonly List<EnemyChase> targets = new List<EnemyChase>(48);
     private readonly long[] slotDamageTotals = new long[MaxWeapons];
     private KnightSustain sustain;
@@ -83,7 +82,7 @@ public class PlayerAutoAttack : MonoBehaviour
     public bool IsOwned(SurvivorClassKind kind, int choice)
     {
         for (int i = 0; i < weapons.Count; i++)
-            if (weapons[i].Kind == kind && weapons[i].Choice == choice) return true;
+            if (!weapons[i].Transcendent && weapons[i].Kind == kind && weapons[i].Choice == choice) return true;
         return false;
     }
 
@@ -96,6 +95,28 @@ public class PlayerAutoAttack : MonoBehaviour
     {
         get { for (int i = 0; i < weapons.Count; i++) if (weapons[i].Transcendent) return true; return false; }
     }
+    public bool IsBasicMasteryAwakened { get; private set; }
+    public bool CanAwakenBasicMastery
+    {
+        get
+        {
+            if (!classConfigured || IsBasicMasteryAwakened || weapons.Count < MaxWeapons) return false;
+            for (int i = 0; i < weapons.Count; i++)
+                if (weapons[i].Evolved || weapons[i].Transcendent || weapons[i].Rank < 10) return false;
+            return true;
+        }
+    }
+    public bool AwakenBasicMastery()
+    {
+        if (!CanAwakenBasicMastery) return false;
+        IsBasicMasteryAwakened = true;
+        for (int i = 0; i < weapons.Count; i++) weapons[i].AwakenBasicMastery();
+        CombatFeedbackFX.PlayEvolutionFanfare();
+        CombatFeedbackFX.ShowLightPillar(transform.position, new Color(1f, 0.86f, 0.24f, 1f), false);
+        AchievementSystem.Unlock("basic_mastery");
+        RefreshWeaponVisuals();
+        return true;
+    }
     public bool IsPassiveSlotReady => classConfigured && EvolvedWeaponCount >= 3 && weapons.Count == 3 &&
         (PassiveWeaponSystem.Active == null || !PassiveWeaponSystem.Active.HasPassive);
     public int OccupiedSlotCount => weapons.Count + (PassiveWeaponSystem.Active != null && PassiveWeaponSystem.Active.HasPassive ? 1 : 0);
@@ -103,14 +124,13 @@ public class PlayerAutoAttack : MonoBehaviour
     public bool CanAcquire(SurvivorClassKind kind, int choice)
     {
         if (!classConfigured || WeaponDatabase.Get(kind, choice) == null || OccupiedSlotCount >= MaxWeapons || IsPassiveSlotReady) return false;
-        if (lockedAfterTranscend.Contains(kind + "_" + choice)) return false;
         return !IsOwned(kind, choice);
     }
 
     // Option A replacement rules: once per run after reaching 4 slots; starter (slot 0) and evolved weapons cannot be replaced.
     public bool CanReplaceSlot(int slot)
     {
-        if (!classConfigured || ReplacementsRemaining <= 0 || weapons.Count < MaxWeapons) return false;
+        if (!classConfigured || IsBasicMasteryAwakened || ReplacementsRemaining <= 0 || weapons.Count < MaxWeapons) return false;
         if (slot < 0 || slot >= weapons.Count) return false;
         return !weapons[slot].Evolved;
     }
@@ -151,10 +171,10 @@ public class PlayerAutoAttack : MonoBehaviour
 
     private static readonly TranscendRecipe[] TranscendRecipes =
     {
-        new TranscendRecipe { Name = "종말의 화력포", Kind = SurvivorClassKind.Gunner, Choices = new[] { 0, 1, 3, 4 }, BaseChoice = 4 },
-        new TranscendRecipe { Name = "별빛 신기전", Kind = SurvivorClassKind.Archer, Choices = new[] { 0, 1, 2, 5 }, BaseChoice = 5 },
-        new TranscendRecipe { Name = "공허의 대현자", Kind = SurvivorClassKind.Mage, Choices = new[] { 0, 1, 4, 5 }, BaseChoice = 5 },
-        new TranscendRecipe { Name = "파멸의 성검", Kind = SurvivorClassKind.Knight, Choices = new[] { 0, 1, 2, 4 }, BaseChoice = 4 },
+        new TranscendRecipe { Name = "종말의 화력포", Kind = SurvivorClassKind.Gunner, Choices = new[] { 0, 3, 4, 5 }, BaseChoice = 4 },
+        new TranscendRecipe { Name = "별빛 신기전", Kind = SurvivorClassKind.Archer, Choices = new[] { 0, 2, 3, 5 }, BaseChoice = 5 },
+        new TranscendRecipe { Name = "공허의 대현자", Kind = SurvivorClassKind.Mage, Choices = new[] { 0, 2, 4, 5 }, BaseChoice = 5 },
+        new TranscendRecipe { Name = "파멸의 성검", Kind = SurvivorClassKind.Knight, Choices = new[] { 0, 2, 4, 5 }, BaseChoice = 4 },
     };
 
     public string AvailableTranscendenceName() => TryGetTranscendence(out string n, out _, out _, out _) ? n : null;
@@ -185,7 +205,7 @@ public class PlayerAutoAttack : MonoBehaviour
     private bool TryGetTranscendence(out string name, out int keepSlot, out int[] matchedSlots, out TranscendRecipe matchedRecipe)
     {
         name = null; keepSlot = -1; matchedSlots = null; matchedRecipe = default;
-        if (weapons.Count < 4) return false;
+        if (IsBasicMasteryAwakened || weapons.Count < 4) return false;
         for (int r = 0; r < TranscendRecipes.Length; r++)
         {
             var rec = TranscendRecipes[r];
@@ -235,8 +255,6 @@ public class PlayerAutoAttack : MonoBehaviour
         keeper.UpgradeRank();
         keeper.Transcend(name);
         EvolutionCodex.Unlock(name);
-        for (int c = 0; c < rec.Choices.Length; c++)
-            lockedAfterTranscend.Add(rec.Kind + "_" + rec.Choices[c]);
 
         // Remove the other 3 slots in descending index order
         var toRemove = new List<int>(3);
@@ -344,7 +362,7 @@ public class PlayerAutoAttack : MonoBehaviour
         evolutionName = null;
         partnerSlot = -1;
         var w = WeaponAt(slot);
-        if (w == null || w.Rank < 5 || w.Evolved) return false;
+        if (IsBasicMasteryAwakened || w == null || w.Rank < 5 || w.Evolved) return false;
         for (int i = 0; i < weapons.Count; i++)
         {
             if (i == slot) continue;
@@ -584,7 +602,7 @@ public class PlayerAutoAttack : MonoBehaviour
 
     private void OnEnemyKilled(EnemyChase enemy)
     {
-        if (classConfigured) TotalKills++;
+        if (classConfigured) { TotalKills++; if (TotalKills >= 1000) AchievementSystem.Unlock("kills_1000"); }
     }
 
     private void EnsureProceduralAudio()
@@ -663,7 +681,7 @@ public class PlayerAutoAttack : MonoBehaviour
         TotalKills = 0;
         RunStartedAt = Time.time;
         ReplacementsRemaining = MaxReplacementsPerRun;
-        lockedAfterTranscend.Clear();
+        IsBasicMasteryAwakened = false;
         RiftRelicSystem.ResetForRun();
         ElementalResonance.ResetForRun();
         var pas = GetComponent<PassiveWeaponSystem>();
@@ -704,9 +722,10 @@ public class PlayerAutoAttack : MonoBehaviour
                 : lavaAxe ? new Color(1f, 0.34f, 0.08f)
                 : venomRapier ? new Color(0.32f, 1f, 0.42f)
                 : w.EvolutionName == "광전사의 도끼" ? new Color(1f, 0.58f, 0.22f)
+                : w.BasicMastery ? new Color(1f, 0.86f, 0.24f)
                 : w.Evolved ? new Color(0.75f, 0.45f, 1f) : new Color(0.55f, 1f, 0.72f);
             PlayerMeleeSwing.Spawn(transform, direction, reach, 360f, rolledDamage, w.SustainWindow, 0, slot, c, heal);
-            if (w.Evolved && !ruinSword)
+            if ((w.Evolved || w.BasicMastery) && !ruinSword)
                 ClassShotEffect.ShowSlashHit(transform.position + (Vector3)(direction * (reach * 0.55f)), c, 0.85f);
             if (ruinSword)
             {
@@ -796,8 +815,11 @@ public class PlayerAutoAttack : MonoBehaviour
             return;
         }
         float arc = finisher ? 360f : (w.SwordStyle == 1 ? 90f : 110f) + w.Caliber * 10f;
+        Color? slashTint = w.BasicMastery ? new Color(1f, 0.86f, 0.24f) : (Color?)null;
         PlayerMeleeSwing.Spawn(transform, direction, reach, arc,
-            finisher ? CombatNumbers.LegacyCeil(rolledDamage, 1.5f) : rolledDamage, w.SustainWindow, hitRoll.CriticalTier, slot);
+            finisher ? CombatNumbers.LegacyCeil(rolledDamage, 1.5f) : rolledDamage, w.SustainWindow, hitRoll.CriticalTier, slot, slashTint);
+        if (w.BasicMastery)
+            ClassShotEffect.ShowSlashHit(transform.position + (Vector3)(direction * (reach * 0.55f)), new Color(1f, 0.86f, 0.24f), 0.85f);
     }
 
     private void PlayMeleeSlash(bool heavy)
@@ -986,6 +1008,8 @@ public class PlayerAutoAttack : MonoBehaviour
         else
         {
             ApplyBaseProjectileArt(bullet, w);
+            if (w.BasicMastery)
+                bullet.SetVisualTier(2, new Color(1f, 0.86f, 0.24f), true);
         }
     }
 

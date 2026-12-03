@@ -285,6 +285,7 @@ public sealed class PassiveWeaponSystem : MonoBehaviour
         if (kind == PassiveWeaponKind.AegisWall && health != null) health.IncreaseShield(1);
         if (kind == PassiveWeaponKind.AstralSatellites) RebuildSatellites();
         EvolutionCodex.UnlockPassive(kind);
+        AchievementSystem.Unlock("first_passive");
         CombatFeedbackFX.PlayRelicChime();
         KnightRecoveryEffect.Show(transform, 1, $"패시브 획득: {NameOf(kind)}!");
         return true;

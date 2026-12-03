@@ -380,6 +380,7 @@ public sealed class RiftRelicSystem : MonoBehaviour
         var chosen = offered[index];
         owned.Add(chosen);
         EvolutionCodex.UnlockRelic(chosen);
+        if (owned.Count >= 3) AchievementSystem.Unlock("relic_3");
         ApplyImmediate(chosen);
         CombatFeedbackFX.PlayRelicChime();
         modal.SetActive(false);

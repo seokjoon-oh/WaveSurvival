@@ -198,12 +198,9 @@ public class GameManager : MonoBehaviour
 
 		if (pausePanel != null) pausePanel.SetActive(false);
 
-		if (resultPanel != null)
-		{
-            resultPanel.SetActive(true);
-            bool fromEndless = WaveSpawner.Active != null && WaveSpawner.Active.IsEndlessMode && WaveSpawner.Active.EndlessWave > 0;
-            LayoutResultPanel(cleared && !fromEndless, fromEndless);
-		}
+        bool fromEndless = WaveSpawner.Active != null && WaveSpawner.Active.IsEndlessMode && WaveSpawner.Active.EndlessWave > 0;
+        int endlessWaveNum = WaveSpawner.Active != null ? WaveSpawner.Active.EndlessWave : 0;
+		if (resultPanel != null) resultPanel.SetActive(false);
 
 		if (resultText != null)
 		{
@@ -217,7 +214,138 @@ public class GameManager : MonoBehaviour
             resultText.text = header + summary;
 		}
 		Time.timeScale = 0f;
+        StartCoroutine(PlayFinishBannerRoutine(cleared, fromEndless, endlessWaveNum));
 	}
+
+    private System.Collections.IEnumerator PlayFinishBannerRoutine(bool cleared, bool fromEndless, int endlessWaveNum)
+    {
+        var root = new GameObject("Rift Finish Banner", typeof(RectTransform), typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler));
+        var canvas = root.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 110;
+        var scaler = root.GetComponent<UnityEngine.UI.CanvasScaler>();
+        scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1280, 720);
+        scaler.matchWidthOrHeight = 0.5f;
+
+        var cg = root.AddComponent<CanvasGroup>();
+        cg.alpha = 0f;
+        cg.blocksRaycasts = true;
+
+        var dim = new GameObject("Dim", typeof(RectTransform));
+        dim.transform.SetParent(root.transform, false);
+        var dr = (RectTransform)dim.transform;
+        dr.anchorMin = Vector2.zero; dr.anchorMax = Vector2.one; dr.offsetMin = dr.offsetMax = Vector2.zero;
+        var dimImg = dim.AddComponent<UnityEngine.UI.Image>();
+        dimImg.color = cleared ? new Color(0.03f, 0.025f, 0.015f, 0.62f) : new Color(0.03f, 0.01f, 0.015f, 0.72f);
+
+        var band = new GameObject("Band", typeof(RectTransform));
+        band.transform.SetParent(root.transform, false);
+        var br = (RectTransform)band.transform;
+        br.anchorMin = new Vector2(0f, 0.36f); br.anchorMax = new Vector2(1f, 0.64f); br.offsetMin = br.offsetMax = Vector2.zero;
+        var bandImg = band.AddComponent<UnityEngine.UI.Image>();
+        bandImg.color = cleared ? new Color(0.08f, 0.065f, 0.03f, 0.90f) : new Color(0.07f, 0.02f, 0.03f, 0.92f);
+
+        Color accent = cleared ? new Color(1f, 0.84f, 0.36f, 0.95f) : new Color(0.88f, 0.22f, 0.20f, 0.95f);
+        RectTransform MakeLine(string name, float yAnchor)
+        {
+            var lg = new GameObject(name, typeof(RectTransform));
+            lg.transform.SetParent(band.transform, false);
+            var lr = (RectTransform)lg.transform;
+            lr.anchorMin = new Vector2(0.5f, yAnchor);
+            lr.anchorMax = new Vector2(0.5f, yAnchor);
+            lr.sizeDelta = new Vector2(0f, 3f);
+            var li = lg.AddComponent<UnityEngine.UI.Image>();
+            li.color = accent;
+            return lr;
+        }
+        var topLine = MakeLine("TopLine", 0.98f);
+        var botLine = MakeLine("BotLine", 0.02f);
+
+        var font = SurvivorUIFont.Resolve(resultText != null ? resultText.font : null);
+        var mainGo = new GameObject("MainTitle", typeof(RectTransform));
+        mainGo.transform.SetParent(band.transform, false);
+        var mr = (RectTransform)mainGo.transform;
+        mr.anchorMin = new Vector2(0.06f, 0.34f); mr.anchorMax = new Vector2(0.94f, 0.86f); mr.offsetMin = mr.offsetMax = Vector2.zero;
+        var mainTxt = mainGo.AddComponent<TextMeshProUGUI>();
+        mainTxt.font = font;
+        mainTxt.fontSize = 54;
+        mainTxt.enableAutoSizing = true; mainTxt.fontSizeMin = 28; mainTxt.fontSizeMax = 56;
+        mainTxt.alignment = TextAlignmentOptions.Center;
+        mainTxt.color = accent;
+        mainTxt.text = !cleared ? "균열에 삼켜지다" : fromEndless ? "심연의 기록" : "잿불의 군주를 쓰러뜨리다";
+        SurvivorUITheme.ApplyTextShadow(mainTxt);
+
+        var subGo = new GameObject("SubTitle", typeof(RectTransform));
+        subGo.transform.SetParent(band.transform, false);
+        var sr = (RectTransform)subGo.transform;
+        sr.anchorMin = new Vector2(0.08f, 0.10f); sr.anchorMax = new Vector2(0.92f, 0.36f); sr.offsetMin = sr.offsetMax = Vector2.zero;
+        var subTxt = subGo.AddComponent<TextMeshProUGUI>();
+        subTxt.font = font;
+        subTxt.fontSize = 18;
+        subTxt.enableAutoSizing = true; subTxt.fontSizeMin = 12; subTxt.fontSizeMax = 18;
+        subTxt.alignment = TextAlignmentOptions.Center;
+        subTxt.color = cleared ? new Color(0.92f, 0.87f, 0.75f, 0.92f) : new Color(0.80f, 0.62f, 0.62f, 0.92f);
+        subTxt.text = !cleared
+            ? (fromEndless ? $"CONSUMED IN ENDLESS WAVE {endlessWaveNum}" : "CONSUMED BY THE RIFT")
+            : (fromEndless ? $"CHRONICLE OF THE ABYSS · WAVE {endlessWaveNum}" : "LORD OF EMBERS FALLEN");
+
+        if (cleared) CombatFeedbackFX.PlayEvolutionFanfare();
+        else PlayRiftDefeatTone();
+
+        float elapsed = 0f;
+        const float duration = 1.85f;
+        while (elapsed < duration)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float p = Mathf.Clamp01(elapsed / duration);
+            float fadeIn = Mathf.Clamp01(elapsed / 0.42f);
+            float fadeOut = elapsed > 1.45f ? Mathf.Clamp01((duration - elapsed) / 0.40f) : 1f;
+            cg.alpha = fadeIn * fadeOut;
+            float lineW = Mathf.Lerp(0f, 980f, 1f - Mathf.Pow(1f - Mathf.Clamp01(elapsed / 0.75f), 3f));
+            topLine.sizeDelta = new Vector2(lineW, 3f);
+            botLine.sizeDelta = new Vector2(lineW, 3f);
+            mainTxt.characterSpacing = Mathf.Lerp(0f, 16f, p);
+            subTxt.characterSpacing = Mathf.Lerp(2f, 10f, p);
+            if (elapsed > 0.65f && (Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return)))
+                break;
+            yield return null;
+        }
+
+        Destroy(root);
+        if (resultPanel != null)
+        {
+            resultPanel.SetActive(true);
+            LayoutResultPanel(cleared && !fromEndless, fromEndless);
+        }
+    }
+
+    private void PlayRiftDefeatTone()
+    {
+        var go = new GameObject("Rift Defeat SFX");
+        var src = go.AddComponent<AudioSource>();
+        src.spatialBlend = 0f;
+        src.volume = 0.55f;
+        const int sr = 22050;
+        int samples = (int)(sr * 1.45f);
+        var data = new float[samples];
+        float phase1 = 0f, phase2 = 0f;
+        for (int i = 0; i < samples; i++)
+        {
+            float t = (float)i / sr;
+            float env = Mathf.Clamp01(t / 0.08f) * Mathf.Exp(-t * 2.2f);
+            float f1 = Mathf.Lerp(78f, 44f, t / 1.45f);
+            float f2 = Mathf.Lerp(116f, 65f, t / 1.45f);
+            phase1 += 2f * Mathf.PI * f1 / sr;
+            phase2 += 2f * Mathf.PI * f2 / sr;
+            data[i] = (Mathf.Sin(phase1) * 0.65f + Mathf.Sin(phase2) * 0.35f) * env;
+        }
+        var clip = AudioClip.Create("RiftDefeat", samples, 1, sr, false);
+        clip.SetData(data, 0);
+        src.clip = clip;
+        src.Play();
+        Destroy(go, 1.6f);
+    }
 
     private bool resultLayoutApplied;
     private UnityEngine.UI.Button endlessButton;

@@ -309,7 +309,19 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             {
                 if (Vector2.Distance(hero.FootPosition, destination) <= radius) hero.TakeDamage(HeavyDamage);
                 if (Boss) CameraFollow2D.Shake(0.11f, 0.12f);
-                if (region == 1 && (Boss || role == 'J')) BossHazardZone.Spawn(destination, radius * 0.85f, Boss ? 4.0f : 3.0f, hero);
+                if (region >= 1 && (Boss || role == 'J')) BossHazardZone.Spawn(destination, radius * 0.85f, Boss ? 4.0f : 3.0f, hero);
+                if (region >= 2 && !Boss && role == 'J')
+                {
+                    for (int k = 0; k < 4; k++)
+                        EnemyProjectile.Fire(destination, Ray(k * 90f + 45f), hero, 6.4f, ProjectileDamage);
+                }
+                if (region >= 1 && Boss)
+                {
+                    int waves = region >= 2 ? (Phase3 ? 12 : Enraged ? 10 : 8) : (Phase3 ? 10 : Enraged ? 8 : 6);
+                    float spd = region >= 2 ? (Phase3 ? 9.4f : 8.4f) : (Phase3 ? 8.6f : 7.6f);
+                    for (int k = 0; k < waves; k++)
+                        EnemyProjectile.FireWave(destination, Ray(k * 360f / waves), hero, region, spd, ProjectileDamage, region >= 2 ? 1.12f : 1.05f);
+                }
                 EndStep();
             }
             return;
@@ -324,13 +336,30 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             { dashHit = true; hero.TakeDamage(1); }
             if (clock <= 0 || Vector2.Distance(to, intended) > .02f)
             {
-                if (region == 1 && !Boss && (role == 'U' || role == 'V'))
+                if (region >= 1 && !Boss && (role == 'U' || role == 'V'))
                 {
-                    int shots = role == 'V' ? 3 : 2;
+                    int shots = region >= 2 ? 4 : (role == 'V' ? 3 : 2);
+                    float spd = region >= 2 ? 6.4f : 5.2f;
                     for (int k = 0; k < shots; k++)
                     {
-                        float deg = role == 'U' ? (k == 0 ? 90f : -90f) : Random.Range(-55f, 55f);
-                        EnemyProjectile.Fire(Pos, Ray(deg), hero, Boss && region >= 1 ? (Phase3 ? 9.2f : 8.0f) : 5.2f, ProjectileDamage);
+                        float deg = region >= 2
+                            ? (role == 'U' ? k * 90f : -45f + k * 30f)
+                            : (role == 'U' ? (k == 0 ? 90f : -90f) : Random.Range(-55f, 55f));
+                        EnemyProjectile.Fire(Pos, Ray(deg), hero, spd, ProjectileDamage);
+                    }
+                }
+                else if (region >= 1 && Boss)
+                {
+                    int waveCount = region >= 2 ? (Enraged ? 7 : 5) : (Enraged ? 5 : 3);
+                    float spread = region >= 2 ? (Enraged ? 68f : 50f) : (Enraged ? 56f : 38f);
+                    float spd = region >= 2 ? (Phase3 ? 9.8f : 8.8f) : (Phase3 ? 9.2f : 8.2f);
+                    Vector2 toHero = hero != null ? ((Vector2)hero.transform.position - Pos).normalized : aim;
+                    if (toHero.sqrMagnitude < 0.001f) toHero = Vector2.right;
+                    for (int k = 0; k < waveCount; k++)
+                    {
+                        float t = waveCount == 1 ? 0f : (k / (float)(waveCount - 1) - 0.5f) * 2f;
+                        Vector2 dir = (Vector2)(Quaternion.Euler(0f, 0f, t * spread) * (Vector3)toHero);
+                        EnemyProjectile.FireWave(Pos, dir, hero, region, spd, ProjectileDamage, region >= 2 ? 1.12f : 1.05f);
                     }
                 }
                 EndStep();
@@ -419,12 +448,12 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         if (Boss) return true;
         attacking.RemoveWhere(m => m == null || !m.isActiveAndEnabled || m.enemy == null || !m.enemy.IsAlive);
         // Allow more simultaneous attackers so waves feel active and dangerous.
-        if (attacking.Count >= (region == 1 ? 5 : 4)) return false;
+        if (attacking.Count >= (region >= 2 ? 7 : region == 1 ? 5 : 4)) return false;
         if (role == 'E')
         {
             int activeElites = 0;
             foreach (var other in attacking) if (other.role == 'E') activeElites++;
-            if (activeElites >= 2) return false;
+            if (activeElites >= (region >= 2 ? 3 : 2)) return false;
         }
         attacking.Add(this); return true;
     }
@@ -572,7 +601,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             // Sweeping cross beams rotating 15 degrees per pulse; escalates sequentially from 4 rays -> 6 rays mid-combo.
             int sixRayStart = region >= 2
                 ? (Phase3 ? 2 : Enraged ? 3 : 99)
-                : (Phase3 ? 4 : 99);
+                : (Phase3 ? 3 : Enraged ? 4 : 99);
             int rayCount = chainIndex >= sixRayStart ? 6 : 4;
             bool justExpanded = chainIndex == sixRayStart;
             dashWidth = rayCount >= 6 ? 0.44f : 0.48f;
@@ -603,7 +632,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         else if (pattern == EncounterPatterns.Kind.EmberTempest)
         {
             // Phase 3 signature: fast rotating 12-bolt ember storm + 3 targeted meteor strikes simultaneously.
-            int boltCount = 12;
+            int boltCount = region >= 2 ? (Phase3 ? 20 : 18) : region == 1 ? 16 : 12;
             float spin = chainIndex * 18f;
             for (int i = 0; i < boltCount; i++)
             {

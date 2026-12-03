@@ -173,6 +173,8 @@ public class WaveSpawner : MonoBehaviour
         _ => ""
     };
 	private float waveStartedAt;
+	private int waveStartDamageCount;
+	private int runStartDamageCount;
 	private bool isPreparing;
     private bool isCombatActive;
     public bool FinalBossIncoming { get; private set; }
@@ -320,6 +322,16 @@ public class WaveSpawner : MonoBehaviour
         isCombatActive = false;
         if (isEndlessMode && endlessWave > 0)
         {
+            if (endlessWave >= 1) AchievementSystem.Unlock("endless_w1");
+            if (endlessWave >= 3) AchievementSystem.Unlock("endless_w3");
+            if (endlessWave >= 6) AchievementSystem.Unlock("endless_w6");
+            if (endlessWave >= 10) AchievementSystem.Unlock("endless_w10");
+            if (endlessWave >= 3 && player != null)
+            {
+                var g = player.GetComponent<RiftGamble>();
+                if (g != null && g.Owned) AchievementSystem.Unlock("gamble_endless3");
+            }
+            if (PlayerHealth.DamageTakenCount == waveStartDamageCount) AchievementSystem.Unlock("no_hit_boss");
             autoStartTimer = -1f;
             GameManager.Instance.SetEndlessWave(endlessWave + 1, true);
             GameManager.Instance.ShowEndlessDecision(endlessWave);
@@ -366,12 +378,15 @@ public class WaveSpawner : MonoBehaviour
         {
             endlessWave++;
             waveStartedAt = Time.time;
+            waveStartDamageCount = PlayerHealth.DamageTakenCount;
             GameManager.Instance.SetEndlessWave(endlessWave, false);
         }
         else
         {
             currentWave++;
             waveStartedAt = Time.time;
+            waveStartDamageCount = PlayerHealth.DamageTakenCount;
+            if (regionIndex == 0 && currentWave == 1) runStartDamageCount = PlayerHealth.DamageTakenCount;
             GameManager.Instance.SetWave(currentWave, totalWaves);
         }
 		StartCoroutine(RunWave());
@@ -546,10 +561,15 @@ public class WaveSpawner : MonoBehaviour
                     player.position = new Vector3(center.x, center.y, player.position.z);
                     var hp = player.GetComponent<PlayerHealth>(); if (hp != null) hp.Heal(2);
                 }
+                AchievementSystem.Unlock("clear_stage1");
+                if (PlayerHealth.DamageTakenCount == waveStartDamageCount) AchievementSystem.Unlock("no_hit_boss");
                 if (viewCamera != null && player != null)
                     viewCamera.transform.position = new Vector3(player.position.x, player.position.y, viewCamera.transform.position.z);
                 EnterPreparation(); yield break;
             }
+            AchievementSystem.Unlock("clear_stage2");
+            if (PlayerHealth.DamageTakenCount == waveStartDamageCount) AchievementSystem.Unlock("no_hit_boss");
+            if (PlayerHealth.DamageTakenCount == runStartDamageCount) AchievementSystem.Unlock("no_hit_campaign");
             GameManager.Instance.FinishGame(true);
             yield break;
 		}
@@ -654,7 +674,11 @@ public class WaveSpawner : MonoBehaviour
                 if (kind == 'B' || kind == 'M')
                     speedScale *= regionIndex == 0 ? 1.18f : 1.28f;
                 else
+                {
                     speedScale *= regionIndex == 0 ? 1.28f : 1.40f;
+                    if (kind == 'F' || kind == 'V') speedScale *= 1.22f;
+                    else if (kind == 'D') speedScale *= 1.15f;
+                }
             }
             if (isEndlessMode)
             {

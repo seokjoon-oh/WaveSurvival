@@ -88,8 +88,8 @@ public class RecoveryPickup : MonoBehaviour
                 baseGlowColor = new Color(0.20f, 0.58f, 1.0f, 0.42f);
                 break;
             case FieldPowerupKind.Stopwatch:
-                bodyColor = new Color(0.38f, 0.96f, 1.0f, 1f);
-                baseGlowColor = new Color(0.30f, 0.90f, 1.0f, 0.42f);
+                bodyColor = new Color(1.0f, 0.88f, 0.22f, 1f);
+                baseGlowColor = new Color(1.0f, 0.82f, 0.16f, 0.46f);
                 break;
             case FieldPowerupKind.Frenzy:
                 bodyColor = new Color(0.80f, 0.36f, 1.0f, 1f);
