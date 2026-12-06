@@ -14,6 +14,7 @@ public class ClassSelectionController : MonoBehaviour
     [SerializeField] private SurvivorClassDefinition archer = SurvivorClassDefinition.ArcherDefaults();
     [SerializeField] private SurvivorClassDefinition mage = SurvivorClassDefinition.MageDefaults();
     [SerializeField] private SurvivorClassDefinition knight = SurvivorClassDefinition.KnightDefaults();
+    [SerializeField] private SurvivorClassDefinition monk = SurvivorClassDefinition.MonkDefaults();
     [Header("Optional: hide an old weapon picture, not the Player or Visual root")]
     [SerializeField] private GameObject legacyWeaponVisual;
     [SerializeField] private string selectedClass = "선택 전";
@@ -66,12 +67,14 @@ public class ClassSelectionController : MonoBehaviour
         {
             gunner=SurvivorClassDefinition.GunnerDefaults(); archer=SurvivorClassDefinition.ArcherDefaults();
             mage=SurvivorClassDefinition.MageDefaults(); knight=SurvivorClassDefinition.KnightDefaults();
+            monk=SurvivorClassDefinition.MonkDefaults();
         }
         if (gunner == null) gunner = SurvivorClassDefinition.GunnerDefaults();
         if (archer == null) archer = SurvivorClassDefinition.ArcherDefaults();
         if (mage == null) mage = SurvivorClassDefinition.MageDefaults();
         if (knight == null) knight = SurvivorClassDefinition.KnightDefaults();
-        gunner.Validate(); archer.Validate(); mage.Validate(); knight.Validate();
+        if (monk == null) monk = SurvivorClassDefinition.MonkDefaults();
+        gunner.Validate(); archer.Validate(); mage.Validate(); knight.Validate(); monk.Validate();
     }
 
     private void Update()
@@ -85,24 +88,31 @@ public class ClassSelectionController : MonoBehaviour
             return;
         }
         classLabel.gameObject.SetActive(hasSelected && !gm.IsPaused && !gm.IsChoosingUpgrade);
-        if (hasSelected) classLabel.text = selectedClass + " · 무기 " + attack.WeaponCount + "/4";
+        if (hasSelected)
+        {
+            if (attack.CurrentClass == SurvivorClassKind.Monk && MonkMartialArts.Active != null)
+                classLabel.text = MonkMartialArts.Active.IsAwakened ? "무투가 · ★극의 개방" : "무투가 · 극의 " + MonkMartialArts.Active.MaxedArtCount + "/4";
+            else
+                classLabel.text = selectedClass + " · 무기 " + attack.WeaponCount + "/4";
+        }
         if (hasSelected || !gm.IsChoosingClass || gm.IsPaused || (frontEnd != null && frontEnd.IsTitleOpen)) return;
         if (SurvivorInput.GetKeyDown(KeyCode.Alpha1)) SelectClass(0);
         else if (SurvivorInput.GetKeyDown(KeyCode.Alpha2)) SelectClass(1);
         else if (SurvivorInput.GetKeyDown(KeyCode.Alpha3)) SelectClass(2);
         else if (SurvivorInput.GetKeyDown(KeyCode.Alpha4)) SelectClass(3);
+        else if (SurvivorInput.GetKeyDown(KeyCode.Alpha5)) SelectClass(4);
     }
 
     private SurvivorClassDefinition Definition(SurvivorClassKind kind)
     {
-        return kind == SurvivorClassKind.Knight ? knight : kind == SurvivorClassKind.Archer ? archer : kind == SurvivorClassKind.Mage ? mage : gunner;
+        return kind == SurvivorClassKind.Monk ? monk : kind == SurvivorClassKind.Knight ? knight : kind == SurvivorClassKind.Archer ? archer : kind == SurvivorClassKind.Mage ? mage : gunner;
     }
 
     private void SelectClass(int index)
     {
         var gm = GameManager.Instance;
         if (!initialized || hasSelected || gm == null || gm.IsGameOver || gm.IsPaused ||
-            !gm.IsChoosingClass || (frontEnd != null && frontEnd.IsTitleOpen) || index < 0 || index > 3) return;
+            !gm.IsChoosingClass || (frontEnd != null && frontEnd.IsTitleOpen) || index < 0 || index > 4) return;
         var kind = (SurvivorClassKind)index;
         var definition = Definition(kind);
         hasSelected = true; // Prevent repeated UI events from resetting health/upgrades.
@@ -140,13 +150,13 @@ public class ClassSelectionController : MonoBehaviour
     private string Description(SurvivorClassKind kind)
     {
         var value = Definition(kind);
-        string ability = kind == SurvivorClassKind.Knight ? KnightAbility() : kind == SurvivorClassKind.Archer ? "화살 1발: 최대 2명 명중" :
+        string ability = kind == SurvivorClassKind.Monk ? "무기 드롭 없음 · 4종 무술 & 능력치 전용" : kind == SurvivorClassKind.Knight ? KnightAbility() : kind == SurvivorClassKind.Archer ? "화살 1발: 최대 2명 명중" :
             kind == SurvivorClassKind.Mage ? "경험치 +25% · 낮은 시작 체력" : "균형 잡힌 기본 능력치";
         return "<b>" + ((int)kind + 1) + ". " + SurvivorClassDefinition.ClassName(kind) + "</b>\n" +
             SurvivorClassDefinition.WeaponName(kind) + " · " + ability + "\n\n" +
             "체력 " + value.maxHealth + "  |  이동 " + value.moveSpeed.ToString("0.0") + "\n" +
             "공격력 " + CombatNumbers.FromLegacy(value.damage) + "  |  간격 " + attack.StartingInterval(kind, value).ToString("0.00") + "초\n" +
-            "사거리 " + value.attackRange.ToString("0.0") + "\n" + attack.PacingDescription(kind);
+            "사거리 " + value.attackRange.ToString("0.0") + "\n" + attack.PacingDescription(kind) + "\n" + ClassMasteryProgress.BadgeLine(kind);
     }
 
     private RectTransform Rect(string name, Transform parent, Vector2 min, Vector2 max)
@@ -195,16 +205,17 @@ public class ClassSelectionController : MonoBehaviour
         Label(Rect("Title", panel, new Vector2(0.08f, 0.86f), new Vector2(0.92f, 0.98f)),
             "이번 전투의 직업을 선택하세요", 36);
         Label(Rect("Hint", panel, new Vector2(0.08f, 0.01f), new Vector2(0.92f, 0.09f)),
-            "클릭 또는 숫자 1 / 2 / 3 / 4 · 선택 후 전투 시작\n직업은 한 판 동안 유지됩니다.", 22);
+            "클릭 또는 숫자 1 / 2 / 3 / 4 / 5 · 선택 후 전투 시작\n직업은 한 판 동안 유지됩니다.", 22);
 
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < 5; i++)
         {
             var kind = (SurvivorClassKind)i;
-            float left = 0.08f + (i % 2) * 0.44f;
-            float bottom = i < 2 ? 0.49f : 0.11f;
-            var card = Rect("Class Card " + i, panel, new Vector2(left, bottom), new Vector2(left + 0.40f, bottom + 0.35f));
+            float cardW = 0.295f;
+            float left = i < 3 ? (0.04f + i * 0.312f) : (0.195f + (i - 3) * 0.315f);
+            float bottom = i < 3 ? 0.49f : 0.11f;
+            var card = Rect("Class Card " + i, panel, new Vector2(left, bottom), new Vector2(left + cardW, bottom + 0.35f));
             var picture = card.gameObject.AddComponent<Image>();
-            Color cTint = kind == SurvivorClassKind.Knight ? new Color(0.24f, 0.20f, 0.13f) : kind == SurvivorClassKind.Archer ? new Color(0.13f, 0.22f, 0.16f) :
+            Color cTint = kind == SurvivorClassKind.Monk ? new Color(0.30f, 0.17f, 0.09f) : kind == SurvivorClassKind.Knight ? new Color(0.24f, 0.20f, 0.13f) : kind == SurvivorClassKind.Archer ? new Color(0.13f, 0.22f, 0.16f) :
                 kind == SurvivorClassKind.Mage ? new Color(0.21f, 0.13f, 0.27f) : new Color(0.14f, 0.18f, 0.24f);
             SurvivorUITheme.ApplyCard(picture, cTint);
             var button = card.gameObject.AddComponent<Button>();

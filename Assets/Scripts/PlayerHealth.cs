@@ -28,6 +28,9 @@ public class PlayerHealth : MonoBehaviour
 			case SurvivorClassKind.Knight:
 				BodyRadius = 0.28f; CapsuleBotY = -0.52f; CapsuleTopY = 0.42f; FootOffsetY = -0.55f;
 				break;
+			case SurvivorClassKind.Monk:
+				BodyRadius = 0.23f; CapsuleBotY = -0.52f; CapsuleTopY = 0.43f; FootOffsetY = -0.55f;
+				break;
 			default: // Gunner
 				BodyRadius = 0.26f; CapsuleBotY = -0.54f; CapsuleTopY = 0.40f; FootOffsetY = -0.57f;
 				break;
@@ -119,9 +122,11 @@ public class PlayerHealth : MonoBehaviour
 		if(lost>0){DamageTakenCount++; GateFeedback.Hurt(transform.position, lost); CombatFeedbackFX.ShowDamageFlash(); RiftRelicSystem.OnPlayerDamaged(this);}
         else KnightRecoveryEffect.Show(transform,absorbed,"방어");
         if (feedback != null) feedback.NotifyChange(true);
-        if(hitAudio!=null)hitAudio.Play();if(expeditionHUD!=null)expeditionHUD.Hit();
+        if(hitAudio!=null && hitAudio.enabled && hitAudio.gameObject.activeInHierarchy)hitAudio.Play();if(expeditionHUD!=null)expeditionHUD.Hit();
 
 		nextDamageTime = Time.time + invincibleDuration;
+		if (CurrentHealth > 0 && ArenaFloorVisual.Active != null && ArenaFloorVisual.Active.Region == 2)
+			PlayerFrostStatus.ApplyFrostFromDamage(this);
 
 		Debug.Log($"Player HP: {CurrentHealth}");
 

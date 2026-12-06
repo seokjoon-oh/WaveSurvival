@@ -8,7 +8,9 @@ public class EnemyProjectile : MonoBehaviour
     private static Sprite heavyBulletSprite;
     private static Sprite mossWaveSprite;
     private static Sprite flameWaveSprite;
+    private static Sprite frostWaveSprite;
     private static Sprite voidWaveSprite;
+    private bool appliesFrost;
     private PlayerHealth target;
     private Vector2 direction;
     private float speed, age;
@@ -94,9 +96,12 @@ public class EnemyProjectile : MonoBehaviour
 
     private static Sprite WaveSpriteFor(int themeRegion)
     {
-        if (themeRegion >= 2)
+        if (themeRegion >= 3)
             return voidWaveSprite != null ? voidWaveSprite
                 : (voidWaveSprite = BuildCrescentWaveSprite(new Color32(22, 6, 38, 255), new Color32(148, 56, 255, 255), new Color32(218, 128, 255, 255), new Color32(195, 250, 255, 255)));
+        if (themeRegion == 2)
+            return frostWaveSprite != null ? frostWaveSprite
+                : (frostWaveSprite = BuildCrescentWaveSprite(new Color32(8, 24, 42, 255), new Color32(52, 185, 245, 255), new Color32(142, 232, 255, 255), new Color32(238, 252, 255, 255)));
         if (themeRegion == 1)
             return flameWaveSprite != null ? flameWaveSprite
                 : (flameWaveSprite = BuildCrescentWaveSprite(new Color32(36, 8, 6, 255), new Color32(235, 58, 28, 255), new Color32(255, 148, 42, 255), new Color32(255, 245, 190, 255)));
@@ -139,6 +144,7 @@ public class EnemyProjectile : MonoBehaviour
         shot.speed = speed;
         shot.damage = damage;
         shot.extraHitRadius = 0.04f;
+        shot.appliesFrost = false;
         shot.age = 0f;
     }
 
@@ -166,6 +172,7 @@ public class EnemyProjectile : MonoBehaviour
         shot.speed = speed;
         shot.damage = damage;
         shot.extraHitRadius = 0.16f;
+        shot.appliesFrost = (themeRegion == 2);
         shot.age = 0f;
     }
 
@@ -185,7 +192,7 @@ public class EnemyProjectile : MonoBehaviour
         float along = Mathf.Clamp01(Vector2.Dot(hero - from, delta) / Mathf.Max(0.000001f, delta.sqrMagnitude));
         if (target.OverlapsBody(from + delta * along, extraHitRadius))
         {
-            target.TakeDamage(damage); Release(); return;
+            target.TakeDamage(damage); if (appliesFrost) PlayerFrostStatus.ApplyFrost(target, 1); Release(); return;
         }
         transform.position = new Vector3(to.x, to.y, transform.position.z);
         age += Time.deltaTime;

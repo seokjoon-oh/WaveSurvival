@@ -9,10 +9,14 @@ public class ExpeditionHUD : MonoBehaviour
     private PlayerHealth health;
     private PlayerAutoAttack attack;
     private PlayerExperience experience;
-    private GameObject root, content;
+    private GameObject root, content, autoWeaponObj;
     private RectTransform skillFill, xpFill;
     private Image skillImage, flash;
-    private TMP_Text title, skillLabel, xpLabel, regionBanner;
+    private static ExpeditionHUD activeHud;
+    private TMP_Text title, skillLabel, xpLabel, regionBanner, alertText;
+    private Image alertBg;
+    private float alertTime;
+    private Color alertColor = new Color(1f, 0.90f, 0.35f, 1f);
     private RectTransform frenzyBox, freezeBox, frenzyFill, freezeFill;
     private TMP_Text frenzyLabel, freezeLabel;
     private int lastFrenzyTenths = -1, lastFreezeTenths = -1;
@@ -144,25 +148,30 @@ public class ExpeditionHUD : MonoBehaviour
         {
             float left = .23f + i * .14f;
             var box = Rect("Weapon " + (i + 1), content.transform, new Vector2(left, .025f), new Vector2(left + .132f, .115f));
-            var boxImage = Paint(box, SurvivorUITheme.StonePanel); SurvivorUITheme.ApplyPanel(boxImage, SurvivorUITheme.StonePanel); boxImage.raycastTarget = true;
-            var select = box.gameObject.AddComponent<Button>(); select.targetGraphic = boxImage;
-            var nav = select.navigation; nav.mode = UnityEngine.UI.Navigation.Mode.None; select.navigation = nav;
-            int slot = i; select.onClick.AddListener(() => { if (attack.WeaponAt(slot) != null) attack.SelectRepresentative(slot); });
+            var boxImage = Paint(box, SurvivorUITheme.StonePanel); SurvivorUITheme.ApplyPanel(boxImage, SurvivorUITheme.StonePanel); boxImage.raycastTarget = false;
             weaponColors[i] = Paint(Rect("Rule", box, new Vector2(0, .96f), Vector2.one), Gold);
             var iconRect = Rect("Icon", box, new Vector2(.04f, .27f), new Vector2(.30f, .92f));
             weaponIcons[i] = Paint(iconRect, Color.white); weaponIcons[i].preserveAspect = true;
             weaponLabels[i] = Label("Name", box, new Vector2(.33f, .12f), new Vector2(.97f, .91f), 16, TextAlignmentOptions.MidlineLeft);
         }
-        var autoRect = Rect("Automatic Weapon", content.transform, new Vector2(.68f, .12f), new Vector2(.782f, .16f));
-        var autoImage = Paint(autoRect, SurvivorUITheme.ButtonIron); SurvivorUITheme.ApplyButton(autoImage, SurvivorUITheme.ButtonIron); autoImage.raycastTarget = true;
-        var autoButton = autoRect.gameObject.AddComponent<Button>(); autoButton.targetGraphic = autoImage;
-        var autoNav = autoButton.navigation; autoNav.mode = Navigation.Mode.None; autoButton.navigation = autoNav;
-        autoButton.onClick.AddListener(() => attack.SelectRepresentative(-1));
-        Label("Auto Label", autoRect, Vector2.zero, Vector2.one, 13, TextAlignmentOptions.Center).text = "무기 자동 선택";
+        autoWeaponObj = null;
         frenzyBox = BuildPowerupBar(content.transform, "Frenzy Buff", new Color(1f, .54f, .16f), out frenzyFill, out frenzyLabel);
         freezeBox = BuildPowerupBar(content.transform, "Freeze Buff", new Color(.36f, .86f, 1f), out freezeFill, out freezeLabel);
+        activeHud = this;
         regionBanner = Label("Region Banner", content.transform, new Vector2(.22f, .72f), new Vector2(.78f, .84f), 28, TextAlignmentOptions.Center);
         var shadow = regionBanner.gameObject.AddComponent<Shadow>(); shadow.effectColor = Color.black; shadow.effectDistance = new Vector2(2, -2);
+
+        var alertPanel = new GameObject("Alert Banner", typeof(RectTransform), typeof(Image));
+        alertPanel.transform.SetParent(content.transform, false);
+        var ar = alertPanel.GetComponent<RectTransform>();
+        ar.anchorMin = new Vector2(.18f, .63f); ar.anchorMax = new Vector2(.82f, .71f);
+        ar.offsetMin = ar.offsetMax = Vector2.zero;
+        alertBg = alertPanel.GetComponent<Image>();
+        alertBg.color = new Color(0.05f, 0.06f, 0.10f, 0f);
+        alertBg.raycastTarget = false;
+        alertText = Label("Alert Text", alertPanel.transform, new Vector2(.02f, .05f), new Vector2(.98f, .95f), 23, TextAlignmentOptions.Center);
+        alertText.fontStyle = FontStyles.Bold;
+        var aShadow = alertText.gameObject.AddComponent<Shadow>(); aShadow.effectColor = Color.black; aShadow.effectDistance = new Vector2(2, -2);
         flash = Paint(Rect("Damage Edge", root.transform, Vector2.zero, Vector2.one), Color.clear);
         MobileSafeArea.Attach(canvas);
     }
@@ -238,6 +247,27 @@ public class ExpeditionHUD : MonoBehaviour
             if (lastXpText != xpText) { xpLabel.text = xpText; lastXpText = xpText; }
         }
 
+        bool isMonk = attack.CurrentClass == SurvivorClassKind.Monk && MonkMartialArts.Active != null;
+        if (autoWeaponObj != null && autoWeaponObj.activeSelf == isMonk) autoWeaponObj.SetActive(!isMonk);
+        if (isMonk)
+        {
+            var m = MonkMartialArts.Active;
+            for (int i = 0; i < 4; i++)
+            {
+                var art = (MonkArtKind)i;
+                int lv = m.LevelOf(art);
+                int mKey = 800 + i;
+                if (mKey != iconKeys[i]) { iconKeys[i] = mKey; weaponIcons[i].sprite = MonkVisualFX.ArtIcon(art); }
+                weaponIcons[i].enabled = true;
+                weaponIcons[i].color = lv <= 0 ? new Color(0.45f, 0.45f, 0.48f, 0.55f) : m.IsAwakened ? new Color(1f, 0.92f, 0.42f, 1f) : Color.white;
+                string sub = lv <= 0 ? "미해금" : (lv >= MonkMartialArts.MaxArtLevel ? "Lv.12 MAX ★" : "Lv." + lv + "/12") + (i == 3 ? " · " + m.KillProgress + "/" + m.CurrentKillsRequired : "");
+                string mText = m.NameOf(art) + "\n<size=12>" + sub + "</size>";
+                if (lastWeaponTexts[i] != mText) { weaponLabels[i].text = mText; lastWeaponTexts[i] = mText; }
+                weaponColors[i].color = m.IsAwakened ? new Color(1f, .84f, .26f) : lv >= MonkMartialArts.MaxArtLevel ? Gold : lv > 0 ? new Color(.92f, .54f, .18f) : new Color(.23f, .29f, .31f);
+            }
+        }
+        else
+        {
         int repSlot = attack.RepresentativeSlot;
         bool isAuto = attack.IsRepresentativeAutomatic;
         var pas = PassiveWeaponSystem.Active;
@@ -257,23 +287,39 @@ public class ExpeditionHUD : MonoBehaviour
             }
             int evoHash = w != null && w.Evolved && !string.IsNullOrEmpty(w.EvolutionName) ? (w.EvolutionName.GetHashCode() & 0xFFFF) * 1000 : 0;
             int key = w == null ? -1 : ((int)w.Kind * 10 + w.Choice + evoHash);
-            if (w != null) weaponIcons[i].color = w.Evolved ? Color.white : w.Definition.Tint;
+            if (w != null) weaponIcons[i].color = w.Evolved ? Color.white : (w.Definition != null ? w.Definition.Tint : Color.white);
             if (key != iconKeys[i]) { iconKeys[i] = key; weaponIcons[i].sprite = w == null ? null : w.DisplaySprite; }
             weaponIcons[i].enabled = w != null;
             string wText = w == null ? "" : w.Name + "\n<size=12>" + (w.Transcendent ? "초월 · " : w.BasicMastery ? "극의 · " : w.Evolved ? "진화 · " : "") + "Lv." + w.Rank + (i == repSlot ? (isAuto ? " · 외형자동" : " · 외형고정") : "") + "</size>";
             if (lastWeaponTexts[i] != wText) { weaponLabels[i].text = wText; lastWeaponTexts[i] = wText; }
             weaponColors[i].color = w != null && i == repSlot ? Gold : new Color(.23f, .29f, .31f);
         }
+        }
 
         RefreshPowerupTimers();
 
         var arena = ArenaFloorVisual.Active;
         if (arena != null && lastRegion != arena.Region)
-        { lastRegion = arena.Region; bannerTime = 3.5f; regionBanner.text = lastRegion >= 2 ? "무한 균열 · " + arena.RegionName : (lastRegion + 1) + "지역 · " + arena.RegionName; }
+        { lastRegion = arena.Region; bannerTime = lastRegion == 2 ? 5.2f : 3.5f; regionBanner.text = lastRegion >= 3 ? "무한 균열 · " + arena.RegionName : lastRegion == 2 ? "3지역 · " + arena.RegionName + "\n<size=17><color=#AEEBFF>서리 4스택 시 빙결 · 고드름 기둥 파괴 시 서리 -1</color></size>" : (lastRegion + 1) + "지역 · " + arena.RegionName; }
         bannerTime = Mathf.Max(0, bannerTime - Time.deltaTime);
         flashTime = Mathf.Max(0, flashTime - Time.deltaTime);
         regionBanner.color = new Color(1, .88f, .65f, Mathf.Clamp01(bannerTime));
+        alertTime = Mathf.Max(0, alertTime - Time.deltaTime);
+        if (alertText != null && alertBg != null)
+        {
+            float a = Mathf.Clamp01(alertTime * 2.2f);
+            alertBg.color = new Color(0.04f, 0.05f, 0.09f, 0.72f * a);
+            alertText.color = new Color(alertColor.r, alertColor.g, alertColor.b, a);
+        }
         flash.color = new Color(1, .2f, .22f, flashTime / .45f * .12f);
+    }
+
+    public static void ShowAlert(string message, float duration = 2.6f, Color? color = null)
+    {
+        if (activeHud == null || activeHud.alertText == null) return;
+        activeHud.alertText.text = message;
+        activeHud.alertTime = Mathf.Max(0.8f, duration);
+        activeHud.alertColor = color ?? new Color(1f, 0.90f, 0.32f, 1f);
     }
 
     private void RefreshPowerupTimers()

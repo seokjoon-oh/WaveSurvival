@@ -9,7 +9,8 @@ public static class CombatStatsSummary
         var m=player.GetComponent<PlayerMovement>(); var xp=player.GetComponent<PlayerExperience>();
         if(a==null || !a.IsConfigured) return "직업 선택 후 능력치가 표시됩니다.";
         var c=a.CommonUpgrades;
-        string passive=a.CurrentClass==SurvivorClassKind.Mage?"마력 탐구: 경험치 +25%":
+        string passive=a.CurrentClass==SurvivorClassKind.Monk?(MonkMartialArts.Active!=null&&MonkMartialArts.Active.IsAwakened?"★ 극의 개방 완료!":"체술 극의: 무기 드롭 없음 · 4종 무술 Lv.12 극의 개방"):
+            a.CurrentClass==SurvivorClassKind.Mage?"마력 탐구: 경험치 +25%":
             a.CurrentClass==SurvivorClassKind.Archer?"기동형: 빠른 이동 · 낮은 체력":
             a.CurrentClass==SurvivorClassKind.Knight?"강철 갑옷: 보호막 1 (10초 비피격 시 재생)":"균형형: 표준 체력·이동 속도";
         var b=new StringBuilder();

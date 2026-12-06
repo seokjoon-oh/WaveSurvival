@@ -56,6 +56,10 @@ public static class EvolutionCodex
         new RecipeInfo("용암 전투도끼", "화염탄 발사기 + 전투 도끼", "타오르는 화염탄과 무거운 도끼가 맞부딪힐 때", SurvivorClassKind.Knight, 5),
         new RecipeInfo("독침 세검", "맹독궁 + 레이피어", "독이 스민 화살촉과 예리한 세검이 하나 될 때", SurvivorClassKind.Knight, 3),
         new RecipeInfo("비전 발도검", "카타나 + 마력 연사", "예리한 검술과 몰아치는 마력 연사가 합쳐질 때", SurvivorClassKind.Knight, 1),
+        new RecipeInfo("뇌전 쌍발총", "권총 + 속사궁", "기본 권총과 초고속 속사궁이 전격을 두를 때", SurvivorClassKind.Gunner, 0),
+        new RecipeInfo("서리 유탄포", "로켓 발사기 + 장궁", "장거리 장궁과 로켓에 혹한의 서리가 깃들 때", SurvivorClassKind.Gunner, 4),
+        new RecipeInfo("맹독 폭우궁", "활 + 산탄궁", "기본 활과 산탄궁이 맹독 화살비를 쏟아낼 때", SurvivorClassKind.Archer, 0),
+        new RecipeInfo("마검 아케인", "마법봉 + 검", "마법봉의 공허 마력과 검이 하나로 벼려질 때", SurvivorClassKind.Knight, 0),
         new RecipeInfo("종말의 화력포", "[초월] 권총+기관총+로켓+화염탄", "[총사 극의] 총사의 지정 4종 화기가 모두 Lv.6 이상 모일 때", SurvivorClassKind.Gunner, 4, true),
         new RecipeInfo("별빛 신기전", "[초월] 활+장궁+속사궁+빙결궁", "[궁수 극의] 궁수의 지정 4종 활이 모두 Lv.6 이상 모일 때", SurvivorClassKind.Archer, 5, true),
         new RecipeInfo("공허의 대현자", "[초월] 지팡이+집중마력탄+번개+성좌구체", "[마법사 극의] 마법사의 지정 4종 마법이 모두 Lv.6 이상 모일 때", SurvivorClassKind.Mage, 5, true),
@@ -187,6 +191,10 @@ public static class EvolutionCodex
             case "용암 전투도끼": return ExpeditionArt.Cell("EvolvedWeaponAtlas2", 2, 2, 1, 0, 1f);
             case "독침 세검": return ExpeditionArt.Cell("EvolvedWeaponAtlas2", 2, 2, 0, 1, 1f);
             case "비전 발도검": return ExpeditionArt.Cell("EvolvedWeaponAtlas2", 2, 2, 1, 1, 1f);
+            case "뇌전 쌍발총": return ExpeditionArt.Cell("EvolvedWeaponAtlas3", 2, 2, 0, 0, 1f);
+            case "서리 유탄포": return ExpeditionArt.Cell("EvolvedWeaponAtlas3", 2, 2, 1, 0, 1f);
+            case "맹독 폭우궁": return ExpeditionArt.Cell("EvolvedWeaponAtlas3", 2, 2, 0, 1, 1f);
+            case "마검 아케인": return ExpeditionArt.Cell("EvolvedWeaponAtlas3", 2, 2, 1, 1, 1f);
         }
         for (int i = 0; i < 16 && i < Recipes.Length; i++)
         {
@@ -265,6 +273,10 @@ public static class EvolutionCodex
             case "용암 전투도끼": return "초중량 360° 도끼 일격 · 매 타격 용암 폭발";
             case "독침 세검": return "초고속 360° 찌르기 · 맹독 확산 · 처치 회복";
             case "비전 발도검": return "사거리 ×1.35 · 초고속 마력 검기 폭발 베기";
+            case "뇌전 쌍발총": return "[번개] 초고속 2연사 · 명중 시 연쇄 번개 전이";
+            case "서리 유탄포": return "[빙결] 고관통 장거리 포격 · 착탄 시 서리 광역 폭발";
+            case "맹독 폭우궁": return "[독] 부채꼴 다중 화살 난사 · 명중 대상 중독 도트";
+            case "마검 아케인": return "[공허] 빠른 공속 · 관통 공허 마력 폭발";
             case "종말의 화력포": return "[초월] +4발 로켓 탄막 · 대형 폭발+번개 · 보스 +40%";
             case "별빛 신기전": return "[초월] +4발 관통 별빛 화살 · 서리 폭발 · 보스 +45%";
             case "공허의 대현자": return "[초월] 초대형 성좌 폭발 + 연쇄 번개 · 보스 +40%";

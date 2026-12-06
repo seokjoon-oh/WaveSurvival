@@ -11,7 +11,7 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField] private WorldBounds2D worldBounds;
     private PlayerFacing facing;
     public float BaseMoveSpeed => moveSpeed * RiftGamble.MoveScale;
-    public float MoveSpeed => BaseMoveSpeed * FieldPowerupState.MoveSpeedScale;
+    public float MoveSpeed => BaseMoveSpeed * FieldPowerupState.MoveSpeedScale * PlayerFrostStatus.MoveSpeedScale * IcePatchZone.MoveSpeedScale * EndlessHazardDirector.PlayerMoveSpeedScale * (MonkMartialArts.Active != null ? MonkMartialArts.Active.MoveSpeedScale : 1f);
 
     public void SetStartingMoveSpeed(float value)
     {

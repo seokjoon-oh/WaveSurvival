@@ -18,7 +18,7 @@ public class PlayerExperience : MonoBehaviour
     public int Level { get; private set; } = 1;
     public int CurrentExperience => (int)(experienceHundredths / 100L);
     public double CurrentExperienceExact => experienceHundredths / 100.0;
-    public int ExperienceBonusPercent => Mathf.RoundToInt((100+bonusPercent)*RiftGamble.ExperienceScale)-100;
+    public int ExperienceBonusPercent => Mathf.RoundToInt((100+bonusPercent)*RiftGamble.ExperienceScale*RiftPathChoice.ExperienceScale)-100;
     private readonly Queue<UpgradeReward> rewards=new Queue<UpgradeReward>();
     public int PendingUpgrades => rewards.Count;
     public UpgradeReward CurrentReward => rewards.Count>0?rewards.Peek():new UpgradeReward("레벨업",1);

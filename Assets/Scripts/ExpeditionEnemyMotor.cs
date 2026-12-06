@@ -138,7 +138,9 @@ public class ExpeditionEnemyMotor : MonoBehaviour
 {
     private enum State { Pursue, Tell, Dash, Leap, Backstep, Recover }
     private State state;
-    private float waddleSeed, afterimageTimer, castPopUntil, roarUntil;
+    private float waddleSeed, afterimageTimer, castPopUntil, roarUntil, blizzardStealthUntil, blizzardRevealTimer, blizzardExposedUntil;
+    private SpriteRenderer stealthRevealRing;
+    public bool IsBlizzardStealthActive => Time.time < blizzardStealthUntil && hero != null && Vector2.Distance(Pos, hero.transform.position) > 4.2f;
     private int lastPhaseTier;
     private string bossSheet;
     private float bossWorldSize = 3.5f;
@@ -189,7 +191,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         bossDir8 = 1; bossWalkTimer = 0f;
         if (Boss && string.IsNullOrEmpty(bossSheet))
         {
-            bool endLook = region >= 2;
+            bool endLook = region >= 3;
             bossSheet = ExpeditionArt.BossSheetName(region, role, endLook);
             bossWorldSize = role == 'B' ? 2.95f : 2.35f;
         }
@@ -310,17 +312,25 @@ public class ExpeditionEnemyMotor : MonoBehaviour
                 if (Vector2.Distance(hero.FootPosition, destination) <= radius) hero.TakeDamage(HeavyDamage);
                 if (Boss) CameraFollow2D.Shake(0.11f, 0.12f);
                 if (region >= 1 && (Boss || role == 'J')) BossHazardZone.Spawn(destination, radius * 0.85f, Boss ? 4.0f : 3.0f, hero);
-                if (region >= 2 && !Boss && role == 'J')
+                if (region >= 3 && !Boss && role == 'J')
                 {
                     for (int k = 0; k < 4; k++)
                         EnemyProjectile.Fire(destination, Ray(k * 90f + 45f), hero, 6.4f, ProjectileDamage);
                 }
-                if (region >= 1 && Boss)
+                if (pattern == EncounterPatterns.Kind.FrostLeap)
                 {
-                    int waves = region >= 2 ? (Phase3 ? 12 : Enraged ? 10 : 8) : (Phase3 ? 10 : Enraged ? 8 : 6);
-                    float spd = region >= 2 ? (Phase3 ? 9.4f : 8.4f) : (Phase3 ? 8.6f : 7.6f);
+                    if (Vector2.Distance(hero.FootPosition, destination) <= radius) PlayerFrostStatus.ApplyFrost(hero, 1);
+                    IcePatchZone.Spawn(destination, 1.65f, 3.4f, hero);
+                    ClassShotEffect.ShowHitSpark(destination, new Color(.55f, .94f, 1f, 1f), 1.35f);
+                    for (int k = 0; k < 6; k++)
+                        EnemyProjectile.FireWave(destination, Ray(k * 60f), hero, 2, 6.8f, 1, 0.96f);
+                }
+                else if (region >= 1 && Boss)
+                {
+                    int waves = region >= 3 ? (Phase3 ? 12 : Enraged ? 10 : 8) : (Phase3 ? 10 : Enraged ? 8 : 6);
+                    float spd = region >= 3 ? (Phase3 ? 9.4f : 8.4f) : (Phase3 ? 8.6f : 7.6f);
                     for (int k = 0; k < waves; k++)
-                        EnemyProjectile.FireWave(destination, Ray(k * 360f / waves), hero, region, spd, ProjectileDamage, region >= 2 ? 1.12f : 1.05f);
+                        EnemyProjectile.FireWave(destination, Ray(k * 360f / waves), hero, region, spd, ProjectileDamage, region >= 3 ? 1.12f : 1.05f);
                 }
                 EndStep();
             }
@@ -333,16 +343,26 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             Vector2 to = StraightMove(from, intended);
             transform.position = new Vector3(to.x, to.y, transform.position.z);
             if (!dashHit && CombatTelegraph.ContainsCapsule(hero.HitboxCenter, from, to, dashWidth))
-            { dashHit = true; hero.TakeDamage(1); }
+            {
+                dashHit = true;
+                hero.TakeDamage(1);
+                if (pattern == EncounterPatterns.Kind.IceSlideDash) PlayerFrostStatus.ApplyFrost(hero, 1);
+            }
+            if (pattern == EncounterPatterns.Kind.IceSlideDash && Vector2.Distance(to, from) > 0.05f && Random.value < Time.deltaTime * 9f)
+            {
+                IcePatchZone.Spawn(to, Boss ? 2.10f : 1.65f, 4.5f, hero);
+            }
             if (clock <= 0 || Vector2.Distance(to, intended) > .02f)
             {
+                if (pattern == EncounterPatterns.Kind.IceSlideDash)
+                    IcePatchZone.Spawn(Pos, Boss ? 2.25f : 1.75f, 4.5f, hero);
                 if (region >= 1 && !Boss && (role == 'U' || role == 'V'))
                 {
-                    int shots = region >= 2 ? 4 : (role == 'V' ? 3 : 2);
-                    float spd = region >= 2 ? 6.4f : 5.2f;
+                    int shots = region >= 3 ? 4 : (role == 'V' ? 3 : 2);
+                    float spd = region >= 3 ? 6.4f : 5.2f;
                     for (int k = 0; k < shots; k++)
                     {
-                        float deg = region >= 2
+                        float deg = region >= 3
                             ? (role == 'U' ? k * 90f : -45f + k * 30f)
                             : (role == 'U' ? (k == 0 ? 90f : -90f) : Random.Range(-55f, 55f));
                         EnemyProjectile.Fire(Pos, Ray(deg), hero, spd, ProjectileDamage);
@@ -350,16 +370,16 @@ public class ExpeditionEnemyMotor : MonoBehaviour
                 }
                 else if (region >= 1 && Boss)
                 {
-                    int waveCount = region >= 2 ? (Enraged ? 7 : 5) : (Enraged ? 5 : 3);
-                    float spread = region >= 2 ? (Enraged ? 68f : 50f) : (Enraged ? 56f : 38f);
-                    float spd = region >= 2 ? (Phase3 ? 9.8f : 8.8f) : (Phase3 ? 9.2f : 8.2f);
+                    int waveCount = region >= 3 ? (Enraged ? 7 : 5) : (Enraged ? 5 : 3);
+                    float spread = region >= 3 ? (Enraged ? 68f : 50f) : (Enraged ? 56f : 38f);
+                    float spd = region >= 3 ? (Phase3 ? 9.8f : 8.8f) : (Phase3 ? 9.2f : 8.2f);
                     Vector2 toHero = hero != null ? ((Vector2)hero.transform.position - Pos).normalized : aim;
                     if (toHero.sqrMagnitude < 0.001f) toHero = Vector2.right;
                     for (int k = 0; k < waveCount; k++)
                     {
                         float t = waveCount == 1 ? 0f : (k / (float)(waveCount - 1) - 0.5f) * 2f;
                         Vector2 dir = (Vector2)(Quaternion.Euler(0f, 0f, t * spread) * (Vector3)toHero);
-                        EnemyProjectile.FireWave(Pos, dir, hero, region, spd, ProjectileDamage, region >= 2 ? 1.12f : 1.05f);
+                        EnemyProjectile.FireWave(Pos, dir, hero, region, spd, ProjectileDamage, region >= 3 ? 1.12f : 1.05f);
                     }
                 }
                 EndStep();
@@ -408,7 +428,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
                 return;
             }
         }
-        var nextPattern = EncounterPatterns.Choose(role, region, cycle, Phase3, region >= 2);
+        var nextPattern = EncounterPatterns.Choose(role, region, cycle, Phase3, region >= 3);
         if ((Boss && distance < 2.3f) || (!Boss && distance < 1.25f))
             nextPattern = EncounterPatterns.Kind.Slash;
         else if (Boss && nextPattern == EncounterPatterns.Kind.Slash && distance > 3.3f)
@@ -448,7 +468,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         if (Boss) return true;
         attacking.RemoveWhere(m => m == null || !m.isActiveAndEnabled || m.enemy == null || !m.enemy.IsAlive);
         // Allow more simultaneous attackers so waves feel active and dangerous.
-        if (attacking.Count >= (region >= 2 ? 7 : region == 1 ? 5 : 4)) return false;
+        if (attacking.Count >= (region >= 3 ? 7 : region == 2 ? 6 : region == 1 ? 5 : 4)) return false;
         if (role == 'E')
         {
             int activeElites = 0;
@@ -487,12 +507,12 @@ public class ExpeditionEnemyMotor : MonoBehaviour
     {
         Clear(); state = State.Tell; origin = Pos; dashTrackingActive = false; innerSafeRadius = 0f;
         aim = ((Vector2)hero.transform.position - origin).normalized; if (aim.sqrMagnitude < .01f) aim = Vector2.right;
-        warning = EncounterPatterns.Warning(role, region, pattern);
+        warning = EncounterPatterns.Warning(role, region, pattern) * (region < 3 ? RiftPathChoice.WarningScale : 1f);
         if (Phase3) warning *= 0.80f; else if (Boss && Enraged) warning *= 0.88f;
         if (!Boss && pattern == EncounterPatterns.Kind.Slash && Vector2.Distance(origin, hero.transform.position) < 1.15f)
             warning = 0.45f;
         clock = warning;
-        Color color = Boss ? new Color(1, .38f, .12f) : role == 'D' ? new Color(1, .7f, .2f) : new Color(1, .55f, .32f);
+        Color color = region == 2 ? (Boss ? new Color(1f, .18f, .44f) : new Color(1f, .26f, .52f)) : Boss ? new Color(1, .38f, .12f) : role == 'D' ? new Color(1, .7f, .2f) : new Color(1, .55f, .32f);
 
         if (EncounterPatterns.IsDash(pattern))
         {
@@ -523,11 +543,12 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             dashWidth = Boss ? .58f : role == 'D' ? .46f : .40f;
             tells.Add(CombatTelegraph.WarningCapsule(origin, destination, dashWidth, color));
         }
-        else if (pattern == EncounterPatterns.Kind.Leap)
+        else if (pattern == EncounterPatterns.Kind.Leap || pattern == EncounterPatterns.Kind.FrostLeap)
         {
-            destination = StraightMove(origin, Vector2.MoveTowards(origin, hero.transform.position, Boss ? 7f : 5.5f));
-            radius = Boss ? (Enraged ? 2.15f : 1.8f) : 1.4f;
-            tells.Add(CombatTelegraph.WarningSector(destination, Vector2.right, radius, 360, new Color(.95f, .65f, .15f)));
+            destination = StraightMove(origin, Vector2.MoveTowards(origin, hero.transform.position, Boss ? 7.2f : 5.5f));
+            radius = Boss ? (Enraged ? 2.25f : 1.9f) : 1.4f;
+            Color leapCol = pattern == EncounterPatterns.Kind.FrostLeap ? new Color(1f, .18f, .44f) : new Color(.95f, .65f, .15f);
+            tells.Add(CombatTelegraph.WarningSector(destination, Vector2.right, radius, 360, leapCol));
         }
         else if (pattern == EncounterPatterns.Kind.Slash)
         {
@@ -535,6 +556,278 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             radius = Boss ? 2.75f : 1.45f;
             arc = spinSlash ? 360f : Boss ? (region == 1 ? 160f : 130f) : (region == 1 ? 120f : 95f);
             tells.Add(CombatTelegraph.WarningSector(origin, aim, radius, arc, color));
+        }
+        else if (pattern == EncounterPatterns.Kind.IcicleDrop)
+        {
+            radius = Boss ? (Enraged ? 1.50f : 1.32f) : 1.15f;
+            int count = role == 'B' ? (Enraged ? 5 : 4) : 1;
+            Vector2 centerPt = hero.transform.position;
+            centers.Add(centerPt);
+            for (int i = 1; i < count; i++)
+            {
+                Vector2 spot = centerPt + Random.insideUnitCircle * 4.5f;
+                if (TerrainCollision.IsFree(spot, 0.5f)) centers.Add(spot);
+            }
+            foreach (var c in centers) tells.Add(CombatTelegraph.WarningSector(c, Vector2.right, radius, 360f, new Color(1f, .20f, .46f)));
+        }
+        else if (pattern == EncounterPatterns.Kind.FrostWave)
+        {
+            radius = Boss ? 1.55f : 1.25f;
+            int steps = Boss ? 4 : 3;
+            for (int s = 1; s <= steps; s++)
+            {
+                float d = s * (Boss ? 2.15f : 1.85f);
+                Vector2 c = origin + aim * d;
+                if (TerrainCollision.IsFree(c, 0.4f)) centers.Add(c);
+                if (s >= 2)
+                {
+                    Vector2 left = origin + Ray(-22f) * d;
+                    Vector2 right = origin + Ray(22f) * d;
+                    if (TerrainCollision.IsFree(left, 0.4f)) centers.Add(left);
+                    if (TerrainCollision.IsFree(right, 0.4f)) centers.Add(right);
+                }
+            }
+            foreach (var c in centers) tells.Add(CombatTelegraph.WarningSector(c, Vector2.right, radius, 360f, new Color(1f, .22f, .48f)));
+        }
+        else if (pattern == EncounterPatterns.Kind.FrostRake)
+        {
+            dashWidth = 0.62f;
+            float len = Enraged ? 10.5f : 9.0f;
+            float[] angles = Enraged ? new[] { -30f, -10f, 10f, 30f } : new[] { -24f, 0f, 24f };
+            for (int i = 0; i < angles.Length; i++)
+            {
+                Vector2 dir = Ray(angles[i]);
+                Vector2 end = StraightMove(origin, origin + dir * len);
+                beamEnds.Add(end);
+                tells.Add(CombatTelegraph.WarningCapsule(origin, end, dashWidth, new Color(1f, .16f, .42f)));
+            }
+        }
+        else if (pattern == EncounterPatterns.Kind.IciclePillar)
+        {
+            radius = 1.25f;
+            int count = role == 'B' ? (Enraged ? 3 : 2) : 2;
+            Vector2 pCenter = hero.transform.position;
+            for (int i = 0; i < count; i++)
+            {
+                float ang = (i * (360f / count) + Random.Range(-30f, 30f)) * Mathf.Deg2Rad;
+                float dist = Random.Range(4.8f, 7.6f);
+                Vector2 spot = pCenter + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * dist;
+                if (ArenaFloorVisual.Active != null)
+                {
+                    spot.x = Mathf.Clamp(spot.x, ArenaFloorVisual.Active.WalkMin.x + 1.2f, ArenaFloorVisual.Active.WalkMax.x - 1.2f);
+                    spot.y = Mathf.Clamp(spot.y, ArenaFloorVisual.Active.WalkMin.y + 1.2f, ArenaFloorVisual.Active.WalkMax.y - 1.2f);
+                }
+                if (TerrainCollision.IsFree(spot, 0.7f)) centers.Add(spot);
+            }
+            if (centers.Count == 0) centers.Add(pCenter + Vector2.right * 4.5f);
+            foreach (var c in centers) tells.Add(CombatTelegraph.WarningSector(c, Vector2.right, radius, 360f, new Color(1f, .34f, .14f)));
+        }
+        else if (pattern == EncounterPatterns.Kind.FrostRing)
+        {
+            if (chainIndex % 2 == 0)
+            {
+                innerSafeRadius = 0f;
+                radius = 3.4f;
+                tells.Add(CombatTelegraph.WarningSector(origin, Vector2.right, radius, 360f, new Color(1f, .18f, .44f)));
+            }
+            else
+            {
+                innerSafeRadius = 2.7f;
+                radius = Enraged ? 7.2f : 6.4f;
+                tells.Add(CombatTelegraph.WarningSector(origin, Vector2.right, radius, 360f, new Color(1f, .16f, .38f)));
+                tells.Add(CombatTelegraph.WarningSector(origin, Vector2.right, innerSafeRadius, 360f, new Color(.20f, .92f, .55f)));
+            }
+        }
+        else if (pattern == EncounterPatterns.Kind.BlizzardMirage)
+        {
+            // Phase 2/3 Twitch-style blizzard stealth: fade out, leave ghostly afterimage, glide to flank, then ambush!
+            if (Enraged || Phase3)
+            {
+                blizzardStealthUntil = Time.time + 4.5f;
+                blizzardRevealTimer = 0f;
+                FrostWeatherFX.TriggerBlizzard(4.5f);
+                ExpeditionHUD.ShowAlert("눈보라 은신! 보스에게 가까이 붙어 발각하세요!", 3.2f, new Color(1f, 0.90f, 0.28f, 1f));
+                SpawnBlizzardAfterimage(Pos);
+                Vector2 flank = new Vector2(-aim.y, aim.x) * (Random.value < 0.5f ? 1f : -1f);
+                Vector2 dest = StraightMove(origin, (Vector2)hero.transform.position + flank * 4.2f - aim * 1.4f);
+                destination = dest;
+                centers.Add(dest);
+                tells.Add(CombatTelegraph.WarningSector(dest, Vector2.right, 3.1f, 360f, new Color(1f, .18f, .46f)));
+            }
+            else
+            {
+                // Phase 1 preview: crisp ice ring without full stealth
+                innerSafeRadius = 0f;
+                radius = 3.2f;
+                tells.Add(CombatTelegraph.WarningSector(origin, Vector2.right, radius, 360f, new Color(1f, .18f, .44f)));
+            }
+        }
+        else if (pattern == EncounterPatterns.Kind.AbsoluteZero)
+        {
+            // Outer blizzard ring (inner r < 3.6 around boss is safe!), plus 3 falling icicles outside
+            FrostWeatherFX.TriggerBlizzard(3.2f);
+            innerSafeRadius = 3.6f;
+            radius = 10.5f;
+            tells.Add(CombatTelegraph.WarningSector(origin, Vector2.right, radius, 360f, new Color(1f, .16f, .40f)));
+            tells.Add(CombatTelegraph.WarningSector(origin, Vector2.right, innerSafeRadius, 360f, new Color(.18f, .96f, .52f)));
+            for (int i = 0; i < 4; i++)
+            {
+                float ang = (i * 90f + chainIndex * 45f) * Mathf.Deg2Rad;
+                Vector2 spot = origin + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * 5.8f;
+                if (TerrainCollision.IsFree(spot, 0.5f))
+                {
+                    centers.Add(spot);
+                    tells.Add(CombatTelegraph.WarningSector(spot, Vector2.right, 1.45f, 360f, new Color(1f, .32f, .18f)));
+                }
+            }
+        }
+        else if (pattern == EncounterPatterns.Kind.IcicleDrop)
+        {
+            bool hit = false;
+            foreach (var p in centers)
+            {
+                ClassShotEffect.ShowHitSpark(p, new Color(.55f, .94f, 1f, 1f), 0.95f);
+                IcePatchZone.Spawn(p, 1.65f, 4.2f, hero);
+                for (int k = 0; k < 4; k++)
+                    EnemyProjectile.FireWave(p, Ray(k * 90f + 45f), hero, 2, 6.2f, 1, 0.88f);
+                if (!hit && Vector2.Distance(hero.FootPosition, p) <= radius)
+                {
+                    hit = true;
+                    hero.TakeDamage(Boss ? HeavyDamage : 1);
+                    PlayerFrostStatus.ApplyFrost(hero, 1);
+                }
+            }
+            if (Boss) CameraFollow2D.Shake(0.09f, 0.09f);
+        }
+        else if (pattern == EncounterPatterns.Kind.FrostWave)
+        {
+            bool hit = false;
+            for (int k = -1; k <= 1; k++)
+                EnemyProjectile.FireWave(origin + aim * 0.4f, Ray(k * 20f), hero, 2, 7.2f, 1, 0.95f);
+            foreach (var p in centers)
+            {
+                ClassShotEffect.ShowHitSpark(p, new Color(.48f, .90f, 1f, 0.95f), 0.9f);
+                if (!hit && Vector2.Distance(hero.FootPosition, p) <= radius)
+                {
+                    hit = true;
+                    hero.TakeDamage(Boss ? HeavyDamage : 1);
+                    PlayerFrostStatus.ApplyFrost(hero, 1);
+                }
+            }
+            CameraFollow2D.Shake(0.09f, 0.08f);
+        }
+        else if (pattern == EncounterPatterns.Kind.FrostRake)
+        {
+            bool hit = false;
+            for (int i = 0; i < beamEnds.Count; i++)
+            {
+                Vector2 mid = (origin + beamEnds[i]) * 0.5f;
+                Vector2 dir = (beamEnds[i] - origin).normalized;
+                ClassShotEffect.ShowHitSpark(mid, new Color(.45f, .92f, 1f, 1f), 1.15f);
+                ClassShotEffect.ShowHitSpark(beamEnds[i], new Color(.45f, .92f, 1f, 1f), 0.95f);
+                IcePatchZone.Spawn(mid, 1.85f, 4.5f, hero);
+                EnemyProjectile.FireWave(origin + dir * 0.6f, dir, hero, 2, Enraged ? 8.8f : 7.6f, ProjectileDamage, 1.08f);
+                if (role == 'B')
+                {
+                    Vector2 sideL = (Vector2)(Quaternion.Euler(0, 0, -16f) * (Vector3)dir);
+                    Vector2 sideR = (Vector2)(Quaternion.Euler(0, 0, 16f) * (Vector3)dir);
+                    EnemyProjectile.FireWave(mid, sideL, hero, 2, 7.2f, 1, 0.92f);
+                    EnemyProjectile.FireWave(mid, sideR, hero, 2, 7.2f, 1, 0.92f);
+                }
+                if (!hit && CombatTelegraph.ContainsCapsule(hero.HitboxCenter, origin, beamEnds[i], dashWidth))
+                {
+                    hit = true;
+                    hero.TakeDamage(HeavyDamage);
+                    PlayerFrostStatus.ApplyFrost(hero, 1);
+                }
+            }
+            CameraFollow2D.Shake(0.11f, 0.10f);
+        }
+        else if (pattern == EncounterPatterns.Kind.IciclePillar)
+        {
+            int pillarHp = role == 'B' ? 24000 : 14000;
+            foreach (var p in centers)
+            {
+                if (Vector2.Distance(hero.FootPosition, p) <= radius)
+                {
+                    hero.TakeDamage(1);
+                    PlayerFrostStatus.ApplyFrost(hero, 1);
+                }
+                IciclePillarHazard.Spawn(p, pillarHp, 8.0f, 5.8f, hero);
+            }
+            CameraFollow2D.Shake(0.11f, 0.10f);
+        }
+        else if (pattern == EncounterPatterns.Kind.FrostRing)
+        {
+            float dist = Vector2.Distance(hero.FootPosition, origin);
+            ClassShotEffect.ShowHitSpark(origin, new Color(.45f, .92f, 1f, 1f), 1.35f);
+            int blades = role == 'B' ? (Enraged ? 12 : 10) : 8;
+            float spin = chainIndex * 18f;
+            for (int k = 0; k < blades; k++)
+                EnemyProjectile.FireWave(origin, Ray(k * 360f / blades + spin), hero, 2, Enraged ? 8.2f : 7.0f, ProjectileDamage, 1.0f);
+            IcePatchZone.Spawn(origin, 2.2f, 4.6f, hero);
+            if (dist >= innerSafeRadius && dist <= radius)
+            {
+                hero.TakeDamage(HeavyDamage);
+                PlayerFrostStatus.ApplyFrost(hero, 1);
+            }
+            CameraFollow2D.Shake(0.12f, 0.12f);
+        }
+        else if (pattern == EncounterPatterns.Kind.BlizzardMirage)
+        {
+            if (centers.Count > 0)
+            {
+                Vector2 mid = Vector2.Lerp(origin, destination, 0.5f);
+                SpawnBlizzardAfterimage(origin);
+                SpawnBlizzardAfterimage(mid);
+                transform.position = new Vector3(destination.x, destination.y, transform.position.z);
+                ClassShotEffect.ShowHitSpark(destination, new Color(.65f, .98f, 1f, 1f), 1.55f);
+                IcePatchZone.Spawn(destination, 2.25f, 4.8f, hero);
+                for (int k = 0; k < 8; k++)
+                    EnemyProjectile.FireWave(destination, Ray(k * 45f), hero, 2, 7.6f, ProjectileDamage, 1.0f);
+                if (Vector2.Distance(hero.FootPosition, destination) <= 3.1f)
+                {
+                    hero.TakeDamage(HeavyDamage);
+                    PlayerFrostStatus.ApplyFrost(hero, 1);
+                }
+                CameraFollow2D.Shake(0.13f, 0.12f);
+            }
+            else
+            {
+                float dist = Vector2.Distance(hero.FootPosition, origin);
+                ClassShotEffect.ShowHitSpark(origin, new Color(.55f, .94f, 1f, 1f), 1.25f);
+                if (dist <= radius)
+                {
+                    hero.TakeDamage(HeavyDamage);
+                    PlayerFrostStatus.ApplyFrost(hero, 1);
+                }
+            }
+        }
+        else if (pattern == EncounterPatterns.Kind.AbsoluteZero)
+        {
+            float dist = Vector2.Distance(hero.FootPosition, origin);
+            bool hit = false;
+            if (dist >= innerSafeRadius && dist <= radius)
+            {
+                hit = true;
+                hero.TakeDamage(HeavyDamage);
+                PlayerFrostStatus.ApplyFrost(hero, 2);
+            }
+            int stormCount = Phase3 ? 14 : 10;
+            for (int k = 0; k < stormCount; k++)
+                EnemyProjectile.FireWave(origin, Ray(k * 360f / stormCount + chainIndex * 20f), hero, 2, 8.4f, ProjectileDamage, 1.05f);
+            foreach (var p in centers)
+            {
+                ClassShotEffect.ShowHitSpark(p, new Color(.65f, .98f, 1f, 1f), 1.15f);
+                IcePatchZone.Spawn(p, 2.10f, 4.8f, hero);
+                if (!hit && Vector2.Distance(hero.FootPosition, p) <= 1.45f)
+                {
+                    hit = true;
+                    hero.TakeDamage(HeavyDamage);
+                    PlayerFrostStatus.ApplyFrost(hero, 1);
+                }
+            }
+            CameraFollow2D.Shake(0.16f, 0.15f);
         }
         else if (pattern == EncounterPatterns.Kind.MeteorRain)
         {
@@ -566,16 +859,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
                 tells.Add(CombatTelegraph.Sector(origin, Vector2.right, innerSafeRadius, 360f, new Color(.35f, 1f, .65f), warning + 0.18f));
             }
         }
-        else if (pattern == EncounterPatterns.Kind.MeteorRain)
-        {
-            foreach (var p in centers)
-            {
-                if (Vector2.Distance(hero.FootPosition, p) <= radius) hero.TakeDamage(HeavyDamage);
-                BossHazardZone.Spawn(p, radius * 0.9f, 3.6f, hero);
-            }
-            CameraFollow2D.Shake(0.13f, 0.13f);
-        }
-        else if (pattern == EncounterPatterns.Kind.ShockwaveRing || pattern == EncounterPatterns.Kind.DoubleRing)
+        else if (pattern == EncounterPatterns.Kind.ShockwaveRing)
         {
             // Donut shockwave: outer ring hurts (2.3 ~ 6.2), inner circle (< 2.3) is a safe zone to reward dodging inward.
             innerSafeRadius = 2.3f;
@@ -599,7 +883,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         else if (pattern == EncounterPatterns.Kind.RotatingCrossBeam)
         {
             // Sweeping cross beams rotating 15 degrees per pulse; escalates sequentially from 4 rays -> 6 rays mid-combo.
-            int sixRayStart = region >= 2
+            int sixRayStart = region >= 3
                 ? (Phase3 ? 2 : Enraged ? 3 : 99)
                 : (Phase3 ? 3 : Enraged ? 4 : 99);
             int rayCount = chainIndex >= sixRayStart ? 6 : 4;
@@ -618,8 +902,8 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             float baseAngle = rotatingCrossBaseAngle + chainIndex * rotatingCrossStepDeg;
             float rayStep = 360f / rayCount;
             Color beamColor = rayCount >= 6
-                ? (region >= 2 ? new Color(1f, .28f, .92f) : new Color(1f, .42f, .12f))
-                : (region >= 2 ? new Color(.86f, .28f, 1f) : new Color(1f, .22f, .36f));
+                ? (region >= 3 ? new Color(1f, .28f, .92f) : new Color(1f, .42f, .12f))
+                : (region >= 3 ? new Color(.86f, .28f, 1f) : new Color(1f, .22f, .36f));
             for (int i = 0; i < rayCount; i++)
             {
                 float rad = (baseAngle + i * rayStep) * Mathf.Deg2Rad;
@@ -632,7 +916,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         else if (pattern == EncounterPatterns.Kind.EmberTempest)
         {
             // Phase 3 signature: fast rotating 12-bolt ember storm + 3 targeted meteor strikes simultaneously.
-            int boltCount = region >= 2 ? (Phase3 ? 20 : 18) : region == 1 ? 16 : 12;
+            int boltCount = region >= 3 ? (Phase3 ? 20 : 18) : region == 1 ? 16 : 12;
             float spin = chainIndex * 18f;
             for (int i = 0; i < boltCount; i++)
             {
@@ -724,14 +1008,14 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             tells.Clear();
             state = State.Dash; dashDuration = Boss ? .44f : .34f; clock = dashDuration; dashHit = false; return;
         }
-        if (pattern == EncounterPatterns.Kind.Leap)
+        if (pattern == EncounterPatterns.Kind.Leap || pattern == EncounterPatterns.Kind.FrostLeap)
         { state = State.Leap; dashDuration = .42f; clock = dashDuration; return; }
         if (pattern == EncounterPatterns.Kind.Slash)
         {
             if (CombatTelegraph.ContainsSector(hero.HitboxCenter, origin, aim, radius, arc)) hero.TakeDamage(1);
             if (Boss)
             {
-                float waveSpd = region >= 2 ? 9.0f : region == 1 ? 8.0f : 6.8f;
+                float waveSpd = region >= 3 ? 9.0f : region == 1 ? 8.0f : 6.8f;
                 float waveScale = role == 'B' ? 1.28f : 1.05f;
                 EnemyProjectile.FireWave(origin + aim * 0.45f, aim, hero, region, waveSpd, ProjectileDamage, waveScale);
                 if (Enraged || role == 'B')
@@ -741,11 +1025,20 @@ public class ExpeditionEnemyMotor : MonoBehaviour
                 }
             }
         }
-        else if (pattern == EncounterPatterns.Kind.ShockwaveRing)
+        else if (pattern == EncounterPatterns.Kind.ShockwaveRing || pattern == EncounterPatterns.Kind.DoubleRing)
         {
             float dist = Vector2.Distance(hero.FootPosition, origin);
             if (dist >= innerSafeRadius && dist <= radius) hero.TakeDamage(HeavyDamage);
             CameraFollow2D.Shake(0.12f, 0.12f);
+        }
+        else if (pattern == EncounterPatterns.Kind.MeteorRain)
+        {
+            foreach (var p in centers)
+            {
+                if (Vector2.Distance(hero.FootPosition, p) <= radius) hero.TakeDamage(HeavyDamage);
+                if (Boss) BossHazardZone.Spawn(p, radius * 0.9f, 3.6f, hero);
+            }
+            CameraFollow2D.Shake(0.13f, 0.13f);
         }
         else if (pattern == EncounterPatterns.Kind.CrossBeam || pattern == EncounterPatterns.Kind.RotatingCrossBeam)
         {
@@ -860,7 +1153,9 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             bool isDashPattern = EncounterPatterns.IsDash(pattern) || pattern == EncounterPatterns.Kind.Leap;
             bool isSlamPattern = pattern == EncounterPatterns.Kind.Slam || pattern == EncounterPatterns.Kind.StaggerSlam
                 || pattern == EncounterPatterns.Kind.MeteorRain || pattern == EncounterPatterns.Kind.ShockwaveRing
-                || pattern == EncounterPatterns.Kind.FlameZone || pattern == EncounterPatterns.Kind.DoubleRing;
+                || pattern == EncounterPatterns.Kind.FlameZone || pattern == EncounterPatterns.Kind.DoubleRing
+                || pattern == EncounterPatterns.Kind.IciclePillar || pattern == EncounterPatterns.Kind.FrostRing
+                || pattern == EncounterPatterns.Kind.FrostWave || pattern == EncounterPatterns.Kind.AbsoluteZero;
 
             if (state == State.Dash || state == State.Leap)
             {
@@ -890,6 +1185,66 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             }
             var bsp = ExpeditionArt.BossFrame(bossSheet, bossDir8, col, bossWorldSize);
             if (bsp != null && art.sprite != bsp) art.sprite = bsp;
+            if (region == 2 && role == 'B')
+            {
+                if (Time.time < blizzardStealthUntil)
+                {
+                    float distToHero = hero != null ? Vector2.Distance(Pos, hero.transform.position) : 99f;
+                    bool close = distToHero <= 4.2f;
+                    if (stealthRevealRing == null)
+                    {
+                        var rgo = new GameObject("BrokisRevealRing");
+                        stealthRevealRing = rgo.AddComponent<SpriteRenderer>();
+                        stealthRevealRing.sprite = SurvivorSprites.Ring();
+                        stealthRevealRing.sortingOrder = 12;
+                        rgo.transform.localScale = Vector3.one * (4.2f * 2f);
+                    }
+                    // Phase 157e: Hidden when far (>= 6.0) so stealth tension stays intact; fades in smoothly as hero approaches 4.2.
+                    float prox = Mathf.Clamp01((6.0f - distToHero) / 1.8f);
+                    if (prox <= 0.01f)
+                    {
+                        stealthRevealRing.gameObject.SetActive(false);
+                    }
+                    else
+                    {
+                        stealthRevealRing.gameObject.SetActive(true);
+                        stealthRevealRing.transform.position = transform.position;
+                        float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 8f);
+                        stealthRevealRing.color = close
+                            ? new Color(0.42f, 1f, 0.72f, 0.85f)
+                            : new Color(1f, 0.88f, 0.36f, prox * Mathf.Lerp(0.34f, 0.58f, pulse));
+                    }
+                    if (enemy != null) enemy.IsStealthUntargetable = !close;
+                    float targetAlpha = close ? 0.82f : 0.16f;
+                    art.color = new Color(0.70f, 0.94f, 1f, Mathf.Lerp(art.color.a, targetAlpha, Time.deltaTime * 10f));
+                    if (close)
+                    {
+                        blizzardRevealTimer += Time.deltaTime;
+                        if (blizzardRevealTimer >= 0.25f)
+                        {
+                            blizzardStealthUntil = 0f;
+                            blizzardExposedUntil = Time.time + 1.8f;
+                            if (enemy != null) { enemy.IsStealthUntargetable = false; enemy.IsStealthExposed = true; }
+                            ClassShotEffect.ShowHitSpark(Pos, new Color(1f, 0.92f, 0.48f, 1f), 1.5f);
+                            FrostWeatherFX.ClearBlizzard();
+                            ExpeditionHUD.ShowAlert("은신 발각! 보스 받는 피해 +25%", 2.2f, new Color(0.45f, 1f, 0.65f, 1f));
+                        }
+                    }
+                    else blizzardRevealTimer = Mathf.Max(0f, blizzardRevealTimer - Time.deltaTime);
+                }
+                else
+                {
+                    if (stealthRevealRing != null && stealthRevealRing.gameObject.activeSelf)
+                        stealthRevealRing.gameObject.SetActive(false);
+                    if (enemy != null)
+                    {
+                        enemy.IsStealthUntargetable = false;
+                        enemy.IsStealthExposed = Time.time < blizzardExposedUntil;
+                    }
+                    Color restCol = Time.time < blizzardExposedUntil ? new Color(1f, 0.95f, 0.72f, 1f) : Color.white;
+                    art.color = Color.Lerp(art.color, restCol, Time.deltaTime * 10f);
+                }
+            }
         }
         else
         {
@@ -941,5 +1296,35 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         foreach (var t in tells) if (t != null) t.Release();
         tells.Clear(); centers.Clear(); rays.Clear(); raySpeeds.Clear(); beamEnds.Clear();
     }
-    private void OnDisable() { attacking.Remove(this); Clear(); }
+    private void OnDisable() { attacking.Remove(this); Clear(); if (stealthRevealRing != null) { Destroy(stealthRevealRing.gameObject); stealthRevealRing = null; } }
+
+    private void SpawnBlizzardAfterimage(Vector2 at)
+    {
+        if (art == null || art.sprite == null) return;
+        var ghost = new GameObject("BlizzardMirageGhost");
+        ghost.transform.position = new Vector3(at.x, at.y, 0f);
+        ghost.transform.localScale = art.transform.lossyScale;
+        var sr = ghost.AddComponent<SpriteRenderer>();
+        sr.sprite = art.sprite;
+        sr.sortingOrder = 11;
+        sr.color = new Color(0.58f, 0.92f, 1f, 0.42f);
+        ghost.AddComponent<BlizzardMirageFade>();
+    }
+}
+
+public sealed class BlizzardMirageFade : MonoBehaviour
+{
+    private float age;
+    private SpriteRenderer sr;
+    private void Awake() { sr = GetComponent<SpriteRenderer>(); }
+    private void Update()
+    {
+        age += Time.deltaTime;
+        if (age >= 0.95f) { Destroy(gameObject); return; }
+        if (sr != null)
+        {
+            float a = Mathf.Lerp(0.42f, 0f, age / 0.95f);
+            sr.color = new Color(0.58f, 0.92f, 1f, a);
+        }
+    }
 }

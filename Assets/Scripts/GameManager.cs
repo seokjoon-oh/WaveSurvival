@@ -30,6 +30,9 @@ public class GameManager : MonoBehaviour
     public bool IsChoosingEndlessNext { get; private set; }
     private GameObject endlessModalRoot;
     private TMP_Text endlessModalText;
+    private TMP_Text endlessSafeBtnText;
+    private TMP_Text endlessRiskBtnText;
+    private EndlessHazardKind offeredRiskHazard = EndlessHazardKind.VoidMeteors;
     public void SetRiftReveal(bool active) { IsRevealingGamble = active && !IsGameOver; Time.timeScale = IsGameplayBlocked ? 0f : 1f; }
     public bool IsGameplayBlocked => RiftRelicSystem.IsOpen || IsChoosingEndlessNext || IsRevealingGamble || IsGameOver || IsPaused || IsChoosingUpgrade || IsChoosingClass || IsWaitingMobileResume;
     public bool CanResumeFromMobileTouch => IsWaitingMobileResume && !IsPaused && !IsGameOver && !IsChoosingUpgrade && !IsChoosingClass && !IsRevealingGamble && !IsChoosingEndlessNext && !RiftRelicSystem.IsOpen;
@@ -190,6 +193,8 @@ public class GameManager : MonoBehaviour
 	public void FinishGame(bool cleared)
 	{
 		if (IsGameOver) return;
+		EndlessHazardDirector.ResetAll();
+		RiftPathChoice.ClearActive();
 
 		IsGameOver = true;
 		IsPaused = false;
@@ -206,12 +211,20 @@ public class GameManager : MonoBehaviour
 		{
             string header = cleared ? "<size=140%><color=#7FFFA0><b>CLEAR!</b></color></size>" : "<size=140%><color=#F08C84><b>GAME OVER</b></color></size>";
             var attack = playerHealth != null ? playerHealth.GetComponent<PlayerAutoAttack>() : Object.FindAnyObjectByType<PlayerAutoAttack>();
-            string summary = attack != null && attack.IsConfigured ? "\n\n<size=78%>" + attack.BuildRunSummaryReport() + "</size>" : "";
+            string summary = "";
+            if (attack != null && attack.IsConfigured)
+            {
+                float elapsed = Mathf.Max(0f, Time.time - attack.RunStartedAt);
+                int mins = Mathf.FloorToInt(elapsed / 60f);
+                int secs = Mathf.FloorToInt(elapsed % 60f);
+                summary = $"\n<size=68%><color=#D8E0EC>직업: <b>{SurvivorClassDefinition.ClassName(attack.CurrentClass)}</b>  ·  생존 <b>{mins:00}:{secs:00}</b>  ·  처치 <b>{attack.TotalKills:#,0}</b>마리</color></size>";
+            }
             resultText.enableAutoSizing = true;
-            resultText.fontSizeMin = 16;
-            resultText.fontSizeMax = 28;
+            resultText.fontSizeMin = 15;
+            resultText.fontSizeMax = 30;
             resultText.alignment = TextAlignmentOptions.Center;
-            resultText.text = header + summary;
+            string epilogue = (cleared && !fromEndless) ? "\n<size=62%><color=#FFD27D>★ 봉인의 불씨를 지켜냈다 · 공허의 무한 균열 해금</color></size>" : "";
+            resultText.text = header + summary + epilogue;
 		}
 		Time.timeScale = 0f;
         StartCoroutine(PlayFinishBannerRoutine(cleared, fromEndless, endlessWaveNum));
@@ -273,7 +286,7 @@ public class GameManager : MonoBehaviour
         mainTxt.enableAutoSizing = true; mainTxt.fontSizeMin = 28; mainTxt.fontSizeMax = 56;
         mainTxt.alignment = TextAlignmentOptions.Center;
         mainTxt.color = accent;
-        mainTxt.text = !cleared ? "균열에 삼켜지다" : fromEndless ? "심연의 기록" : "잿불의 군주를 쓰러뜨리다";
+        mainTxt.text = !cleared ? "균열에 삼켜지다" : fromEndless ? "심연의 기록" : "봉인의 불씨를 지켜내다";
         SurvivorUITheme.ApplyTextShadow(mainTxt);
 
         var subGo = new GameObject("SubTitle", typeof(RectTransform));
@@ -288,7 +301,7 @@ public class GameManager : MonoBehaviour
         subTxt.color = cleared ? new Color(0.92f, 0.87f, 0.75f, 0.92f) : new Color(0.80f, 0.62f, 0.62f, 0.92f);
         subTxt.text = !cleared
             ? (fromEndless ? $"CONSUMED IN ENDLESS WAVE {endlessWaveNum}" : "CONSUMED BY THE RIFT")
-            : (fromEndless ? $"CHRONICLE OF THE ABYSS · WAVE {endlessWaveNum}" : "LORD OF EMBERS FALLEN");
+            : (fromEndless ? $"CHRONICLE OF THE ABYSS · WAVE {endlessWaveNum}" : "THE RIFT CONQUERED");
 
         if (cleared) CombatFeedbackFX.PlayEvolutionFanfare();
         else PlayRiftDefeatTone();
@@ -313,6 +326,21 @@ public class GameManager : MonoBehaviour
         }
 
         Destroy(root);
+        if (cleared && !fromEndless)
+        {
+            bool epilogueDone = false;
+            var epCanvas = new GameObject("Rift Ending Epilogue", typeof(RectTransform), typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler), typeof(UnityEngine.UI.GraphicRaycaster));
+            var c = epCanvas.GetComponent<Canvas>();
+            c.renderMode = RenderMode.ScreenSpaceOverlay;
+            c.sortingOrder = 115;
+            var sc = epCanvas.GetComponent<UnityEngine.UI.CanvasScaler>();
+            sc.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            sc.referenceResolution = new Vector2(1280, 720);
+            sc.matchWidthOrHeight = 0.5f;
+            StoryPrologueUI.ShowEnding(epCanvas.transform, font, () => epilogueDone = true);
+            while (!epilogueDone) yield return null;
+            Destroy(epCanvas);
+        }
         if (resultPanel != null)
         {
             resultPanel.SetActive(true);
@@ -348,6 +376,7 @@ public class GameManager : MonoBehaviour
     }
 
     private bool resultLayoutApplied;
+    private GameObject dpsReportPanel;
     private UnityEngine.UI.Button endlessButton;
     private GameObject rankSubmitRow;
     private TMP_InputField rankNameInput;
@@ -379,8 +408,8 @@ public class GameManager : MonoBehaviour
             if (resultText != null)
             {
                 var r = resultText.rectTransform;
-                r.anchorMin = new Vector2(0.18f, 0.43f);
-                r.anchorMax = new Vector2(0.82f, 0.91f);
+                r.anchorMin = new Vector2(0.14f, 0.79f);
+                r.anchorMax = new Vector2(0.86f, 0.95f);
                 r.offsetMin = r.offsetMax = Vector2.zero;
             }
             var go = new GameObject("Continue Endless Button", typeof(RectTransform));
@@ -416,6 +445,8 @@ public class GameManager : MonoBehaviour
             if (rTxt != null) { rTxt.font = SurvivorUIFont.Resolve(resultText != null ? resultText.font : rTxt.font); rTxt.color = Color.white; SurvivorUITheme.ApplyTextShadow(rTxt); }
         }
         if (endlessButton != null) endlessButton.gameObject.SetActive(showEndless);
+        var atkForDps = playerHealth != null ? playerHealth.GetComponent<PlayerAutoAttack>() : Object.FindAnyObjectByType<PlayerAutoAttack>();
+        dpsReportPanel = RunDpsReportUI.BuildOrRefresh(resultPanel.transform, dpsReportPanel, atkForDps, resultText != null ? resultText.font : null);
         EnsureRankSubmitUI();
         if (rankSubmitRow != null)
         {
@@ -542,12 +573,14 @@ public class GameManager : MonoBehaviour
         string nick = (rankNameInput != null && !string.IsNullOrWhiteSpace(rankNameInput.text)) ? rankNameInput.text : EndlessLeaderboard.SavedNickname;
         long totalDmg = attack != null ? attack.TotalDamageDealt : 0L;
         string buildSummary = EndlessLeaderboard.EncodeBuild(attack);
+        if (attack != null && attack.CurrentClass == SurvivorClassKind.Monk && MonkMartialArts.Active != null)
+            buildSummary = MonkMartialArts.Active.EncodeBuildSummary(buildSummary);
         string tagged = EndlessLeaderboard.FormatTaggedName(nick);
         EndlessLeaderboard.Submit(this, nick, cls, ew, secs, (ok, msg) =>
         {
             if (rankStatusLabel != null)
                 rankStatusLabel.text = ok
-                    ? $"<color=#7FFFA0>✓ {tagged} · 무한 {ew}웨이브 기록이 등록되었습니다!</color>"
+                    ? $"<color=#7FFFA0>★ {tagged} · 무한 {ew}웨이브 기록이 등록되었습니다!</color>"
                     : "<color=#F0A29B>" + msg + "</color>";
         }, totalDmg, buildSummary);
     }
@@ -559,10 +592,14 @@ public class GameManager : MonoBehaviour
         IsChoosingEndlessNext = true;
         Time.timeScale = 0f;
         int nextW = completedEndlessWave + 1;
+        offeredRiskHazard = EndlessHazardDirector.RollRiskHazard(offeredRiskHazard);
         string bossInfo = nextW >= 6 ? "보스 3마리 동시 출현" : nextW >= 3 ? "보스 2마리 동시 출현" : "공허 보스 등장";
-        endlessModalText.text = $"<size=135%><color=#FFD27D><b>무한 균열 WAVE {completedEndlessWave} 완료!</b></color></size>\n\n" +
-            $"다음 무한 웨이브(WAVE {nextW})로 계속 도전하시겠습니까?\n" +
-            $"<size=82%><color=#D8CFC0>모든 적 · 보스 체력 2배 상승 · {bossInfo}</color></size>";
+        endlessModalText.text = $"<size=132%><color=#FFD27D><b>무한 균열 WAVE {completedEndlessWave} 완료!</b></color></size>\n" +
+            $"<size=80%><color=#D8CFC0>WAVE {nextW} 예고: 모든 적·보스 체력 2배 상승 · {bossInfo}</color></size>";
+        if (endlessSafeBtnText != null)
+            endlessSafeBtnText.text = $"<b>안정 도전 · WAVE {nextW}</b>\n<size=78%>{EndlessHazardDirector.HazardSummary(EndlessHazardKind.None)}</size>";
+        if (endlessRiskBtnText != null)
+            endlessRiskBtnText.text = $"<color=#E6B8FF><b>위험 도전 · {EndlessHazardDirector.HazardTitle(offeredRiskHazard)}</b></color>\n<size=78%>{EndlessHazardDirector.HazardSummary(offeredRiskHazard)}</size>";
         endlessModalRoot.SetActive(true);
     }
 
@@ -579,26 +616,35 @@ public class GameManager : MonoBehaviour
         dim.AddComponent<UnityEngine.UI.Image>().color = new Color(0f, 0f, 0f, 0.80f);
 
         var card = new GameObject("Card", typeof(RectTransform)); card.transform.SetParent(endlessModalRoot.transform, false);
-        var cr = (RectTransform)card.transform; cr.anchorMin = new Vector2(0.24f, 0.28f); cr.anchorMax = new Vector2(0.76f, 0.72f); cr.offsetMin = cr.offsetMax = Vector2.zero;
+        var cr = (RectTransform)card.transform; cr.anchorMin = new Vector2(0.14f, 0.20f); cr.anchorMax = new Vector2(0.86f, 0.80f); cr.offsetMin = cr.offsetMax = Vector2.zero;
         var cardImg = card.AddComponent<UnityEngine.UI.Image>();
         SurvivorUITheme.ApplyCard(cardImg, SurvivorUITheme.StonePanel);
 
         var txtGo = new GameObject("Prompt", typeof(RectTransform)); txtGo.transform.SetParent(card.transform, false);
-        var tr = (RectTransform)txtGo.transform; tr.anchorMin = new Vector2(0.06f, 0.42f); tr.anchorMax = new Vector2(0.94f, 0.90f); tr.offsetMin = tr.offsetMax = Vector2.zero;
+        var tr = (RectTransform)txtGo.transform; tr.anchorMin = new Vector2(0.05f, 0.72f); tr.anchorMax = new Vector2(0.95f, 0.94f); tr.offsetMin = tr.offsetMax = Vector2.zero;
         endlessModalText = txtGo.AddComponent<TextMeshProUGUI>();
         endlessModalText.font = SurvivorUIFont.Resolve(resultText != null ? resultText.font : null);
         endlessModalText.fontSize = 22; endlessModalText.enableAutoSizing = true; endlessModalText.fontSizeMin = 15; endlessModalText.fontSizeMax = 24;
         endlessModalText.alignment = TextAlignmentOptions.Center; endlessModalText.raycastTarget = false;
         SurvivorUITheme.ApplyTextShadow(endlessModalText);
 
-        MakeEndlessBtn(card.transform, "계속 도전", new Vector2(0.52f, 0.12f), new Vector2(0.92f, 0.34f), SurvivorUITheme.ButtonGreen, () =>
+        endlessSafeBtnText = MakeEndlessBtnWithLabel(card.transform, "안정 도전", new Vector2(0.05f, 0.28f), new Vector2(0.485f, 0.69f), SurvivorUITheme.ButtonGreen, () =>
         {
             IsChoosingEndlessNext = false;
             endlessModalRoot.SetActive(false);
             Time.timeScale = 1f;
-            if (WaveSpawner.Active != null) WaveSpawner.Active.StartNextWave();
+            EndlessHazardDirector.BeginWaveHazard(EndlessHazardKind.None);
+            if (WaveSpawner.Active != null) WaveSpawner.Active.StartNextWaveFromEndlessModal();
         });
-        MakeEndlessBtn(card.transform, "여기서 종료 (정산)", new Vector2(0.08f, 0.12f), new Vector2(0.48f, 0.34f), SurvivorUITheme.ButtonCrimson, () =>
+        endlessRiskBtnText = MakeEndlessBtnWithLabel(card.transform, "위험 도전", new Vector2(0.515f, 0.28f), new Vector2(0.95f, 0.69f), SurvivorUITheme.CardGamble, () =>
+        {
+            IsChoosingEndlessNext = false;
+            endlessModalRoot.SetActive(false);
+            Time.timeScale = 1f;
+            EndlessHazardDirector.BeginWaveHazard(offeredRiskHazard);
+            if (WaveSpawner.Active != null) WaveSpawner.Active.StartNextWaveFromEndlessModal();
+        });
+        MakeEndlessBtn(card.transform, "여기서 종료 (랭킹 정산)", new Vector2(0.30f, 0.07f), new Vector2(0.70f, 0.22f), SurvivorUITheme.ButtonCrimson, () =>
         {
             IsChoosingEndlessNext = false;
             endlessModalRoot.SetActive(false);
@@ -606,6 +652,22 @@ public class GameManager : MonoBehaviour
         });
         MobileSafeArea.Attach(c);
         endlessModalRoot.SetActive(false);
+    }
+
+    private TMP_Text MakeEndlessBtnWithLabel(Transform parent, string labelText, Vector2 min, Vector2 max, Color tint, UnityEngine.Events.UnityAction onClick)
+    {
+        var go = new GameObject(labelText, typeof(RectTransform)); go.transform.SetParent(parent, false);
+        var r = (RectTransform)go.transform; r.anchorMin = min; r.anchorMax = max; r.offsetMin = r.offsetMax = Vector2.zero;
+        var img = go.AddComponent<UnityEngine.UI.Image>(); SurvivorUITheme.ApplyButton(img, tint);
+        var btn = go.AddComponent<UnityEngine.UI.Button>(); btn.targetGraphic = img; btn.onClick.AddListener(onClick);
+        var lgo = new GameObject("Label", typeof(RectTransform)); lgo.transform.SetParent(go.transform, false);
+        var lr = (RectTransform)lgo.transform; lr.anchorMin = new Vector2(0.05f, 0.06f); lr.anchorMax = new Vector2(0.95f, 0.94f); lr.offsetMin = lr.offsetMax = Vector2.zero;
+        var t = lgo.AddComponent<TextMeshProUGUI>();
+        t.font = SurvivorUIFont.Resolve(resultText != null ? resultText.font : null);
+        t.text = labelText; t.alignment = TextAlignmentOptions.Center; t.enableAutoSizing = true; t.fontSizeMin = 13; t.fontSizeMax = 20; t.raycastTarget = false;
+        t.lineSpacing = 8f;
+        SurvivorUITheme.ApplyTextShadow(t);
+        return t;
     }
 
     private void MakeEndlessBtn(Transform parent, string labelText, Vector2 min, Vector2 max, Color tint, UnityEngine.Events.UnityAction onClick)
@@ -635,6 +697,8 @@ public class GameManager : MonoBehaviour
 	public void RestartGame()
 	{
 		Time.timeScale = 1f;
+		EndlessHazardDirector.ResetAll();
+		RiftPathChoice.ClearActive();
 		ObjectPool.ClearAll();
 		SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
 	}

@@ -44,10 +44,10 @@ public static class ElementalResonance
         if (name == "빙결 화염포") return ElementTag.Fire;
         if (name == "역병 뇌전") return ElementTag.Lightning;
         if (name == "운석 포격" || name == "화염 대검" || name == "용암 전투도끼" || name == "종말의 화력포" || name == "파멸의 성검") return ElementTag.Fire;
-        if (name == "서리 낫") return ElementTag.Frost;
-        if (name == "뇌전 산탄포" || name == "폭풍 연발" || name == "별빛 신기전") return ElementTag.Lightning;
-        if (name == "영혼 수확자" || name == "독침 세검") return ElementTag.Poison;
-        if (name == "성좌 레일건" || name == "비전 폭풍봉" || name == "공허 저격포" || name == "비전 발도검" || name == "공허의 대현자") return ElementTag.Void;
+        if (name == "서리 낫" || name == "서리 유탄포" || name == "빙결 사신낫") return ElementTag.Frost;
+        if (name == "뇌전 산탄포" || name == "뇌전 쌍발총" || name == "폭풍 연발" || name == "별빛 신기전") return ElementTag.Lightning;
+        if (name == "영혼 수확자" || name == "독침 세검" || name == "맹독 폭우궁") return ElementTag.Poison;
+        if (name == "성좌 레일건" || name == "비전 폭풍봉" || name == "공허 저격포" || name == "비전 발도검" || name == "마검 아케인" || name == "공허의 대현자") return ElementTag.Void;
         if (name == "화염탄 발사기" || name == "폭렬 마법" || name == "로켓 발사기") return ElementTag.Fire;
         if (name == "빙결궁") return ElementTag.Frost;
         if (name == "연쇄 번개") return ElementTag.Lightning;
@@ -108,23 +108,9 @@ public static class ElementalResonance
         string name = w.Evolved && !string.IsNullOrEmpty(w.EvolutionName) ? w.EvolutionName : w.Name;
         if (string.IsNullOrEmpty(name)) return ElementTag.None;
 
-        // Transcendent & Evolved elemental tags
         if (name == "빙결 화염포") return Time.frameCount % 2 == 0 ? ElementTag.Fire : ElementTag.Frost;
         if (name == "역병 뇌전") return Time.frameCount % 2 == 0 ? ElementTag.Poison : ElementTag.Lightning;
-        if (name == "운석 포격" || name == "화염 대검" || name == "용암 전투도끼" || name == "종말의 화력포" || name == "파멸의 성검") return ElementTag.Fire;
-        if (name == "서리 낫") return ElementTag.Frost;
-        if (name == "뇌전 산탄포" || name == "폭풍 연발" || name == "별빛 신기전") return ElementTag.Lightning;
-        if (name == "영혼 수확자" || name == "독침 세검") return ElementTag.Poison;
-        if (name == "성좌 레일건" || name == "비전 폭풍봉" || name == "공허 저격포" || name == "비전 발도검" || name == "공허의 대현자") return ElementTag.Void;
-
-        // Base weapon elemental tags
-        if (name == "화염탄 발사기" || name == "폭렬 마법" || name == "로켓 발사기") return ElementTag.Fire;
-        if (name == "빙결궁") return ElementTag.Frost;
-        if (name == "연쇄 번개") return ElementTag.Lightning;
-        if (name == "맹독궁") return ElementTag.Poison;
-        if (name == "성좌 구체") return ElementTag.Void;
-
-        return ElementTag.None;
+        return ElementOfName(name);
     }
 
     public static int ModifyIncomingDamage(EnemyChase enemy, int damage)

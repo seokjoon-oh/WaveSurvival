@@ -10,7 +10,7 @@ public sealed class RegionMusic : MonoBehaviour
     [SerializeField] private AudioClip stageOneBattle;
     [SerializeField] private AudioClip endlessBattle;
     [SerializeField, Range(0, 1)] private float volume = .30f;
-    private readonly AudioSource[] tracks = new AudioSource[4];
+    private readonly AudioSource[] tracks = new AudioSource[9];
     private readonly List<AudioSource> replaced = new List<AudioSource>();
     private SurvivorFrontEnd frontEnd;
     private PlayerAutoAttack attack;
@@ -18,7 +18,7 @@ public sealed class RegionMusic : MonoBehaviour
     // Preserved 3-arg signature for Phase 12 validation compatibility.
     public static int SelectTrack(bool titleOpen, bool configured, int region) => SelectTrack(titleOpen, configured, region, false);
     public static int SelectTrack(bool titleOpen, bool configured, int region, bool endless)
-        => titleOpen || !configured ? 0 : endless ? 3 : region == 0 ? 1 : 2;
+        => titleOpen || !configured ? 0 : endless ? 3 : region == 0 ? 1 : region == 1 ? 2 : 4;
 
     private void Start()
     {
@@ -48,8 +48,14 @@ public sealed class RegionMusic : MonoBehaviour
             pitchedFallback = true;
         }
 
-        AudioClip[] clips = { moss, battle, ember, endlessClip };
-        for (int i = 0; i < 4; i++)
+        AudioClip frost = Resources.Load<AudioClip>("Expedition/Music/Frosthold");
+        if (frost == null) frost = ember;
+        AudioClip bossGrandin = Resources.Load<AudioClip>("Expedition/Music/BossGrandin");
+        AudioClip bossValak = Resources.Load<AudioClip>("Expedition/Music/BossValak");
+        AudioClip bossBrokis = Resources.Load<AudioClip>("Expedition/Music/BossBrokis");
+        AudioClip bossAzar = Resources.Load<AudioClip>("Expedition/Music/BossAzar");
+        AudioClip[] clips = { moss, battle, ember, endlessClip, frost, bossGrandin, bossValak, bossBrokis, bossAzar };
+        for (int i = 0; i < 9; i++)
         {
             var go = new GameObject("Managed Region Music " + i); go.transform.SetParent(transform, false);
             var source = go.AddComponent<AudioSource>(); tracks[i] = source; source.playOnAwake = false;
@@ -70,11 +76,26 @@ public sealed class RegionMusic : MonoBehaviour
         int region = ArenaFloorVisual.Active != null ? ArenaFloorVisual.Active.Region : 0;
         bool endless = WaveSpawner.Active != null && WaveSpawner.Active.IsEndlessMode;
         int selected = SelectTrack(frontEnd != null && frontEnd.IsTitleOpen, attack != null && attack.IsConfigured, region, endless);
+        if (selected != 0)
+        {
+            bool bossActive = WaveSpawner.Active != null && WaveSpawner.Active.FinalBossIncoming;
+            if (!bossActive)
+            {
+                var live = EnemyChase.Live;
+                for (int k = 0; k < live.Count; k++)
+                    if (live[k] != null && live[k].IsAlive && live[k].IsBoss) { bossActive = true; break; }
+            }
+            if (bossActive)
+            {
+                int bossIdx = endless ? 8 : region == 0 ? 5 : region == 1 ? 6 : 7;
+                if (tracks[bossIdx] != null && tracks[bossIdx].clip != null) selected = bossIdx;
+            }
+        }
         var gm = GameManager.Instance; bool ended = gm != null && gm.IsGameOver;
         bool bgmOn = CombatFeedbackFX.BgmEnabled;
         bool dim = gm != null && (gm.IsPaused || gm.IsChoosingUpgrade);
         float level = (ended || !bgmOn) ? 0f : volume * (dim ? .35f : 1f);
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < 9; i++)
         {
             var source = tracks[i]; float target = i == selected ? level : 0f;
             if (!bgmOn)
@@ -83,7 +104,7 @@ public sealed class RegionMusic : MonoBehaviour
                 if (source.isPlaying) source.Stop();
                 continue;
             }
-            if (target > 0 && !source.isPlaying && source.clip != null) source.Play();
+            if (target > 0 && !source.isPlaying && source.clip != null && source.enabled && source.gameObject.activeInHierarchy) source.Play();
             source.volume = Mathf.MoveTowards(source.volume, target, Time.unscaledDeltaTime * volume / 1.2f);
             if (target == 0 && source.volume <= 0 && source.isPlaying) source.Stop();
         }

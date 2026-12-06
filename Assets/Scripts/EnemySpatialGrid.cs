@@ -31,7 +31,7 @@ public static class EnemySpatialGrid
         for (int i = 0; i < live.Count; i++)
         {
             var e = live[i];
-            if (e == null || !e.IsAlive || !e.isActiveAndEnabled) continue;
+            if (e == null || !e.IsAlive || !e.isActiveAndEnabled || e.IsStealthUntargetable) continue;
             Vector3 p = e.transform.position;
             int cx = Mathf.FloorToInt(p.x * InvCellSize);
             int cy = Mathf.FloorToInt(p.y * InvCellSize);
@@ -60,7 +60,7 @@ public static class EnemySpatialGrid
             for (int i = 0; i < live.Count; i++)
             {
                 var e = live[i];
-                if (e == null || !e.IsAlive || !e.isActiveAndEnabled) continue;
+                if (e == null || !e.IsAlive || !e.isActiveAndEnabled || e.IsStealthUntargetable) continue;
                 Vector2 diff = (Vector2)e.transform.position - center;
                 if (diff.sqrMagnitude <= r2) results.Add(e);
             }
@@ -81,7 +81,7 @@ public static class EnemySpatialGrid
             for (int i = 0; i < bucket.Count; i++)
             {
                 var e = bucket[i];
-                if (e == null || !e.IsAlive) continue;
+                if (e == null || !e.IsAlive || e.IsStealthUntargetable) continue;
                 Vector2 diff = (Vector2)e.transform.position - center;
                 if (diff.sqrMagnitude <= sqrRadius) results.Add(e);
             }

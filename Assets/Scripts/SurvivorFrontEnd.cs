@@ -1,6 +1,9 @@
+using System;
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Networking;
 using UnityEngine.UI;
 
 [DisallowMultipleComponent]
@@ -13,6 +16,18 @@ public class SurvivorFrontEnd : MonoBehaviour
     private GameObject root, titlePanel, pausePanel, detailsPanel, weaponHUD;
     private TMP_Text weaponText, pauseStats, titleRankStatusText;
     private RectTransform titleRankRowsRoot;
+    private static readonly string[] RankTabLabels = { "전체", "총사", "궁수", "마법사", "검사", "무투가" };
+    private static bool bootIntroPlayedThisSession;
+    private int selectedRankTab;
+    private int rankFetchVersion;
+    private UnityEngine.UI.Image[] rankTabBgs;
+    private TMP_Text[] rankTabTexts;
+
+    [Serializable]
+    private class RankEntryListWrapper
+    {
+        public List<EndlessLeaderboard.Entry> items = new List<EndlessLeaderboard.Entry>();
+    }
     private TMP_InputField titleNicknameInput;
     private WeaponStatsGrid pauseWeapons;
     private TMP_FontAsset font;
@@ -56,10 +71,11 @@ public class SurvivorFrontEnd : MonoBehaviour
         BuildTitleNicknameBox(titlePanel.transform);
         Button("게임 시작", titlePanel.transform, new Vector2(0.33f, 0.36f), new Vector2(0.63f, 0.455f), StartGame);
         Button($"통합 도감 ({EvolutionCodex.TotalUnlockedCount}/{EvolutionCodex.TotalDiscoverableCount})", titlePanel.transform, new Vector2(0.33f, 0.255f), new Vector2(0.63f, 0.335f), ShowCodex);
-        Button("설정", titlePanel.transform, new Vector2(0.33f, 0.155f), new Vector2(0.47f, 0.235f), ShowSettings);
-        Button("조작법", titlePanel.transform, new Vector2(0.49f, 0.155f), new Vector2(0.63f, 0.235f), ShowControls);
+        Button("서막", titlePanel.transform, new Vector2(0.33f, 0.155f), new Vector2(0.422f, 0.235f), () => ShowPrologue(false));
+        Button("설정", titlePanel.transform, new Vector2(0.434f, 0.155f), new Vector2(0.526f, 0.235f), ShowSettings);
+        Button("조작법", titlePanel.transform, new Vector2(0.538f, 0.155f), new Vector2(0.63f, 0.235f), ShowControls);
         BuildTitleLeaderboardCard(titlePanel.transform);
-        Label("Version", titlePanel.transform, new Vector2(0.12f, 0.04f), new Vector2(0.88f, 0.11f), "이끼 낀 성채 → 잿불 지하성 → 공허의 무한 균열", 18);
+        Label("Version", titlePanel.transform, new Vector2(0.12f, 0.04f), new Vector2(0.88f, 0.11f), "이끼 낀 성채 → 잿불 지하성 → 만년설의 요새 → 공허의 무한 균열", 18);
 
         pausePanel = Panel("Pause");
         Label("Title", pausePanel.transform, new Vector2(.03f, .88f), new Vector2(.97f, .97f), "일시정지 · 현재 성장", 36);
@@ -79,12 +95,25 @@ public class SurvivorFrontEnd : MonoBehaviour
         if (GameManager.Instance != null) GameManager.Instance.ConfigurePausePanel(pausePanel);
         // Hide only old buttons explicitly wired to this manager's PauseGame.
         // The newly created button uses a runtime listener and is not matched.
-        foreach (var button in Object.FindObjectsByType<UnityEngine.UI.Button>())
+        foreach (var button in UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Button>())
             for (int i = 0; i < button.onClick.GetPersistentEventCount(); i++)
                 if (button.onClick.GetPersistentTarget(i) == GameManager.Instance &&
                     button.onClick.GetPersistentMethodName(i) == "PauseGame")
                 { button.gameObject.SetActive(false); break; }
         IsTitleOpen = true;
+        if (!bootIntroPlayedThisSession)
+        {
+            bootIntroPlayedThisSession = true;
+            if (PersistentStorage.GetString("WaveSurvival.PrologueSeen", "0") != "1")
+            {
+                PersistentStorage.SetString("WaveSurvival.PrologueSeen", "1");
+                ShowPrologue(true);
+            }
+            else
+            {
+                ShowBootLogoOnly();
+            }
+        }
     }
 
     private void StartGame()
@@ -139,6 +168,18 @@ public class SurvivorFrontEnd : MonoBehaviour
         NewDetails("직업 스킬");
         var description = Label("Skill Description", detailsPanel.transform, new Vector2(.15f, .29f), new Vector2(.85f, .70f), attack.Skills.Description, 25);
         description.alignment = TextAlignmentOptions.MidlineLeft;
+    }
+
+    private void ShowPrologue(bool withLogo = false)
+    {
+        NewDetails("서막 · 균열의 밤");
+        StoryPrologueUI.Build(detailsPanel.transform, font, CloseDetails, withLogo);
+    }
+
+    private void ShowBootLogoOnly()
+    {
+        NewDetails("균열의 밤");
+        StoryPrologueUI.ShowLogoOnly(detailsPanel.transform, font, CloseDetails);
     }
 
     private void ShowControls()
@@ -216,18 +257,41 @@ public class SurvivorFrontEnd : MonoBehaviour
         var bg = box.gameObject.AddComponent<UnityEngine.UI.Image>();
         SurvivorUITheme.ApplyPanel(bg, SurvivorUITheme.StonePanel);
 
-        var heading = Label("LB Mini Header", box, new Vector2(0.04f, 0.88f), new Vector2(0.76f, 0.975f),
+        var heading = Label("LB Mini Header", box, new Vector2(0.04f, 0.89f), new Vector2(0.76f, 0.978f),
             "<color=#FFD27D><b>무한 균열 랭킹 TOP 10</b></color>", 17);
         heading.alignment = TextAlignmentOptions.MidlineLeft;
-        Button("갱신", box, new Vector2(0.78f, 0.885f), new Vector2(0.96f, 0.97f), RefreshTitleLeaderboard);
+        Button("갱신", box, new Vector2(0.78f, 0.895f), new Vector2(0.96f, 0.972f), RefreshTitleLeaderboard);
 
-        titleRankStatusText = Label("LB Status", box, new Vector2(0.04f, 0.815f), new Vector2(0.96f, 0.875f),
-            "<color=#C8C0B4>랭킹 불러오는 중...</color>", 12);
+        // Class filter tabs: 전체 | 총사 | 궁수 | 마법사 | 검사
+        var tabBar = Rect("LB Filter Tabs", box, new Vector2(0.03f, 0.812f), new Vector2(0.97f, 0.882f));
+        rankTabBgs = new UnityEngine.UI.Image[RankTabLabels.Length];
+        rankTabTexts = new TMP_Text[RankTabLabels.Length];
+        float tabW = 1f / RankTabLabels.Length;
+        for (int i = 0; i < RankTabLabels.Length; i++)
+        {
+            int tabIdx = i;
+            var tRect = Rect("RankTab_" + i, tabBar, new Vector2(i * tabW + 0.006f, 0.04f), new Vector2((i + 1) * tabW - 0.006f, 0.96f));
+            var tBg = Image(tRect, new Color(0.10f, 0.12f, 0.16f, 0.90f), true);
+            var tOl = tRect.gameObject.AddComponent<Outline>();
+            tOl.effectColor = new Color(0.45f, 0.39f, 0.25f, 0.70f);
+            tOl.effectDistance = new Vector2(1, -1);
+            var tBtn = tRect.gameObject.AddComponent<Button>();
+            tBtn.targetGraphic = tBg;
+            var nav = tBtn.navigation; nav.mode = Navigation.Mode.None; tBtn.navigation = nav;
+            tBtn.onClick.AddListener(() => SelectRankTab(tabIdx));
+            var tLbl = AddCellLabel(tRect, Vector2.zero, Vector2.one, RankTabLabels[i], 12, TextAlignmentOptions.Center, 9);
+            rankTabBgs[i] = tBg;
+            rankTabTexts[i] = tLbl;
+        }
+        UpdateRankTabVisuals();
+
+        titleRankStatusText = Label("LB Status", box, new Vector2(0.04f, 0.750f), new Vector2(0.96f, 0.805f),
+            "<color=#C8C0B4>랭킹 불러오는 중...</color>", 11);
         titleRankStatusText.alignment = TextAlignmentOptions.MidlineLeft;
-        titleRankStatusText.fontSizeMin = 9;
+        titleRankStatusText.fontSizeMin = 8;
 
         // Column headers
-        var colHeader = Rect("LB Col Header", box, new Vector2(0.03f, 0.745f), new Vector2(0.97f, 0.81f));
+        var colHeader = Rect("LB Col Header", box, new Vector2(0.03f, 0.685f), new Vector2(0.97f, 0.745f));
         AddCellLabel(colHeader, new Vector2(0.00f, 0f), new Vector2(0.10f, 1f), "<color=#D8CFC0><b>순위</b></color>", 12, TextAlignmentOptions.MidlineLeft);
         AddCellLabel(colHeader, new Vector2(0.10f, 0f), new Vector2(0.41f, 1f), "<color=#D8CFC0><b>닉네임</b></color>", 12, TextAlignmentOptions.MidlineLeft);
         AddCellLabel(colHeader, new Vector2(0.41f, 0f), new Vector2(0.53f, 1f), "<color=#D8CFC0><b>직업</b></color>", 12, TextAlignmentOptions.Center);
@@ -235,27 +299,134 @@ public class SurvivorFrontEnd : MonoBehaviour
         AddCellLabel(colHeader, new Vector2(0.68f, 0f), new Vector2(0.86f, 1f), "<color=#D8CFC0><b>총 딜량</b></color>", 12, TextAlignmentOptions.MidlineRight);
         AddCellLabel(colHeader, new Vector2(0.87f, 0f), new Vector2(1.00f, 1f), "<color=#D8CFC0><b>빌드</b></color>", 11, TextAlignmentOptions.Center);
 
-        titleRankRowsRoot = Rect("LB Rows Root", box, new Vector2(0.03f, 0.03f), new Vector2(0.97f, 0.74f));
+        titleRankRowsRoot = Rect("LB Rows Root", box, new Vector2(0.03f, 0.025f), new Vector2(0.97f, 0.680f));
         RefreshTitleLeaderboard();
+    }
+
+    private void SelectRankTab(int idx)
+    {
+        idx = Mathf.Clamp(idx, 0, RankTabLabels.Length - 1);
+        if (selectedRankTab == idx) return;
+        selectedRankTab = idx;
+        UpdateRankTabVisuals();
+        RefreshTitleLeaderboard();
+    }
+
+    private void UpdateRankTabVisuals()
+    {
+        if (rankTabBgs == null || rankTabTexts == null) return;
+        for (int i = 0; i < rankTabBgs.Length; i++)
+        {
+            bool active = i == selectedRankTab;
+            if (rankTabBgs[i] != null)
+                rankTabBgs[i].color = active ? new Color(0.28f, 0.22f, 0.11f, 0.98f) : new Color(0.10f, 0.12f, 0.16f, 0.85f);
+            if (rankTabTexts[i] != null)
+                rankTabTexts[i].text = active ? $"<color=#FFD27D><b>{RankTabLabels[i]}</b></color>" : $"<color=#B8B0A4>{RankTabLabels[i]}</color>";
+        }
+    }
+
+    private void FetchFilteredTop(string classFilter, Action<List<EndlessLeaderboard.Entry>, bool> onDone)
+    {
+        if (string.IsNullOrEmpty(classFilter))
+        {
+            EndlessLeaderboard.FetchTop(this, onDone);
+            return;
+        }
+        if (!EndlessLeaderboard.IsOnlineConfigured)
+        {
+            onDone?.Invoke(FilterLocalByClass(classFilter), false);
+            return;
+        }
+        StartCoroutine(FetchClassTopRoutine(classFilter, onDone));
+    }
+
+    private static List<EndlessLeaderboard.Entry> FilterLocalByClass(string classFilter)
+    {
+        var all = EndlessLeaderboard.LoadLocal();
+        var filtered = new List<EndlessLeaderboard.Entry>();
+        for (int i = 0; i < all.Count; i++)
+            if (all[i] != null && (all[i].class_name == classFilter || (classFilter == "무투가" && all[i].class_name == "무도가"))) filtered.Add(all[i]);
+        return filtered;
+    }
+
+    private IEnumerator FetchClassTopRoutine(string classFilter, Action<List<EndlessLeaderboard.Entry>, bool> onDone)
+    {
+        string baseUrl = EndlessLeaderboard.SupabaseUrl.TrimEnd('/') + "/rest/v1/endless_leaderboard";
+        string eqFilter = classFilter == "무투가" ? "&class_name=in.(" + UnityWebRequest.EscapeURL("무투가") + "," + UnityWebRequest.EscapeURL("무도가") + ")" : "&class_name=eq." + UnityWebRequest.EscapeURL(classFilter);
+        string url = baseUrl + "?select=player_name,class_name,endless_wave,total_damage,survival_seconds,build_summary" + eqFilter + "&order=endless_wave.desc,total_damage.desc&limit=10";
+        using (var req = BuildClassGetRequest(url))
+        {
+            yield return req.SendWebRequest();
+            if (req.result == UnityWebRequest.Result.Success && TryParseRankEntries(req.downloadHandler.text, out var list))
+            {
+                onDone?.Invoke(list, true);
+                yield break;
+            }
+            if (req.responseCode == 400)
+            {
+                string legacyUrl = baseUrl + "?select=player_name,class_name,endless_wave,total_damage,survival_seconds" + eqFilter + "&order=endless_wave.desc,total_damage.desc&limit=10";
+                using (var retry = BuildClassGetRequest(legacyUrl))
+                {
+                    yield return retry.SendWebRequest();
+                    if (retry.result == UnityWebRequest.Result.Success && TryParseRankEntries(retry.downloadHandler.text, out var legacyList))
+                    {
+                        onDone?.Invoke(legacyList, true);
+                        yield break;
+                    }
+                }
+            }
+        }
+        onDone?.Invoke(FilterLocalByClass(classFilter), false);
+    }
+
+    private static UnityWebRequest BuildClassGetRequest(string url)
+    {
+        var req = UnityWebRequest.Get(url);
+        req.SetRequestHeader("apikey", EndlessLeaderboard.SupabaseAnonKey);
+        if (EndlessLeaderboard.SupabaseAnonKey.StartsWith("eyJ"))
+            req.SetRequestHeader("Authorization", "Bearer " + EndlessLeaderboard.SupabaseAnonKey);
+        req.timeout = 8;
+        return req;
+    }
+
+    private static bool TryParseRankEntries(string rawJson, out List<EndlessLeaderboard.Entry> list)
+    {
+        list = null;
+        if (string.IsNullOrWhiteSpace(rawJson)) return false;
+        try
+        {
+            var wrap = JsonUtility.FromJson<RankEntryListWrapper>("{\"items\":" + rawJson + "}");
+            if (wrap != null && wrap.items != null) { list = wrap.items; return true; }
+        }
+        catch { }
+        return false;
     }
 
     private void RefreshTitleLeaderboard()
     {
         if (titleRankRowsRoot == null) return;
-        EndlessLeaderboard.FetchTop(this, (entries, isOnline) =>
+        int myVersion = ++rankFetchVersion;
+        string classFilter = selectedRankTab == 0 ? "" : RankTabLabels[selectedRankTab];
+        if (titleRankStatusText != null)
+            titleRankStatusText.text = $"<color=#C8C0B4>{(string.IsNullOrEmpty(classFilter) ? "전체" : classFilter)} 랭킹 불러오는 중...</color>";
+
+        FetchFilteredTop(classFilter, (entries, isOnline) =>
         {
-            if (titleRankRowsRoot == null) return;
+            if (titleRankRowsRoot == null || myVersion != rankFetchVersion) return;
             for (int c = titleRankRowsRoot.childCount - 1; c >= 0; c--)
                 Destroy(titleRankRowsRoot.GetChild(c).gameObject);
 
             string tag = isOnline ? "<color=#7FFFA0>● 온라인</color>" : "<color=#FFD27D>● 로컬</color>";
+            string scope = string.IsNullOrEmpty(classFilter) ? "전체" : classFilter;
             if (titleRankStatusText != null)
-                titleRankStatusText.text = $"{tag}  <color=#B8B0A4>2지역 클리어 후 무한 균열 진입 시 랭킹 등록 · [상세]로 빌드 확인</color>";
+                titleRankStatusText.text = $"{tag} · <color=#FFD27D>{scope}</color>  <color=#B8B0A4>3지역 클리어 후 무한 균열 등록 · [상세]로 빌드 확인</color>";
 
             if (entries == null || entries.Count == 0)
             {
-                var empty = Label("Empty", titleRankRowsRoot, Vector2.zero, Vector2.one,
-                    "<color=#C8C0B4>아직 등록된 기록이 없습니다.\n무한 균열 첫 기록에 도전해 보세요!</color>", 14);
+                string emptyMsg = string.IsNullOrEmpty(classFilter)
+                    ? "<color=#C8C0B4>아직 등록된 기록이 없습니다.\n무한 균열 첫 기록에 도전해 보세요!</color>"
+                    : $"<color=#C8C0B4>아직 {classFilter} 기록이 없습니다.\n{classFilter} 첫 1위에 도전해 보세요!</color>";
+                var empty = Label("Empty", titleRankRowsRoot, Vector2.zero, Vector2.one, emptyMsg, 14);
                 empty.alignment = TextAlignmentOptions.Center;
                 return;
             }
@@ -278,7 +449,7 @@ public class SurvivorFrontEnd : MonoBehaviour
 
                 string col = i == 0 ? "#FFD27D" : i == 1 ? "#DCE6F2" : i == 2 ? "#E5A572" : "#F2E8D5";
                 string nick = string.IsNullOrEmpty(entry.player_name) ? "모험가" : entry.player_name;
-                string cls = string.IsNullOrEmpty(entry.class_name) ? "-" : entry.class_name;
+                string cls = string.IsNullOrEmpty(entry.class_name) ? "-" : (entry.class_name == "무도가" ? "무투가" : entry.class_name);
 
                 AddCellLabel(rowRect, new Vector2(0.00f, 0f), new Vector2(0.10f, 1f), $"<color={col}><b>#{rank}</b></color>", 12, TextAlignmentOptions.MidlineLeft);
                 var nickLbl = AddCellLabel(rowRect, new Vector2(0.10f, 0f), new Vector2(0.41f, 1f), $"<color={col}>{nick}</color>", 12, TextAlignmentOptions.MidlineLeft, 10);
@@ -303,7 +474,7 @@ public class SurvivorFrontEnd : MonoBehaviour
     {
         if (entry == null) return;
         string nick = string.IsNullOrEmpty(entry.player_name) ? "모험가" : entry.player_name;
-        string cls = string.IsNullOrEmpty(entry.class_name) ? "-" : entry.class_name;
+        string cls = string.IsNullOrEmpty(entry.class_name) ? "-" : (entry.class_name == "무도가" ? "무투가" : entry.class_name);
         NewDetails($"#{rank}  {nick}  ·  {cls}");
 
         var box = Rect("LB Detail Box", detailsPanel.transform, new Vector2(0.11f, 0.25f), new Vector2(0.89f, 0.72f));
@@ -342,8 +513,9 @@ public class SurvivorFrontEnd : MonoBehaviour
 
         float secTop = hasStats ? 0.69f : 0.79f;
         float secBot = hasStats ? 0.61f : 0.71f;
+        bool isMonkEntry = entry.class_name == "무투가" || entry.class_name == "무도가";
         var secTitle = Label("Build Header", box, new Vector2(0.035f, secBot), new Vector2(0.965f, secTop),
-            "<color=#D8CFC0><b>최종 장착 무기 (4칸)</b></color>", 16);
+            isMonkEntry ? "<color=#FFD27D><b>최종 수련 무술 (4종)</b></color>" : "<color=#D8CFC0><b>최종 장착 무기 (4칸)</b></color>", 16);
         secTitle.alignment = TextAlignmentOptions.MidlineLeft;
 
         var slots = EndlessLeaderboard.DecodeBuild(entry.build_summary);
@@ -398,6 +570,12 @@ public class SurvivorFrontEnd : MonoBehaviour
             {
                 sp = PassiveWeaponSystem.IconSprite;
                 tint = PassiveWeaponSystem.ColorOf(s.PassiveKind);
+            }
+            else if (s.WeaponKind == SurvivorClassKind.Monk || isMonkEntry)
+            {
+                int artIdx = Mathf.Clamp(s.WeaponChoice, 0, 3);
+                sp = MonkVisualFX.ArtIcon((MonkArtKind)artIdx);
+                tint = s.Tier == 'T' ? new Color(1f, 0.92f, 0.42f, 1f) : Color.white;
             }
             else
             {
@@ -497,7 +675,7 @@ public class SurvivorFrontEnd : MonoBehaviour
             { CombatFeedbackFX.ShowHitbox = !CombatFeedbackFX.ShowHitbox; ShowSettings(); });
         Button("투사체 투명도: " + CombatFeedbackFX.EffectOpacityLabel, detailsPanel.transform,
             new Vector2(.24f, .315f), new Vector2(.76f, .385f), () =>
-            { CombatFeedbackFX.EffectOpacityStep = (CombatFeedbackFX.EffectOpacityStep + 1) % 3; ShowSettings(); });
+            { CombatFeedbackFX.EffectOpacityStep = (CombatFeedbackFX.EffectOpacityStep + 1) % 4; ShowSettings(); });
         Label("Settings Hint", detailsPanel.transform, new Vector2(.1f, .25f), new Vector2(.9f, .305f),
             "음량·조이스틱·히트박스·투사체 투명도 설정은 다음 실행에도 자동 저장됩니다.", 17);
     }

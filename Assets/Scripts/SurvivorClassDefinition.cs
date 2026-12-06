@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-public enum SurvivorClassKind { Gunner = 0, Archer = 1, Mage = 2, Knight = 3 }
+public enum SurvivorClassKind { Gunner = 0, Archer = 1, Mage = 2, Knight = 3, Monk = 4 }
 
 [Serializable]
 public class SurvivorClassDefinition
@@ -25,7 +25,7 @@ public class SurvivorClassDefinition
 
     public static SurvivorClassDefinition GunnerDefaults() => new SurvivorClassDefinition
     {
-        maxHealth = 5, moveSpeed = 5f, damage = 1,
+        maxHealth = 4, moveSpeed = 5f, damage = 1,
         attackInterval = 0.25f, attackRange = 7.8f, projectileSpeed = 12.5f
     };
     public static SurvivorClassDefinition ArcherDefaults() => new SurvivorClassDefinition
@@ -45,12 +45,18 @@ public class SurvivorClassDefinition
         attackInterval = 0.8f, attackRange = 1.8f, projectileSpeed = 9f
     };
 
+    public static SurvivorClassDefinition MonkDefaults() => new SurvivorClassDefinition
+    {
+        maxHealth = 5, moveSpeed = 5.8f, damage = 1,
+        attackInterval = 0.31f, attackRange = 2.45f, projectileSpeed = 12f
+    };
+
     public static string ClassName(SurvivorClassKind kind)
     {
-        return kind == SurvivorClassKind.Knight ? "검사" : kind == SurvivorClassKind.Archer ? "궁수" : kind == SurvivorClassKind.Mage ? "마법사" : "총사";
+        return kind == SurvivorClassKind.Monk ? "무투가" : kind == SurvivorClassKind.Knight ? "검사" : kind == SurvivorClassKind.Archer ? "궁수" : kind == SurvivorClassKind.Mage ? "마법사" : "총사";
     }
     public static string WeaponName(SurvivorClassKind kind)
     {
-        return kind == SurvivorClassKind.Knight ? "검" : kind == SurvivorClassKind.Archer ? "활" : kind == SurvivorClassKind.Mage ? "지팡이" : "권총";
+        return kind == SurvivorClassKind.Monk ? "파열권" : kind == SurvivorClassKind.Knight ? "검" : kind == SurvivorClassKind.Archer ? "활" : kind == SurvivorClassKind.Mage ? "지팡이" : "권총";
     }
 }

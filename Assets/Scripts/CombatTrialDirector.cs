@@ -60,9 +60,21 @@ public sealed class CombatTrialDirector : MonoBehaviour
         noticeTime=Mathf.Max(0,noticeTime-Time.deltaTime);
         int key=wave.RegionIndex*100+wave.LocalWave;
         if(key!=encounterKey){Clear();encounterKey=key;attempted=false;elapsed=0;noticeTime=0;}
-        if(!wave.IsCombatActive){if(IsActive)Finish(false);return;}
+        if(!wave.IsCombatActive)
+        {
+            if(IsActive)
+            {
+                // Do not punish strong players for clearing all mobs before the mini-trial timer finishes!
+                bool clearedFairly = (trialKind == 0 && completed >= goal)
+                    || (trialKind == 1 && hero.DamageSequence == startDamage)
+                    || (trialKind == 2 && held >= goal * 0.5f)
+                    || (trialKind == 3 && (completed >= 1 || carrying));
+                Finish(clearedFairly);
+            }
+            return;
+        }
         elapsed+=Time.deltaTime;
-        if(!attempted&&wave.CampaignEnabled&&EventWave(wave.LocalWave)&&elapsed>=8f)Begin();
+        if(!attempted&&wave.CampaignEnabled&&EventWave(wave.LocalWave)&&elapsed>=4f)Begin();
         if(!IsActive){if(label!=null)label.text=notice;return;}
         remaining-=Time.deltaTime;
         if(trialKind==0)
@@ -90,9 +102,13 @@ public sealed class CombatTrialDirector : MonoBehaviour
         {
             if(!carrying)
                 for(int i=0;i<fragments.Count;i++)
-                    if(fragments[i]!=null && Vector2.Distance(hero.transform.position,fragments[i].transform.position)<1f)
-                    {Destroy(fragments[i]);fragments[i]=null;carrying=true;break;}
-            if(carrying && Vector2.Distance(hero.transform.position,objective)<1.25f){carrying=false;completed++;}
+                    if(fragments[i]!=null && Vector2.Distance(hero.transform.position,fragments[i].transform.position)<1.55f)
+                    {Destroy(fragments[i]);fragments[i]=null;carrying=true;ExpeditionHUD.ShowAlert("파편 획득! 봉인석으로 운반하세요",1.6f,new Color(0.88f,0.62f,1f,1f));break;}
+            if(carrying && Vector2.Distance(hero.transform.position,objective)<1.85f)
+            {
+                carrying=false;completed++;
+                if(completed<goal)ExpeditionHUD.ShowAlert($"파편 운반 완료 ({completed}/{goal})",1.5f,new Color(0.50f,1f,0.80f,1f));
+            }
             if(completed>=goal){Finish(true);return;}
             if(remaining<=0){Finish(false);return;}
             label.text="미니 이벤트 · 파편 운반  "+completed+" / "+goal+"\n"+(carrying?"파편 보유 · 청록색 봉인석으로 복귀":"보라색 파편을 하나씩 주워 봉인석으로 운반")+" · "+Mathf.CeilToInt(remaining)+"초";
@@ -178,7 +194,7 @@ public sealed class CombatTrialDirector : MonoBehaviour
     private void Finish(bool success)
     {
         if(!IsActive)return;Clear();notice=success?"이벤트 성공 · 추가 강화 선택 1회":"이벤트 종료 · 추가 보상 없음";noticeTime=4;
-        if(success&&hero.CurrentHealth>0){AchievementSystem.Unlock("trial_clear");xp.GrantReward("미니 이벤트 성공",1);}
+        if(success&&hero.CurrentHealth>0){AchievementSystem.Unlock("trial_clear");ExpeditionHUD.ShowAlert("미니 이벤트 성공! 추가 강화 +1",2.4f,new Color(0.45f,1f,0.72f,1f));xp.GrantReward("미니 이벤트 성공",1);}
     }
     private void Clear()
     {

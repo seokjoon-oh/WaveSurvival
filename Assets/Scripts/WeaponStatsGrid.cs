@@ -24,7 +24,7 @@ public sealed class WeaponStatsGrid
         automaticImage=autoRect.gameObject.AddComponent<Image>();SurvivorUITheme.ApplyButton(automaticImage,SurvivorUITheme.ButtonIron);
         var autoButton=autoRect.gameObject.AddComponent<Button>();autoButton.targetGraphic=automaticImage;
         var nav=autoButton.navigation;nav.mode=UnityEngine.UI.Navigation.Mode.None;autoButton.navigation=nav;
-        autoButton.onClick.AddListener(()=>{if(currentAttack!=null){currentAttack.SelectRepresentative(-1);Refresh(currentAttack);}});
+        autoButton.gameObject.SetActive(false);
         var autoLabel=Text("Label",autoRect,font,Vector2.zero,Vector2.one,16);autoLabel.text="자동 선택";autoLabel.alignment=TextAlignmentOptions.Center;
         for(int i=0;i<PlayerAutoAttack.MaxWeapons;i++)
         {
@@ -34,7 +34,7 @@ public sealed class WeaponStatsGrid
             selectors[i]=card.gameObject.AddComponent<Button>();selectors[i].targetGraphic=background;
             var navigation=selectors[i].navigation;navigation.mode=Navigation.Mode.None;selectors[i].navigation=navigation;
             int index=i;selectors[i].onClick.AddListener(()=>
-            {if(currentAttack!=null && currentAttack.WeaponAt(index)!=null){currentAttack.SelectRepresentative(index);Refresh(currentAttack);}});
+            {});
             accents[i]=Rect("Accent",card,new Vector2(0,.985f),Vector2.one).gameObject.AddComponent<Image>();
             accents[i].raycastTarget=false;
             icons[i]=Rect("Icon",card,new Vector2(.06f,.74f),new Vector2(.28f,.96f)).gameObject.AddComponent<Image>();
@@ -46,8 +46,28 @@ public sealed class WeaponStatsGrid
     public void Refresh(PlayerAutoAttack attack)
     {
         currentAttack=attack;
+        if(attack!=null && attack.CurrentClass==SurvivorClassKind.Monk && MonkMartialArts.Active!=null)
+        {
+            var m=MonkMartialArts.Active;
+            selectionHeading.text=m.IsAwakened?"<color=#FF6E52><b>★★★ 극의 개방 완료! (금염 파멸격 해금)</b></color>":$"무투가 고정 무술 4종 · 극의 개방 진행 {m.MaxedArtCount} / 4 (모두 Lv.{MonkMartialArts.MaxArtLevel})";
+            automaticImage.color=SurvivorUITheme.ButtonIron;
+            string[] descs={"전방 고속 연속 찌르기","넓은 회전 발차기 · 넉백","전방 관통 기공 파동","적 처치 시 투기 폭발·회복"};
+            for(int i=0;i<PlayerAutoAttack.MaxWeapons;i++)
+            {
+                var art=(MonkArtKind)i; int lv=m.LevelOf(art); bool maxed=lv>=MonkMartialArts.MaxArtLevel;
+                selectors[i].interactable=false;
+                accents[i].color=m.IsAwakened?new Color(1f,.28f,.16f):maxed?new Color(1f,.78f,.24f):lv>0?new Color(.95f,.56f,.18f):new Color(.23f,.26f,.30f);
+                icons[i].enabled=true; icons[i].sprite=MonkVisualFX.ArtIcon(art); icons[i].color=lv<=0?new Color(.45f,.45f,.48f,.55f):Color.white; shown[i]=null;
+                string lvTag=lv<=0?"<color=#8C96A0>미해금</color>":maxed?"<color=#FFD27D>Lv.12 MAX ★</color>":$"Lv.{lv} / {MonkMartialArts.MaxArtLevel}";
+                string mTitle=m.NameOf(art)+"\n<size=85%>"+lvTag+"</size>";
+                string mBody=lv<=0?"<color=#9AA6B2>레벨업으로 해금</color>\n"+descs[i]:descs[i]+(i==3?$"\n처치 {m.KillProgress} / {m.CurrentKillsRequired} (쿨 {MonkMartialArts.HealCooldownFor(lv):0}초)":"");
+                if(oldNames[i]!=mTitle){names[i].text=mTitle;oldNames[i]=mTitle;}
+                if(oldDetails[i]!=mBody){details[i].text=mBody;oldDetails[i]=mBody;}
+            }
+            return;
+        }
         bool automatic=attack!=null && attack.IsRepresentativeAutomatic;
-        selectionHeading.text="장착 무기 · 눌러서 손에 들기 / "+(automatic?"자동 선택 중":"금색 무기 고정");
+        selectionHeading.text="장착 무기 현황 · 총 4칸 (최고 등급 무기 자동 표시)";
         automaticImage.color=automatic?SurvivorUITheme.ButtonGold:SurvivorUITheme.ButtonIron;
         var pas=PassiveWeaponSystem.Active;
         for(int i=0;i<PlayerAutoAttack.MaxWeapons;i++)

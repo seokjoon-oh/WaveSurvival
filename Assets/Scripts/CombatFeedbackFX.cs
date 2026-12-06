@@ -50,7 +50,7 @@ public sealed class CombatFeedbackFX : MonoBehaviour
         }
     }
 
-    // 0 = 100% (선명), 1 = 55% (보통, 기본), 2 = 25% (은은)
+    // 0 = 100% (상), 1 = 55% (중, 기본), 2 = 25% (하), 3 = 5% (초투명)
     public static int EffectOpacityStep
     {
         get
@@ -58,21 +58,21 @@ public sealed class CombatFeedbackFX : MonoBehaviour
             if (!opacityStepCache.HasValue)
             {
                 string raw = PersistentStorage.GetString(OpacityPrefKey, "1");
-                opacityStepCache = int.TryParse(raw, out int v) ? Mathf.Clamp(v, 0, 2) : 1;
+                opacityStepCache = int.TryParse(raw, out int v) ? Mathf.Clamp(v, 0, 3) : 1;
             }
             return opacityStepCache.Value;
         }
         set
         {
-            int clamped = ((value % 3) + 3) % 3;
+            int clamped = ((value % 4) + 4) % 4;
             opacityStepCache = clamped;
             PersistentStorage.SetString(OpacityPrefKey, clamped.ToString());
         }
     }
 
-    public static float EffectAlpha => EffectOpacityStep == 0 ? 1f : EffectOpacityStep == 1 ? 0.55f : 0.25f;
+    public static float EffectAlpha => EffectOpacityStep == 0 ? 1f : EffectOpacityStep == 1 ? 0.55f : EffectOpacityStep == 2 ? 0.25f : 0.05f;
 
-    public static string EffectOpacityLabel => EffectOpacityStep == 0 ? "100% (상)" : EffectOpacityStep == 1 ? "55% (중)" : "25% (하)";
+    public static string EffectOpacityLabel => EffectOpacityStep == 0 ? "100% (상)" : EffectOpacityStep == 1 ? "55% (중)" : EffectOpacityStep == 2 ? "25% (하)" : "5% (초투명)";
 
     private static CombatFeedbackFX Ensure()
     {

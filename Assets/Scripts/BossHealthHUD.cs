@@ -107,8 +107,10 @@ public class BossHealthHUD : MonoBehaviour
 
     public static string NameFor(char role, int region, bool endless = false)
     {
-        if (endless || region >= 2)
+        if (endless || region >= 3)
             return role == 'B' ? "공허의 군주 아자르" : "공허의 심판자";
+        if (region == 2)
+            return role == 'M' ? "빙하의 방패기사" : "온기를 약탈하는 자 브로키스";
         return role == 'M'
             ? (region == 0 ? "포자 투구의 파수꾼" : "심홍의 집행자")
             : (region == 0 ? "이끼에 동화된 영웅 그란딘" : "잿불의 군주 발라크");
@@ -142,10 +144,10 @@ public class BossHealthHUD : MonoBehaviour
             bossTitleRect.anchorMin = featured != null ? new Vector2(.135f, .44f) : new Vector2(.03f, .20f);
         if (featured != null)
         {
-            bool isVoidBoss = featured.EncounterRegion >= 2;
+            bool isVoidBoss = featured.EncounterRegion >= 3;
             if (portraitImg != null)
                 portraitImg.sprite = ExpeditionArt.BossPortrait(featured.EncounterRegion, featured.EncounterRole, isVoidBoss);
-            bool isR2Boss = featured.EncounterRole == 'B' && (featured.EncounterRegion == 1 || isVoidBoss);
+            bool isR2Boss = featured.EncounterRole == 'B' && featured.EncounterRegion >= 1;
             string phaseTag = isR2Boss
                 ? (featured.HealthRatio <= 0.30f ? " · 폭주 (3페이즈)" : featured.HealthRatio <= 0.60f ? " · 격노 (2페이즈)" : "")
                 : (featured.HealthRatio <= 0.50f ? " · 격노" : "");

@@ -15,8 +15,11 @@ public class ClassWeaponVisual : MonoBehaviour
     private PlayerFacing facing;
     private Vector3 restPosition, restScale, previousPosition, shadowBaseScale;
     private Transform groundShadow;
-    private float recoil, walkPhase, dustCooldown;
-    private Vector2 recoilDirection;
+    private float recoil, walkPhase, dustCooldown, tipFlashTimer, monkLunge;
+    private Vector2 recoilDirection, monkLungeDir;
+    private int swingParity;
+    private SpriteRenderer tipFlash;
+    private static Sprite flashDotSprite;
     private bool configured;
     private EquippedWeapon displayed;
     public void Configure(SurvivorClassKind selected)
@@ -90,10 +93,34 @@ public class ClassWeaponVisual : MonoBehaviour
     public void SetSwordStyle(int style) { RefreshHeld(); }
     public void SetSize(float size) { RefreshHeld(); }
     public void Fire(Vector2 direction){FireSlot(0,direction);}
+    public void TriggerMonkLunge(Vector2 direction)
+    {
+        if (!configured) return;
+        monkLunge = 0.095f;
+        monkLungeDir = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector2.right;
+        if (facing != null) facing.SetAttack(monkLungeDir);
+    }
+
     public void FireSlot(int index,Vector2 direction)
     {
         if(!configured||attack==null||index!=attack.RepresentativeSlot)return;
-        facing.SetAttack(direction);recoil=.12f;recoilDirection=direction.normalized;
+        facing.SetAttack(direction);
+        recoil = .13f;
+        recoilDirection = direction.normalized;
+        swingParity = 1 - swingParity;
+        if (activeHeroKind != SurvivorClassKind.Knight && activeHeroKind != SurvivorClassKind.Monk)
+        {
+            if (tipFlash == null)
+            {
+                var fg = new GameObject("Weapon Tip Flash");
+                fg.transform.SetParent(transform, false);
+                tipFlash = fg.AddComponent<SpriteRenderer>();
+                tipFlash.sprite = GetFlashDotSprite();
+                tipFlash.sortingOrder = 18;
+            }
+            tipFlashTimer = 0.065f;
+            tipFlash.enabled = true;
+        }
     }
     private void RefreshHeld()
     {
@@ -184,7 +211,9 @@ public class ClassWeaponVisual : MonoBehaviour
         if (!blocked)
         {
             animTimer += Time.deltaTime * (moving ? 12.5f : 5.5f);
-            recoil = Mathf.Max(0, recoil - Time.deltaTime);
+            recoil = Mathf.Max(0f, recoil - Time.deltaTime);
+            monkLunge = Mathf.Max(0f, monkLunge - Time.deltaTime);
+            tipFlashTimer = Mathf.Max(0f, tipFlashTimer - Time.deltaTime);
         }
 
         bodyRenderer.flipX = false;
@@ -199,9 +228,34 @@ public class ClassWeaponVisual : MonoBehaviour
 
         if (bodyRenderer.transform != transform)
         {
-            bodyRenderer.transform.localPosition = restPosition - (Vector3)recoilDirection * (recoil / .12f) * .03f;
+            float rk = recoil / 0.13f;
+            float lk = monkLunge / 0.095f;
+            Vector3 offset = -(Vector3)recoilDirection * rk * 0.055f + (Vector3)monkLungeDir * lk * 0.13f;
+            bodyRenderer.transform.localPosition = restPosition + offset;
             bodyRenderer.transform.localRotation = Quaternion.identity;
-            if (restScale.sqrMagnitude > 0.0001f) bodyRenderer.transform.localScale = restScale;
+            if (restScale.sqrMagnitude > 0.0001f)
+            {
+                float sx = 1f + lk * 0.075f - rk * 0.03f;
+                float sy = 1f - lk * 0.065f + rk * 0.025f;
+                bodyRenderer.transform.localScale = new Vector3(restScale.x * sx, restScale.y * sy, restScale.z);
+            }
+        }
+        if (tipFlash != null)
+        {
+            if (tipFlashTimer > 0f && !blocked)
+            {
+                float fk = tipFlashTimer / 0.065f;
+                Color fc = activeHeroKind == SurvivorClassKind.Mage ? new Color(0.76f, 0.56f, 1f, 0.85f)
+                    : activeHeroKind == SurvivorClassKind.Archer ? new Color(0.95f, 1f, 0.82f, 0.72f)
+                    : new Color(1f, 0.78f, 0.32f, 0.90f);
+                fc.a *= fk * Mathf.Max(0.25f, CombatFeedbackFX.EffectAlpha);
+                tipFlash.color = fc;
+                tipFlash.transform.position = bodyRenderer.transform.position + (Vector3)aim * 0.62f;
+                float fsz = (activeHeroKind == SurvivorClassKind.Gunner ? 0.34f : 0.28f) * (0.7f + 0.5f * fk);
+                tipFlash.transform.localScale = Vector3.one * fsz;
+                tipFlash.enabled = true;
+            }
+            else tipFlash.enabled = false;
         }
         if (groundShadow != null && shadowBaseScale.sqrMagnitude > 0.0001f)
             groundShadow.localScale = shadowBaseScale;
@@ -209,14 +263,18 @@ public class ClassWeaponVisual : MonoBehaviour
         if (held == null || displayed == null) return;
         bool left = aim.x < -0.05f;
         Vector3 hand = bodyRenderer.transform.position + new Vector3(left ? -0.34f : 0.34f, -0.05f, 0f);
-        held.transform.position = hand + (Vector3)aim * (0.24f - recoil / .12f * .055f);
+        float kickDist = activeHeroKind == SurvivorClassKind.Gunner ? 0.11f : 0.085f;
+        held.transform.position = hand + (Vector3)aim * (0.24f - (recoil / 0.13f) * kickDist);
         Vector3 scale=transform.lossyScale;
         float size=displayed.Kind==SurvivorClassKind.Gunner?.72f:.90f;
         held.transform.localScale=new Vector3(size/Mathf.Max(.001f,Mathf.Abs(scale.x)),size/Mathf.Max(.001f,Mathf.Abs(scale.y)),1);
         // Bow's firing axis is perpendicular to the bow's long axis.
         float spriteAngle=displayed.Definition.SpriteAngle;
         held.flipY=left;
-        held.transform.rotation=Quaternion.Euler(0,0,Mathf.Atan2(aim.y,aim.x)*Mathf.Rad2Deg-(left?-spriteAngle:spriteAngle));
+        float swingArc = (activeHeroKind == SurvivorClassKind.Knight && recoil > 0f)
+            ? ((swingParity == 0 ? 1f : -1f) * 44f * (recoil / 0.13f))
+            : (activeHeroKind == SurvivorClassKind.Mage && recoil > 0f ? (left ? -14f : 14f) * (recoil / 0.13f) : 0f);
+        held.transform.rotation=Quaternion.Euler(0,0,Mathf.Atan2(aim.y,aim.x)*Mathf.Rad2Deg-(left?-spriteAngle:spriteAngle)+swingArc);
         if(displayed.Definition.AlignGrip &&
             held.sprite!=null && bodyRenderer.sprite!=null)
         {
@@ -227,5 +285,23 @@ public class ClassWeaponVisual : MonoBehaviour
         }
         held.sortingOrder=aim.y>.35f?14:17;
     }
-}
 
+    private static Sprite GetFlashDotSprite()
+    {
+        if (flashDotSprite != null) return flashDotSprite;
+        const int sz = 16;
+        var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+        var px = new Color32[sz * sz];
+        float c = (sz - 1) * 0.5f;
+        for (int y = 0; y < sz; y++)
+            for (int x = 0; x < sz; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x, y), new Vector2(c, c)) / c;
+                float a = Mathf.Clamp01(1f - d);
+                px[y * sz + x] = d <= 1f ? new Color32(255, 255, 255, (byte)(a * a * 255f)) : new Color32(0, 0, 0, 0);
+            }
+        tex.SetPixels32(px); tex.Apply();
+        flashDotSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), sz);
+        return flashDotSprite;
+    }
+}

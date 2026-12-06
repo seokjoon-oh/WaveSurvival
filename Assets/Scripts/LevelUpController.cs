@@ -15,7 +15,7 @@ public class LevelUpController : MonoBehaviour
     [SerializeField] private GameObject legacyShopPanel;
     [SerializeField] private GameObject legacyGoldText;
 
-    private enum Upgrade { Attack, AttackSpeed, Caliber, Spread, Size, Thrust, Rank, Acquire, Health, Heal, Move, Gamble, ExperienceBonus, SkillCharge, Continue, Evolve, AcquirePassive, UpgradePassive, ProjectileSpeed, Transcend, BasicMastery }
+    private enum Upgrade { Attack, AttackSpeed, Caliber, Spread, Size, Thrust, Rank, Acquire, Health, Heal, Move, Gamble, ExperienceBonus, SkillCharge, Continue, Evolve, AcquirePassive, UpgradePassive, ProjectileSpeed, Transcend, BasicMastery, MonkArt }
     private struct Choice
     {
         public Upgrade Kind;
@@ -23,7 +23,7 @@ public class LevelUpController : MonoBehaviour
         public SurvivorClassKind WeaponKind;
         public Choice(Upgrade kind, int slot = -1, int build = 0, SurvivorClassKind weaponKind = SurvivorClassKind.Gunner) { Kind = kind; Slot = slot; Build = build; WeaponKind = weaponKind; }
     }
-    private readonly int[] levels = new int[20]; // Counts for character-common choices only.
+    private readonly int[] levels = new int[24]; // Counts for character-common choices only.
     private readonly List<Choice> choices = new List<Choice>(3);
     private readonly List<Choice> eligible = new List<Choice>();
     private readonly List<Choice> savedChoices = new List<Choice>(3);
@@ -323,6 +323,52 @@ public class LevelUpController : MonoBehaviour
     {
         var previousChoices = new List<Choice>(choices);
         choices.Clear(); eligible.Clear();
+        if (attack.CurrentClass == SurvivorClassKind.Monk && MonkMartialArts.Active != null)
+        {
+            var monk = MonkMartialArts.Active;
+            var artChoices = new List<Choice>(4);
+            for (int a = 0; a < 4; a++)
+                if (monk.CanUpgrade((MonkArtKind)a)) artChoices.Add(new Choice(Upgrade.MonkArt, -1, a, SurvivorClassKind.Monk));
+            if (!reroll)
+            {
+                cachedReplacementChoices.Clear();
+                bool rollArts = artChoices.Count > 0 && (previousCategory == UpgradeCategory.Common || Random.value < 0.68f);
+                category = rollArts ? UpgradeCategory.WeaponUpgrade : UpgradeCategory.Common;
+                sameScreenCount = selectionsOffered > 0 && category == previousCategory ? sameScreenCount + 1 : 1;
+                previousCategory = category; selectionsOffered++;
+            }
+            if (category != UpgradeCategory.Common && artChoices.Count > 0)
+            {
+                eligible.AddRange(artChoices);
+                if (eligible.Count < 3)
+                {
+                    eligible.Add(new Choice(Upgrade.Attack));
+                    eligible.Add(new Choice(Upgrade.AttackSpeed));
+                    eligible.Add(new Choice(Upgrade.Move));
+                }
+            }
+            else
+            {
+                category = UpgradeCategory.Common;
+                foreach (var kind in new[] { Upgrade.Attack, Upgrade.AttackSpeed, Upgrade.Size, Upgrade.Health, Upgrade.Move, Upgrade.ExperienceBonus })
+                    eligible.Add(new Choice(kind));
+                if (RewardPower == 1 && !GetComponent<RiftGamble>().Owned && Random.value < .15f)
+                    choices.Add(new Choice(Upgrade.Gamble));
+                if (health.CurrentHealth < health.MaxHealth) eligible.Add(new Choice(Upgrade.Heal));
+                if (attack.Skills != null) eligible.Add(new Choice(Upgrade.SkillCharge));
+            }
+            if (reroll)
+            {
+                var fresh = eligible.FindAll(c => !previousChoices.Exists(p => SameChoice(c, p)));
+                if (fresh.Count >= 3 - choices.Count) { eligible.Clear(); eligible.AddRange(fresh); }
+            }
+            while (choices.Count < 3 && eligible.Count > 0)
+            {
+                int idx = Random.Range(0, eligible.Count); choices.Add(eligible[idx]); eligible.RemoveAt(idx);
+            }
+            if (choices.Count == 0) choices.Add(new Choice(Upgrade.Continue));
+            return;
+        }
         if (!reroll)
         {
             cachedReplacementChoices.Clear();
@@ -437,7 +483,7 @@ public class LevelUpController : MonoBehaviour
 
     private void DisplayCurrentChoices()
     {
-        heading.text = (replacementMode ? "장착 무기 교체 · 신규 무기 선택" : commonScreen ? "공통 능력치 강화" : category == UpgradeCategory.WeaponAcquisition ? (attack.IsPassiveSlotReady ? "4번 슬롯 전용 · 패시브 무기 획득" : "신규 무기 획득") : "개별 무기 강화") +
+        heading.text = (attack.CurrentClass == SurvivorClassKind.Monk ? (commonScreen ? "무투가 · 신체 단련" : "무투가 · 무술 수련 (4종 Lv.12 → 극의 개방)") : replacementMode ? "장착 무기 교체 · 신규 무기 선택" : commonScreen ? "공통 능력치 강화" : category == UpgradeCategory.WeaponAcquisition ? (attack.IsPassiveSlotReady ? "4번 슬롯 전용 · 패시브 무기 획득" : "신규 무기 획득") : "개별 무기 강화") +
             "\n<size=18>" + experience.CurrentReward.Source + (RewardPower > 1 ? " · 강화량 " + RewardPower + "배" : "") + " · 남은 선택 " + experience.PendingUpgrades + "회 · 1 / 2 / 3</size>";
         for (int i = 0; i < buttons.Length; i++)
         {
@@ -447,7 +493,7 @@ public class LevelUpController : MonoBehaviour
             {
                 cardLabels[i].text = CardText(choices[i], i + 1);
                 buttons[i].targetGraphic.color = choices[i].Kind == Upgrade.Gamble ? SurvivorUITheme.CardGamble
-                    : (choices[i].Kind == Upgrade.Evolve || choices[i].Kind == Upgrade.Transcend || choices[i].Kind == Upgrade.BasicMastery) ? SurvivorUITheme.CardEvolve
+                    : (choices[i].Kind == Upgrade.Evolve || choices[i].Kind == Upgrade.Transcend || choices[i].Kind == Upgrade.BasicMastery || choices[i].Kind == Upgrade.MonkArt) ? SurvivorUITheme.CardEvolve
                     : (choices[i].Kind == Upgrade.AcquirePassive && PassiveWeaponSystem.IsRare((PassiveWeaponKind)choices[i].Build)) ? SurvivorUITheme.CardEvolve
                     : (choices[i].Kind == Upgrade.Acquire || choices[i].Kind == Upgrade.AcquirePassive || choices[i].Kind == Upgrade.UpgradePassive) ? SurvivorUITheme.CardAcquire
                     : choices[i].Slot >= 0 ? SurvivorUITheme.CardWeapon : SurvivorUITheme.CardCommon;
@@ -491,10 +537,20 @@ public class LevelUpController : MonoBehaviour
     private string CardText(Choice item, int number)
     {
         var w = attack.WeaponAt(item.Slot); int power = RewardPower;
+        if (item.Kind == Upgrade.MonkArt && MonkMartialArts.Active != null)
+        {
+            var m = MonkMartialArts.Active;
+            var art = (MonkArtKind)item.Build;
+            int curLv = m.LevelOf(art);
+            int nextLv = Mathf.Min(MonkMartialArts.MaxArtLevel, curLv + power);
+            string tag = curLv == 0 ? "<color=#7FFFA0>[신규 무술 해금]</color>" : nextLv >= MonkMartialArts.MaxArtLevel ? "<color=#FFD27D>[★ 만렙 도달 · 극의 개방 조건 달성!]</color>" : "<color=#FFB347>[무투가 무술 수련]</color>";
+            return "<b>" + number + ". " + m.NameOf(art) + "</b>\n" + tag + "\nLv." + curLv + " → <color=#7FFFA0><b>Lv." + nextLv + "</b></color> / " + MonkMartialArts.MaxArtLevel +
+                "  (극의 " + m.MaxedArtCount + "/4)\n\n" + m.UpgradePreview(art, power);
+        }
         if (item.Kind == Upgrade.BasicMastery)
         {
             return "<b>" + number + ". ★★★ 초심의 극의</b>\n<color=#FFD27D>[히든 각성 · 기본 무기 4종 Lv.10 돌파]</color>\n\n" +
-                "<color=#7FFFA0>기본 무기 4종 동시 폭주: 피해 +2,600 · 연사 대폭 가속 · 투사체 +2 · 크기 +45%p</color>\n" +
+                "<color=#7FFFA0>기본 무기 4종 동시 폭주: 피해 +7,500 · 연사 대폭 가속 · 투사체 +2 · 크기 +45%p</color>\n" +
                 "이후 개별 무기 강화 시 4종 무기 전체에 2배 동시 적용\n<color=#FFB86C>※ 각성 후 진화·초월·교체 불가</color>";
         }
         if (item.Kind == Upgrade.Transcend)
@@ -722,10 +778,15 @@ public class LevelUpController : MonoBehaviour
         if (item.Kind == Upgrade.UpgradePassive && (PassiveWeaponSystem.Active == null || !PassiveWeaponSystem.Active.Upgrade()))
         { RollChoices(true); selecting = false; yield break; }
 
+        if (item.Kind == Upgrade.MonkArt)
+        {
+            if (MonkMartialArts.Active == null || !MonkMartialArts.Active.UpgradeArt((MonkArtKind)item.Build, RewardPower))
+            { RollChoices(true); selecting = false; yield break; }
+        }
         if (item.Kind == Upgrade.BasicMastery && !attack.AwakenBasicMastery()) { RollChoices(true); selecting = false; yield break; }
         if (item.Kind == Upgrade.Transcend && !attack.TranscendWeapon()) { RollChoices(true); selecting = false; yield break; }
         if (item.Kind == Upgrade.Evolve && !attack.EvolveWeapon(item.Slot)) { RollChoices(true); selecting = false; yield break; }
-        int repeat = (item.Kind == Upgrade.Acquire || item.Kind == Upgrade.AcquirePassive || item.Kind == Upgrade.UpgradePassive || item.Kind == Upgrade.Evolve || item.Kind == Upgrade.Transcend || item.Kind == Upgrade.BasicMastery || item.Kind == Upgrade.Gamble) ? 1 : RewardPower;
+        int repeat = (item.Kind == Upgrade.MonkArt || item.Kind == Upgrade.Acquire || item.Kind == Upgrade.AcquirePassive || item.Kind == Upgrade.UpgradePassive || item.Kind == Upgrade.Evolve || item.Kind == Upgrade.Transcend || item.Kind == Upgrade.BasicMastery || item.Kind == Upgrade.Gamble) ? 1 : RewardPower;
         for (int step = 0; step < repeat; step++)
         {
             if (item.Slot >= 0 && w != null && item.Kind != Upgrade.Evolve)

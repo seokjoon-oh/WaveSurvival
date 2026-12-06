@@ -108,6 +108,7 @@ public static class SurvivorInput
             case KeyCode.Alpha2: return k.digit2Key;
             case KeyCode.Alpha3: return k.digit3Key;
             case KeyCode.Alpha4: return k.digit4Key;
+            case KeyCode.Alpha5: return k.digit5Key;
             case KeyCode.F1: return k.f1Key;
             case KeyCode.F2: return k.f2Key;
             case KeyCode.F3: return k.f3Key;

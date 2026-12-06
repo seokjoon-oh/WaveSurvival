@@ -84,6 +84,8 @@ public class EnemyChase : MonoBehaviour
     private int runtimeMaxHealth;
     private bool isDead;
     public bool IsAlive => !isDead;
+    public bool IsStealthUntargetable { get; set; }
+    public bool IsStealthExposed { get; set; }
     public int CurrentHealth => Mathf.Max(0, currentHealth);
     public int MaxHealth => Mathf.Max(1, runtimeMaxHealth);
 
@@ -213,6 +215,8 @@ public class EnemyChase : MonoBehaviour
             damage = Mathf.CeilToInt(damage * 1.25f);
         damage = PassiveWeaponSystem.ModifyIncomingDamage(this, damage);
         damage = ElementalResonance.ModifyIncomingDamage(this, damage);
+        if (IsStealthUntargetable) return;
+        if (IsStealthExposed) damage = Mathf.CeilToInt(damage * 1.25f);
         int dealt = Mathf.Min(currentHealth, damage);
         GateFeedback.Hit(transform.position, dealt, visual);
         CombatFeedbackFX.PlayHitSfx(visual == DamageVisualKind.Heavy);
@@ -239,8 +243,22 @@ public class EnemyChase : MonoBehaviour
         FieldRecovery.TryDrop(transform.position);
         if (EncounterRegion == 1 && (EncounterRole == 'H' || EncounterRole == 'J') && playerHealth != null)
             DeathNovaHazard.Spawn(transform.position, 1.85f, 0.78f, playerHealth);
+        else if (EncounterRegion == 2 && EncounterRole == 'J' && playerHealth != null)
+        {
+            // Stage 3 Ice Shard Wisp: shatters into 4 icy projectiles on death.
+            for (int k = 0; k < 4; k++)
+            {
+                float rad = (k * 90f + 45f) * Mathf.Deg2Rad;
+                Vector2 dir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
+                EnemyProjectile.FireWave(transform.position, dir, playerHealth, 2, 5.6f, 1, 0.92f);
+            }
+            ClassShotEffect.ShowHitSpark(transform.position, new Color(0.55f, 0.92f, 1f, 0.95f), 0.95f);
+        }
         Killed?.Invoke(this);
         CombatFeedbackFX.PlayKillSfx(IsBoss);
+        CombatJuiceFX.SpawnDeathShards(transform.position, IsBoss, EncounterRegion);
+        if (IsBoss) CombatJuiceFX.TriggerBossKillSlowMo();
+        if (EncounterRole == 'B' && WaveSpawner.Active != null && !WaveSpawner.Active.IsEndlessMode) BossIntroBanner.ShowLastWords(EncounterRegion);
         RiftRelicSystem.OnEnemyKilled(this, playerHealth);
         PassiveWeaponSystem.OnEnemyKilled(this);
         ElementalResonance.OnEnemyKilled(this);

@@ -20,7 +20,8 @@ public static class ExpeditionArt
     }
     public static string BossSheetName(int region, char role, bool endlessLook)
     {
-        if (endlessLook || region >= 2) return "BossSheet_Endless";
+        if (endlessLook || region >= 3) return "BossSheet_Endless";
+        if (region == 2) return role == 'M' ? "BossSheet_R3Mid" : "BossSheet_R3Boss";
         if (region == 0) return role == 'M' ? "BossSheet_R1Mid" : "BossSheet_R1Boss";
         return role == 'M' ? "BossSheet_R2Mid" : "BossSheet_R2Boss";
     }
@@ -35,7 +36,7 @@ public static class ExpeditionArt
 
     public static Sprite BossPortrait(int region, char role, bool endless)
     {
-        string sheet = BossSheetName(region, role, endless || region >= 2);
+        string sheet = BossSheetName(region, role, endless || region >= 3);
         return BossFrame(sheet, 0, 8, 1f);
     }
 
@@ -48,7 +49,7 @@ public static class ExpeditionArt
         Sprite walkB = null;
         if (role == 'B' || role == 'M')
         {
-            bool endlessLook = region >= 2;
+            bool endlessLook = region >= 3;
             string sheet = BossSheetName(region, role, endlessLook);
             float bSize = role == 'B' ? 2.95f : 2.35f;
             var sp = BossFrame(sheet, 1, 8, bSize);
@@ -67,7 +68,16 @@ public static class ExpeditionArt
                 return;
             }
         }
-        if (region >= 2)
+        if (region == 2)
+        {
+            // Dedicated Stage 3 Frosthold monsters (4-column FrostEnemyAtlas: 0=Hound, 1=Mage, 2=Giant, 3=ShardWisp).
+            int col = role == 'H' ? 2 : role == 'J' ? 3 : role == 'E' ? 1 : 0;
+            float size = role == 'H' ? 1.85f : role == 'J' ? 1.78f : role == 'E' ? 1.65f : (role == 'D' || role == 'U' || role == 'V') ? 1.58f : 1.42f;
+            body.sprite = Cell("FrostEnemyAtlas", 4, 1, col, 0, size);
+            walkB = Cell("FrostEnemyWalkB", 4, 1, col, 0, size);
+            if (role == 'U' || role == 'V') tint = new Color(0.84f, 0.96f, 1.0f, 1f);
+        }
+        else if (region >= 3)
         {
             // Dedicated Endless Void Rift monsters (4-column EndlessEnemyAtlas).
             int col = role == 'B' ? 3
@@ -123,6 +133,7 @@ public static class ExpeditionArt
             case SurvivorClassKind.Archer: return "HeroSheet_Archer";
             case SurvivorClassKind.Mage: return "HeroSheet_Mage";
             case SurvivorClassKind.Knight: return "HeroSheet_Knight";
+            case SurvivorClassKind.Monk: return "HeroSheet_Monk";
             default: return "HeroSheet_Gunner";
         }
     }
@@ -134,6 +145,7 @@ public static class ExpeditionArt
             case SurvivorClassKind.Archer: return "HeroOutline_Archer";
             case SurvivorClassKind.Mage: return "HeroOutline_Mage";
             case SurvivorClassKind.Knight: return "HeroOutline_Knight";
+            case SurvivorClassKind.Monk: return "HeroOutline_Monk";
             default: return "HeroOutline_Gunner";
         }
     }

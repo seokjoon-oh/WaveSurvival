@@ -20,7 +20,8 @@ public class KnightRecoveryEffect : MonoBehaviour
         text.font = SurvivorUIFont.Resolve(null); text.fontSize = 3f;
         text.alignment = TextAlignmentOptions.Center;
         text.rectTransform.sizeDelta = new Vector2(4f, 0.7f);
-        text.text = label + (label=="방어"?" ":" +") + amount;
+        bool hideNum = amount <= 0 || string.IsNullOrEmpty(label) || label.EndsWith("!") || label.Contains("+");
+        text.text = hideNum ? label : (label + (label == "방어" ? " " : " +") + amount);
         text.GetComponent<MeshRenderer>().sortingOrder = 40;
         effect.Draw();
     }

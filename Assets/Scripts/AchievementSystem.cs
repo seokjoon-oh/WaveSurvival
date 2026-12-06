@@ -28,15 +28,20 @@ public static class AchievementSystem
     {
         new AchievementInfo("first_evo", "첫 시너지 진화", "1+1 시너지 진화 무기를 처음으로 완성"),
         new AchievementInfo("evo_5", "진화 수집가", "서로 다른 1+1 진화 무기 5종 해금"),
-        new AchievementInfo("evo_20", "진화 마스터", "1+1 시너지 진화 무기 20종 모두 해금"),
+        new AchievementInfo("evo_20", "진화 마스터", "1+1 시너지 진화 무기 24종 모두 해금"),
         new AchievementInfo("first_transcend", "극의의 시작", "직업 극의 초월 무기를 처음으로 합체"),
         new AchievementInfo("all_transcend", "4직업 초월 정복", "4개 직업의 초월 무기 4종을 모두 해금", 4),
-        new AchievementInfo("all_evo_transcend", "전설의 대장장이", "1+1 진화 20종과 초월 4종(총 24종)을 모두 해금", 2),
+        new AchievementInfo("all_evo_transcend", "전설의 대장장이", "1+1 진화 24종과 초월 4종(총 28종)을 모두 해금", 2),
         new AchievementInfo("first_passive", "보조 병기 가동", "3진화 완성 후 4번 슬롯 패시브 무기 첫 획득", 5),
         new AchievementInfo("relic_3", "유물 사냥꾼", "한 판에서 보스 균열 유물 3개 이상 보유", 6),
         new AchievementInfo("resonance_1", "원소의 지배자", "속성 공명 반응(열충격·부식·과전도·균열붕괴) 첫 발동", 7),
         new AchievementInfo("clear_stage1", "이끼 낀 성채 정복", "1지역 보스 '그란딘' 처치", 8),
         new AchievementInfo("clear_stage2", "잿불 지하성 정복", "2지역 보스 '발라크' 처치", 9),
+        new AchievementInfo("clear_stage3", "만년설의 요새 정복", "3지역 보스 '브로키스' 처치", 9),
+        new AchievementInfo("frost_no_freeze", "얼지 않는 심장", "단 한 번도 빙결(4스택)에 걸리지 않고 3지역 보스 '브로키스' 처치", 18),
+        new AchievementInfo("frost_pillar_breaker", "고드름 분쇄자", "고드름 기둥을 단 한 번도 폭발시키지 않고 3지역 보스 '브로키스' 처치", 15),
+        new AchievementInfo("monk_golden_flame", "금염의 극의", "무투가로 4종 무술 모두 Lv.12 달성 (극의 개방)", 7),
+        new AchievementInfo("monk_clear_stage3", "맨손의 정복자", "무투가로 3지역 '만년설의 요새' 클리어", 9),
         new AchievementInfo("endless_w1", "무한 균열 입문", "공허의 무한 균열 1웨이브 클리어", 10),
         new AchievementInfo("endless_w3", "균열의 생존자", "공허의 무한 균열 3웨이브 클리어 (2보스 러시 돌파)", 11),
         new AchievementInfo("endless_w6", "심연의 정복자", "공허의 무한 균열 6웨이브 클리어 (3보스 러시 돌파)", 12),
@@ -46,11 +51,11 @@ public static class AchievementSystem
         new AchievementInfo("gamble_jackpot", "운명의 도박사", "균열의 도박에서 '대성공(10%)' 당첨", 16),
         new AchievementInfo("basic_mastery", "초심의 극의", "진화·초월 없이 기본 무기 4종 Lv.10 히든 각성 달성", 17),
         new AchievementInfo("no_hit_boss", "무결점 사냥꾼", "단 한 번도 피격되지 않고 보스 웨이브 클리어", 18),
-        new AchievementInfo("codex_all", "도감의 완성자", "통합 도감 43종(진화 20 · 초월 4 · 패시브 10 · 유물 9) 모두 완성", 19),
-        new AchievementInfo("no_hit_campaign", "노피격 정복자", "단 한 번도 피격되지 않고 1·2지역 캠페인 전체 클리어", 18),
+        new AchievementInfo("codex_all", "도감의 완성자", "통합 도감 47종(진화 24 · 초월 4 · 패시브 10 · 유물 9) 모두 완성", 19),
+        new AchievementInfo("no_hit_campaign", "노피격 정복자", "단 한 번도 피격되지 않고 1~3지역 캠페인 전체 클리어", 18),
         new AchievementInfo("gamble_endless3", "불멸의 도박왕", "균열의 도박을 보유한 채 공허의 무한 균열 3웨이브 돌파", 16),
         new AchievementInfo("endless_w10", "공허의 전설", "공허의 무한 균열 10웨이브 클리어", 12),
-        new AchievementInfo("platinum_all", "균열의 밤 완전 정복", "모든 도전과제(24종)를 전부 달성한 진정한 마스터", 3),
+        new AchievementInfo("platinum_all", "균열의 밤 완전 정복", "모든 도전과제(27종)를 전부 달성한 진정한 마스터", 3),
     };
 
     private static HashSet<string> unlocked;
@@ -133,10 +138,10 @@ public static class AchievementSystem
         }
         if (evoOnly >= 1) Unlock("first_evo");
         if (evoOnly >= 5) Unlock("evo_5");
-        if (evoOnly >= 20) Unlock("evo_20");
+        if (evoOnly >= 24) Unlock("evo_20");
         if (transcendOnly >= 1) Unlock("first_transcend");
         if (transcendOnly >= 4) Unlock("all_transcend");
-        if (evoOnly >= 20 && transcendOnly >= 4) Unlock("all_evo_transcend");
+        if (evoOnly >= 24 && transcendOnly >= 4) Unlock("all_evo_transcend");
         if (EvolutionCodex.TotalUnlockedCount >= EvolutionCodex.TotalDiscoverableCount) Unlock("codex_all");
     }
 

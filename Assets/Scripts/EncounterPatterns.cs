@@ -1,65 +1,60 @@
 // Pure encounter policy. Dash variants have distinct, locked trajectories.
 public static class EncounterPatterns
 {
-    public enum Kind { Slash, Dash, Fan, Slam, Nova, Cross, ReturnDash, FlankDash, Leap, FlameZone, SpiralNova, StaggerSlam, ShockwaveRing, CrossBeam, RandomScatter, MeteorRain, DoubleRing, EmberTempest, RotatingCrossBeam }
-    public static bool IsDash(Kind kind) => kind == Kind.Dash || kind == Kind.ReturnDash || kind == Kind.FlankDash;
+    public enum Kind
+    {
+        Slash, Dash, Fan, Slam, Nova, Cross, ReturnDash, FlankDash, Leap, FlameZone,
+        SpiralNova, StaggerSlam, ShockwaveRing, CrossBeam, RandomScatter, MeteorRain, DoubleRing, EmberTempest, RotatingCrossBeam,
+        // Stage 3 (Frosthold) exclusive mob & boss patterns
+        IceSlideDash, IcicleDrop, FrostWave, FrostRake, IciclePillar, FrostRing, AbsoluteZero, BlizzardMirage, FrostLeap
+    }
+
+    public static bool IsDash(Kind kind) => kind == Kind.Dash || kind == Kind.ReturnDash || kind == Kind.FlankDash || kind == Kind.IceSlideDash;
 
     public static Kind Choose(char role, int region, int cycle) => Choose(role, region, cycle, false, false);
 
     public static Kind Choose(char role, int region, int cycle, bool phase3, bool endless = false)
     {
+        // Normal / Heavy / Elite mobs strictly use mob-tier patterns (never boss signature patterns).
         if (endless)
         {
             if (role == 'U') return cycle % 2 == 1 ? Kind.Cross : Kind.ReturnDash;
             if (role == 'V') return cycle % 2 == 1 ? Kind.Fan : Kind.FlankDash;
-            if (role == 'J') return cycle % 2 == 1 ? Kind.ShockwaveRing : Kind.Leap;
-            if (role == 'F' || role == 'D') return cycle % 3 == 2 ? Kind.Cross : Kind.Dash;
-            if (role == 'E')
-            {
-                switch (cycle % 5)
-                {
-                    case 0: return Kind.Fan;
-                    case 1: return Kind.SpiralNova;
-                    case 2: return Kind.StaggerSlam;
-                    case 3: return Kind.DoubleRing;
-                    default: return Kind.RandomScatter;
-                }
-            }
+            if (role == 'J') return cycle % 2 == 1 ? Kind.Slam : Kind.Leap;
+            if (role == 'F' || role == 'D') return cycle % 3 == 2 ? Kind.ReturnDash : Kind.Dash;
+            if (role == 'E') return cycle % 3 == 0 ? Kind.Fan : cycle % 3 == 1 ? Kind.StaggerSlam : Kind.Nova;
             if (role == 'N') return cycle % 3 == 2 ? Kind.Dash : Kind.Slash;
-            if (role == 'H')
-            {
-                switch (cycle % 4)
-                {
-                    case 0: return Kind.Cross;
-                    case 1: return Kind.ShockwaveRing;
-                    case 2: return Kind.Slam;
-                    default: return Kind.MeteorRain;
-                }
-            }
+            if (role == 'H') return cycle % 4 == 2 ? Kind.Cross : cycle % 4 == 3 ? Kind.StaggerSlam : Kind.Slam;
+        }
+
+        // Stage 3 (Frosthold, region == 2) dedicated ice mob patterns
+        if (region == 2 && role != 'B' && role != 'M')
+        {
+            if (role == 'U' || role == 'F' || role == 'D') return Kind.IceSlideDash;
+            if (role == 'V') return cycle % 2 == 0 ? Kind.IceSlideDash : Kind.FlankDash;
+            if (role == 'E') return cycle % 2 == 0 ? Kind.IcicleDrop : Kind.FrostWave;
+            if (role == 'H') return cycle % 3 == 2 ? Kind.Slam : Kind.FrostWave;
+            if (role == 'J') return Kind.Leap;
+            if (role == 'N') return Kind.Slash;
         }
 
         if (role == 'U') return Kind.ReturnDash;
         if (role == 'V') return Kind.FlankDash;
         if (role == 'J') return Kind.Leap;
         if (role == 'F' || role == 'D') return (region >= 1 && cycle % 3 == 2) ? Kind.ReturnDash : Kind.Dash;
-        // Ranged Elites: Stage 1 (3 patterns) -> Stage 2 (4 patterns)
+        // Ranged Elites: clean mob-tier ranged patterns only (no boss DoubleRing / SpiralNova)
         if (role == 'E')
         {
             if (region >= 1)
-                return cycle % 4 == 0 ? Kind.Fan : cycle % 4 == 1 ? Kind.SpiralNova : cycle % 4 == 2 ? Kind.StaggerSlam : Kind.DoubleRing;
-            return cycle % 3 == 0 ? Kind.Fan : cycle % 3 == 1 ? Kind.DoubleRing : Kind.StaggerSlam;
+                return cycle % 3 == 0 ? Kind.Fan : cycle % 3 == 1 ? Kind.StaggerSlam : Kind.Nova;
+            return cycle % 3 == 2 ? Kind.StaggerSlam : Kind.Fan;
         }
         if (role == 'N') return Kind.Slash;
-        // Heavies: Stage 1 (3 patterns) -> Stage 2 (4 patterns)
-        if (role == 'H')
-        {
-            if (region >= 1)
-                return cycle % 4 == 0 ? Kind.Slam : cycle % 4 == 1 ? Kind.Cross : cycle % 4 == 2 ? Kind.ShockwaveRing : Kind.MeteorRain;
-            return cycle % 3 == 0 ? Kind.Slam : cycle % 3 == 1 ? Kind.Cross : Kind.ShockwaveRing;
-        }
+        // Heavies: Slam and Cross shockwaves only (no boss ShockwaveRing / MeteorRain)
+        if (role == 'H') return cycle % 3 == 2 ? Kind.Cross : Kind.Slam;
 
-        // Void Bosses (region >= 2): Azar (12-pattern Void Master) vs Void Arbiter (6-pattern midboss)
-        if (region >= 2 && (role == 'B' || role == 'M'))
+        // Void Bosses (region >= 3 / Endless): Azar (12-pattern Void Master) vs Void Arbiter (6-pattern midboss)
+        if ((endless || region >= 3) && (role == 'B' || role == 'M'))
         {
             if (role == 'M')
             {
@@ -90,7 +85,35 @@ public static class EncounterPatterns
             }
         }
 
-        // Midbosses: crisp 3-4 signature patterns (clearly simpler than main region lords)
+        // Stage 3 Bosses (region == 2: Frosthold) — 100% boss-exclusive signature patterns (zero mob patterns!)
+        if (region == 2 && role == 'M')
+        {
+            // Stage 3 Midboss (만년설의 파수꾼): 4-pattern rotation with FrostLeap gap-closer
+            switch (cycle % 4)
+            {
+                case 0: return Kind.FrostRake;
+                case 1: return Kind.FrostLeap;
+                case 2: return Kind.FrostRing;
+                default: return Kind.IciclePillar;
+            }
+        }
+        if (region == 2 && role == 'B')
+        {
+            // Stage 3 Final Boss (혹한의 군주): IciclePillar, FrostRake, FrostRing, BlizzardMirage, AbsoluteZero
+            if (phase3 && (cycle % 6 == 0 || cycle % 6 == 3)) return Kind.BlizzardMirage;
+            if (phase3 && cycle % 6 == 5) return Kind.AbsoluteZero;
+            switch (cycle % 6)
+            {
+                case 0: return Kind.IciclePillar;
+                case 1: return Kind.FrostRake;
+                case 2: return Kind.BlizzardMirage;
+                case 3: return Kind.FrostRing;
+                case 4: return Kind.FrostRake;
+                default: return Kind.AbsoluteZero;
+            }
+        }
+
+        // Midbosses (Stage 1 & Stage 2): crisp 3-4 signature patterns
         if (role == 'M')
         {
             if (region == 0) // Stage 1 Midboss (Sporecap Warden): 3 melee/shockwave patterns
@@ -135,8 +158,17 @@ public static class EncounterPatterns
     public static int Repeats(char role, int region, Kind pattern, bool enraged)
     {
         if (pattern == Kind.ReturnDash || pattern == Kind.FlankDash) return 2;
+        if (pattern == Kind.IceSlideDash) return role == 'B' ? (enraged ? 3 : 2) : (role == 'M' || role == 'U' || role == 'V') ? 2 : 1;
+        if (pattern == Kind.IcicleDrop) return role == 'B' ? (enraged ? 3 : 2) : role == 'E' ? 2 : 1;
+        if (pattern == Kind.FrostWave) return role == 'B' ? (enraged ? 2 : 1) : 1;
+        if (pattern == Kind.FrostRake) return enraged ? 2 : 1;
+        if (pattern == Kind.IciclePillar) return 1;
+        if (pattern == Kind.FrostRing) return 2;
+        if (pattern == Kind.AbsoluteZero) return 2;
+        if (pattern == Kind.BlizzardMirage) return 1;
+        if (pattern == Kind.FrostLeap) return enraged ? 2 : 1;
         if (pattern == Kind.RandomScatter) return enraged ? 3 : 2;
-        if (pattern == Kind.StaggerSlam) return role == 'E' ? 1 : (enraged ? 3 : 2);
+        if (pattern == Kind.StaggerSlam) return (role == 'E' || role == 'H') ? 1 : (enraged ? 3 : 2);
         if (pattern == Kind.SpiralNova) return enraged ? 3 : 2;
         if (pattern == Kind.CrossBeam) return enraged ? 2 : 1;
         if (pattern == Kind.RotatingCrossBeam) return enraged ? 6 : 5;
@@ -146,14 +178,23 @@ public static class EncounterPatterns
         if (pattern == Kind.MeteorRain) return enraged ? 2 : 1;
         if (pattern == Kind.FlameZone) return role == 'B' && enraged ? 2 : 1;
         if (pattern == Kind.Leap) return role == 'B' && enraged ? 2 : 1;
-        if (role == 'B') return pattern == Kind.Dash ? (region == 1 ? 3 : 2) + (enraged ? 1 : 0) : region == 1 ? 2 : (enraged ? 2 : 1);
-        if (role == 'M') return region == 1 || enraged ? 2 : 1;
-        if (role == 'E' && pattern == Kind.Fan) return region == 1 ? 2 : 1;
-        return region == 1 && (role == 'D' || role == 'F' || role == 'N') ? 2 : 1;
+        if (role == 'B') return pattern == Kind.Dash ? (region >= 1 ? 3 : 2) + (enraged ? 1 : 0) : region >= 1 ? 2 : (enraged ? 2 : 1);
+        if (role == 'M') return region >= 1 || enraged ? 2 : 1;
+        if (role == 'E' && pattern == Kind.Fan) return region >= 1 ? 2 : 1;
+        return region >= 1 && (role == 'D' || role == 'F' || role == 'N') ? 2 : 1;
     }
 
     public static float Warning(char role, int region, Kind pattern)
     {
+        if (pattern == Kind.IceSlideDash) return role == 'B' || role == 'M' ? .64f : .68f;
+        if (pattern == Kind.IcicleDrop) return .78f;
+        if (pattern == Kind.FrostWave) return .76f;
+        if (pattern == Kind.FrostRake) return .74f;
+        if (pattern == Kind.IciclePillar) return .82f;
+        if (pattern == Kind.FrostRing) return .74f;
+        if (pattern == Kind.AbsoluteZero) return .95f;
+        if (pattern == Kind.BlizzardMirage) return .72f;
+        if (pattern == Kind.FrostLeap) return .82f;
         if (pattern == Kind.Leap) return .88f;
         if (pattern == Kind.RandomScatter) return .68f;
         if (pattern == Kind.ShockwaveRing) return .90f;
@@ -168,7 +209,7 @@ public static class EncounterPatterns
         if (pattern == Kind.ReturnDash) return .68f;
         if (pattern == Kind.FlankDash) return .64f;
         if (role == 'B' || role == 'M') return pattern == Kind.Dash ? .66f : .80f;
-        if (pattern == Kind.Dash) return role == 'D' ? .74f : (region == 1 ? .60f : .66f);
+        if (pattern == Kind.Dash) return role == 'D' ? .74f : (region >= 1 ? .60f : .66f);
         return pattern == Kind.Slash ? .55f : .78f;
     }
 }

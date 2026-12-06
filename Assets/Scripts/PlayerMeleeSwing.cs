@@ -29,6 +29,7 @@ public class PlayerMeleeSwing : MonoBehaviour
         swing.direction = direction; swing.radius = radius; swing.angle = angle;
         swing.damage = damage; swing.weaponSlot = weaponSlot; swing.soulReaperLifesteal = soulReaper;
         Color tint = customColor ?? (angle >= 359f ? new Color(0.55f, 0.95f, 1f) : new Color(0.65f, 0.9f, 1f));
+        tint.a *= CombatFeedbackFX.EffectAlpha;
         swing.visual = CombatTelegraph.Sector(owner.position, direction, radius, angle, tint, 0.18f);
     }
 
@@ -44,9 +45,10 @@ public class PlayerMeleeSwing : MonoBehaviour
         swing.thrustLine.sharedMaterial = ThrustMaterial;
         swing.thrustLine.useWorldSpace = true; swing.thrustLine.positionCount = 2;
         swing.thrustLine.startWidth = swing.thrustLine.endWidth = width * 2f;
-        swing.thrustLine.startColor = new Color(1f, 0.85f, 0.35f, 0.8f);
-        swing.thrustLine.endColor = new Color(1f, 0.95f, 0.7f, 0.15f);
-        swing.thrustLine.sortingOrder = 25;
+        float ea = CombatFeedbackFX.EffectAlpha;
+        swing.thrustLine.startColor = new Color(1f, 0.85f, 0.35f, 0.8f * ea);
+        swing.thrustLine.endColor = new Color(1f, 0.95f, 0.7f, 0.15f * ea);
+        swing.thrustLine.sortingOrder = 18;
         swing.DrawThrust();
     }
 

@@ -19,23 +19,26 @@ public class ClassSkillController : MonoBehaviour
     public float EffectiveGunnerDuration => UltimateTier >= 3 ? 6.5f : UltimateTier == 2 ? 5.0f : gunnerDuration;
     public float EffectiveGunnerIntervalScale => UltimateTier >= 3 ? 0.48f : UltimateTier == 2 ? 0.54f : Mathf.Clamp(gunnerBurstIntervalScale, .3f, 1f);
     public int EffectiveArcherVolleys => UltimateTier >= 3 ? 4 : UltimateTier == 2 ? 3 : 2;
+    public float EffectiveMonkDuration => UltimateTier >= 3 ? 8.0f : UltimateTier == 2 ? 7.0f : 6.0f;
     public float Gauge => gauge;
     public float ChargeMultiplier => 1f + .15f * chargeLevel + PassiveWeaponSystem.SkillChargeBonus;
     public float ActiveFraction => activeRemaining > 0f ? Mathf.Clamp01(activeRemaining /
-        (attack != null && attack.CurrentClass == SurvivorClassKind.Knight ? knightDuration : EffectiveGunnerDuration)) : volleysLeft / (float)Mathf.Max(1, EffectiveArcherVolleys);
+        (attack != null && attack.CurrentClass == SurvivorClassKind.Monk ? EffectiveMonkDuration : attack != null && attack.CurrentClass == SurvivorClassKind.Knight ? knightDuration : EffectiveGunnerDuration)) : volleysLeft / (float)Mathf.Max(1, EffectiveArcherVolleys);
     public float ActiveRemaining => activeRemaining;
     public bool IsCombatActive => wave != null && wave.IsCombatActive;
     private bool Alive => isActiveAndEnabled && attack != null && attack.IsConfigured && health != null && health.CurrentHealth > 0;
     private bool Unblocked => GameManager.Instance != null && !GameManager.Instance.IsGameplayBlocked;
     public bool IsUsingSkill => activeRemaining > 0f || volleysLeft > 0;
     private bool HasSkillTarget => attack != null &&
-        ((attack.CurrentClass != SurvivorClassKind.Archer && attack.CurrentClass != SurvivorClassKind.Mage) || attack.FindNearestTarget() != null);
+        (attack.CurrentClass != SurvivorClassKind.Mage || attack.FindNearestTarget() != null);
     public bool CanActivate => Alive && Unblocked && IsCombatActive && gauge >= 100f && !IsUsingSkill && useCooldown <= 0f && HasSkillTarget;
     public float AttackIntervalScale => Alive && activeRemaining > 0f
         ? (attack.CurrentClass == SurvivorClassKind.Gunner ? EffectiveGunnerIntervalScale
+            : attack.CurrentClass == SurvivorClassKind.Monk ? (UltimateTier >= 2 ? 0.56f : 0.64f)
             : attack.CurrentClass == SurvivorClassKind.Knight ? 0.78f : 1f) : 1f;
     public float KnightMeleeReachScale => Alive && attack.CurrentClass == SurvivorClassKind.Knight && activeRemaining > 0f ? 1.35f : 1f;
     public bool IsGunnerOvercharged => Alive && attack.CurrentClass == SurvivorClassKind.Gunner && activeRemaining > 0f;
+    public bool IsMonkGateActive => Alive && attack.CurrentClass == SurvivorClassKind.Monk && activeRemaining > 0f;
     public float ExtraLifeStealChance => 0f;
     public string Description
     {
@@ -44,11 +47,13 @@ public class ClassSkillController : MonoBehaviour
             var kind=attack!=null?attack.CurrentClass:SurvivorClassKind.Gunner;
             int tier = UltimateTier;
             string tierBadge = tier >= 3 ? " [초월 Lv.50]" : tier == 2 ? " [각성 Lv.25]" : " (Lv.25 각성)";
-            string effect=kind==SurvivorClassKind.Knight ? $"심판의 대검 낙하 · 무기 피해 {(tier >= 3 ? "9.5" : tier == 2 ? "6.5" : "4")}배 + 처형 추가 피해{tierBadge}" :
+            bool monkAwakened = kind == SurvivorClassKind.Monk && MonkMartialArts.Active != null && MonkMartialArts.Active.IsAwakened;
+            string effect=kind==SurvivorClassKind.Monk ? (monkAwakened ? $"[금염 파멸격] 전방에 황금 투기 초대형 관통 폭발 + {EffectiveMonkDuration:0.#}초 극한 폭주{tierBadge}" : $"{EffectiveMonkDuration:0.#}초간 투기 해방 · 공속/이속 대폭 상승 + 화염 충격파{tierBadge}") :
+                kind==SurvivorClassKind.Knight ? $"심판의 대검 낙하 · 무기 피해 {(tier >= 3 ? "9.5" : tier == 2 ? "6.5" : "4")}배 + 처형 추가 피해{tierBadge}" :
                 kind==SurvivorClassKind.Gunner ? $"{EffectiveGunnerDuration:0.#}초간 연사 가속 · 탄환 +1발 · {(tier >= 2 ? "화염 폭발+연쇄 번개" : "화염 폭발")} 속성 부여{tierBadge}" :
                 kind==SurvivorClassKind.Archer ? $"전방 관통 쌍룡 화염 파동 발사 · 지나간 경로에 {(tier >= 3 ? "4.6초 화염 장판 도트+용염 폭발" : tier == 2 ? "3.8초 화염 장판 도트" : "3.0초 화염 장판 도트")}{tierBadge}" :
                 $"관통 마력 광선 발사 · 무기 피해 {(tier >= 3 ? "7.5" : tier == 2 ? "5" : "3")}배{tierBadge}";
-            string charge=kind==SurvivorClassKind.Knight ? "검으로 적 명중" : kind==SurvivorClassKind.Archer ? "화살 명중과 회수 화살 획득" :
+            string charge=kind==SurvivorClassKind.Monk ? "무술 명중 및 기혈 순환" : kind==SurvivorClassKind.Knight ? "검으로 적 명중" : kind==SurvivorClassKind.Archer ? "화살 명중과 회수 화살 획득" :
                 kind==SurvivorClassKind.Mage ? "경험치 획득과 전투 시간 경과" : "총알 명중";
             return "<b>"+SkillName+"</b>\n"+effect+"\n충전: "+charge+
                 "\n게이지 100%일 때 R 또는 스킬 버튼으로 사용"+
@@ -61,8 +66,8 @@ public class ClassSkillController : MonoBehaviour
         get { var lines=Description.Split('\n');return string.Join("\n",lines,0,Mathf.Min(3,lines.Length)); }
     }
     public string SkillName => NameFor(attack != null ? attack.CurrentClass : SurvivorClassKind.Gunner) + (UltimateTier >= 3 ? " ★★★" : UltimateTier == 2 ? " ★" : "");
-    public static string NameFor(SurvivorClassKind kind) => kind == SurvivorClassKind.Knight ? "정의의 대검" :
-        kind == SurvivorClassKind.Archer ? "용의 화살" : kind == SurvivorClassKind.Mage ? "마력 해방" : "과충전";
+    public static string NameFor(SurvivorClassKind kind) => kind == SurvivorClassKind.Monk ? (MonkMartialArts.Active != null && MonkMartialArts.Active.IsAwakened ? "금염 파멸격" : "투기 해방") :
+        kind == SurvivorClassKind.Knight ? "정의의 대검" : kind == SurvivorClassKind.Archer ? "용의 화살" : kind == SurvivorClassKind.Mage ? "마력 해방" : "과충전";
     public string Status => activeRemaining > 0f ? activeRemaining.ToString("0.0") + "초" : volleysLeft > 0 ? "발사 중" :
         gauge < 100f ? Mathf.FloorToInt(gauge) + "%" : !IsCombatActive ? "전투 대기" : useCooldown > 0f ? "준비 중" : !HasSkillTarget ? "대상 없음" : "사용 가능";
 
@@ -86,12 +91,17 @@ public class ClassSkillController : MonoBehaviour
     public float ChargeMultiplierAfterUpgrade => 1f + .15f * (chargeLevel + 1);
     private void AddCharge(float amount)
     {
+        amount *= RiftPathChoice.SkillChargeScale;
         if (!Alive || IsUsingSkill || amount <= 0f) return;
         gauge = Mathf.Min(100f, gauge + amount * ChargeMultiplier);
     }
     public void RecordMeleeHit()
     {
         if (Alive && Unblocked && IsCombatActive && attack.CurrentClass == SurvivorClassKind.Knight) AddCharge(3.5f / Mathf.Max(1, attack.CompatibleWeaponCount));
+    }
+    public void RecordMonkHit(float amount)
+    {
+        if (Alive && Unblocked && IsCombatActive && attack.CurrentClass == SurvivorClassKind.Monk) AddCharge(amount);
     }
     public void CollectArrow()
     {
@@ -135,7 +145,7 @@ public class ClassSkillController : MonoBehaviour
     {
         if (!CanActivate) return false;
         var kind = attack.CurrentClass;
-        if ((kind == SurvivorClassKind.Archer || kind == SurvivorClassKind.Mage) && attack.FindNearestTarget() == null) return false;
+        if (kind == SurvivorClassKind.Mage && attack.FindNearestTarget() == null) return false;
         gauge = 0f; useCooldown = 1.25f;
         if (kind == SurvivorClassKind.Knight)
         {
@@ -148,6 +158,12 @@ public class ClassSkillController : MonoBehaviour
             attack.TriggerGunnerOverchargePulse();
         }
         else if (kind == SurvivorClassKind.Archer) { attack.CastArcherArrowStorm(); }
+        else if (kind == SurvivorClassKind.Monk)
+        {
+            activeRemaining = Mathf.Max(.1f, EffectiveMonkDuration);
+            attack.RefreshAttackTimer();
+            if (MonkMartialArts.Active != null) MonkMartialArts.Active.CastMonkUltimate(UltimateTier);
+        }
         else attack.CastMageSkill();
         if (kind == SurvivorClassKind.Knight || kind == SurvivorClassKind.Gunner)
             CombatTelegraph.Sector(transform.position, Vector2.right, 1.1f, 360f,

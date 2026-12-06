@@ -31,7 +31,7 @@ public class ExpeditionEvents : MonoBehaviour
             Vector2 point=(Vector2)hero.transform.position+(i==0?Vector2.zero:Random.insideUnitCircle*4f);
             if(!TerrainCollision.IsFree(point,.3f))continue;
             points.Add(point);tells.Add(CombatTelegraph.WarningSector(point,Vector2.right,1.05f,360f,
-                wave.RegionIndex==0?new Color(.5f,.85f,1f):new Color(1f,.4f,.15f)));
+                wave.RegionIndex==0?new Color(.5f,.85f,1f):wave.RegionIndex==2?new Color(1f,.20f,.46f):new Color(1f,.4f,.15f)));
         }
         remaining=1.3f;if(tells.Count==0)next=3f;
     }

@@ -37,7 +37,7 @@ public class PlayerAutoAttack : MonoBehaviour
     private ClassSkillController skills;
     private ClassWeaponVisual weaponVisual;
     private AudioSource audioOut;
-    private AudioClip proceduralSlash, proceduralImpact, proceduralBoom;
+    private AudioClip proceduralSlash, proceduralImpact, proceduralBoom, proceduralBow, proceduralMagic, proceduralPunch, proceduralKick, proceduralChi;
     private float lastShotSoundAt, lastImpactSoundAt;
     private float projectileSpeed = 9f;
     private bool classConfigured;
@@ -48,7 +48,7 @@ public class PlayerAutoAttack : MonoBehaviour
     public WeaponUpgradeProfile CommonUpgrades => sharedUpgrades;
     public void AddCommonCriticalChance() { }
     public void AddCommonCriticalDamage() { }
-    private int pinnedRepresentativeSlot = 0;
+    private int pinnedRepresentativeSlot = -1;
     public bool IsRepresentativeAutomatic => pinnedRepresentativeSlot < 0;
     public void SelectRepresentative(int slot)
     {
@@ -139,7 +139,7 @@ public class PlayerAutoAttack : MonoBehaviour
     {
         get
         {
-            if (!classConfigured || ReplacementsRemaining <= 0 || weapons.Count < MaxWeapons) return false;
+            if (!classConfigured || CurrentClass == SurvivorClassKind.Monk || ReplacementsRemaining <= 0 || weapons.Count < MaxWeapons) return false;
             for (int i = 0; i < weapons.Count; i++) if (!weapons[i].Evolved) return true;
             return false;
         }
@@ -263,7 +263,7 @@ public class PlayerAutoAttack : MonoBehaviour
         for (int i = toRemove.Count - 1; i >= 0; i--) weapons.RemoveAt(toRemove[i]);
         System.Array.Clear(slotDamageTotals, 0, slotDamageTotals.Length);
         slotDamageTotals[0] = totalDmg;
-        pinnedRepresentativeSlot = 0;
+        pinnedRepresentativeSlot = -1;
 
         CombatFeedbackFX.PlayEvolutionFanfare();
         CombatFeedbackFX.ShowLightPillar(transform.position, new Color(1f, 0.85f, 0.25f, 1f), false);
@@ -273,6 +273,7 @@ public class PlayerAutoAttack : MonoBehaviour
     }
 
     private static SurvivorClassDefinition DefinitionDefaults(SurvivorClassKind kind) =>
+        kind == SurvivorClassKind.Monk ? SurvivorClassDefinition.MonkDefaults() :
         kind == SurvivorClassKind.Knight ? SurvivorClassDefinition.KnightDefaults() :
         kind == SurvivorClassKind.Archer ? SurvivorClassDefinition.ArcherDefaults() :
         kind == SurvivorClassKind.Mage ? SurvivorClassDefinition.MageDefaults() : SurvivorClassDefinition.GunnerDefaults();
@@ -340,6 +341,14 @@ public class PlayerAutoAttack : MonoBehaviour
             (primary.Kind == SurvivorClassKind.Knight && primary.Choice == 3 && partner.AttackType == WeaponAttackType.PoisonArrow)) return "독침 세검";
         if ((primary.Kind == SurvivorClassKind.Knight && primary.Choice == 1 && partner.Kind == SurvivorClassKind.Mage && partner.Choice == 3) ||
             (primary.Kind == SurvivorClassKind.Mage && primary.Choice == 3 && partner.Kind == SurvivorClassKind.Knight && partner.Choice == 1)) return "비전 발도검";
+        if ((primary.Kind == SurvivorClassKind.Gunner && primary.Choice == 0 && partner.Kind == SurvivorClassKind.Archer && partner.Choice == 3) ||
+            (primary.Kind == SurvivorClassKind.Archer && primary.Choice == 3 && partner.Kind == SurvivorClassKind.Gunner && partner.Choice == 0)) return "뇌전 쌍발총";
+        if ((primary.Kind == SurvivorClassKind.Gunner && primary.Choice == 4 && partner.Kind == SurvivorClassKind.Archer && partner.Choice == 2) ||
+            (primary.Kind == SurvivorClassKind.Archer && primary.Choice == 2 && partner.Kind == SurvivorClassKind.Gunner && partner.Choice == 4)) return "서리 유탄포";
+        if ((primary.Kind == SurvivorClassKind.Archer && primary.Choice == 0 && partner.Kind == SurvivorClassKind.Archer && partner.Choice == 1) ||
+            (primary.Kind == SurvivorClassKind.Archer && primary.Choice == 1 && partner.Kind == SurvivorClassKind.Archer && partner.Choice == 0)) return "맹독 폭우궁";
+        if ((primary.Kind == SurvivorClassKind.Mage && primary.Choice == 0 && partner.Kind == SurvivorClassKind.Knight && partner.Choice == 0) ||
+            (primary.Kind == SurvivorClassKind.Knight && primary.Choice == 0 && partner.Kind == SurvivorClassKind.Mage && partner.Choice == 0)) return "마검 아케인";
         return null;
     }
 
@@ -555,6 +564,7 @@ public class PlayerAutoAttack : MonoBehaviour
         kind == SurvivorClassKind.Mage ? definition.attackInterval * 1.15f : definition.attackInterval;
     public string PacingDescription(SurvivorClassKind kind)
     {
+        if (kind == SurvivorClassKind.Monk) return "무기 드롭 없음 · 4종 무술 강화 · Lv.12 극의 개방";
         if (kind == SurvivorClassKind.Knight) return "무기별 3타 연계 · 스킬: 정의의 대검 낙하(잃은 체력 처형)";
         if (kind == SurvivorClassKind.Archer) return "자동 조준 · 관통 사격 · 스킬: 성광 화살비";
         if (kind == SurvivorClassKind.Mage) return "경험치·시간 충전 · 스킬: 관통 마력 광선";
@@ -595,9 +605,14 @@ public class PlayerAutoAttack : MonoBehaviour
         if (proceduralBoom != null) Destroy(proceduralBoom);
     }
 
-    private void OnDamageAttributed(int slot, int dealt)
+    public void RecordSlotDamage(int slot, int dealt)
     {
         if (slot >= 0 && slot < MaxWeapons && dealt > 0) slotDamageTotals[slot] += dealt;
+    }
+
+    private void OnDamageAttributed(int slot, int dealt)
+    {
+        RecordSlotDamage(slot, dealt);
     }
 
     private void OnEnemyKilled(EnemyChase enemy)
@@ -650,6 +665,105 @@ public class PlayerAutoAttack : MonoBehaviour
             proceduralBoom = AudioClip.Create("Procedural Boom", count, 1, rate, false);
             proceduralBoom.SetData(samples, 0);
         }
+        if (bowShot == null && proceduralBow == null)
+        {
+            int count = (int)(rate * 0.11f);
+            var samples = new float[count];
+            var rng = new System.Random(4219);
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / rate;
+                float twang = Mathf.Exp(-t * 36f) * Mathf.Sin(2f * Mathf.PI * (340f - 1100f * t) * t);
+                float air = Mathf.Exp(-t * 24f) * ((float)rng.NextDouble() * 2f - 1f) * Mathf.Min(1f, t / 0.015f);
+                samples[i] = 0.28f * twang + 0.16f * air;
+            }
+            proceduralBow = AudioClip.Create("Procedural Bow", count, 1, rate, false);
+            proceduralBow.SetData(samples, 0);
+        }
+        if (magicShot == null && proceduralMagic == null)
+        {
+            // Phase 156b: Dark-fantasy arcane cast (downward low-mid resonance + crackling energy whoosh, no cartoon chirp).
+            int count = (int)(rate * 0.17f);
+            var samples = new float[count];
+            var rng = new System.Random(7331);
+            float lp = 0f, ph1 = 0f, ph2 = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / rate;
+                float f1 = Mathf.Lerp(265f, 105f, Mathf.Min(1f, t / 0.14f));
+                ph1 += 2f * Mathf.PI * f1 / rate;
+                ph2 += 2f * Mathf.PI * (f1 * 1.498f) / rate; // dark fifth harmonic
+                float sub = (Mathf.Sin(ph1) * 0.72f + Mathf.Sin(ph2) * 0.28f) * Mathf.Exp(-t * 17f);
+                float raw = (float)rng.NextDouble() * 2f - 1f;
+                lp = lp * 0.62f + raw * 0.38f;
+                float crackle = (raw - lp) * Mathf.Min(1f, t / 0.008f) * Mathf.Exp(-t * 28f) * 0.34f;
+                float whoosh = lp * Mathf.Min(1f, t / 0.018f) * Mathf.Exp(-t * 16f) * 0.32f;
+                samples[i] = (float)System.Math.Tanh((sub * 0.42f + crackle + whoosh) * 1.35f) * 0.55f;
+            }
+            proceduralMagic = AudioClip.Create("Procedural Magic", count, 1, rate, false);
+            proceduralMagic.SetData(samples, 0);
+        }
+        if (proceduralPunch == null)
+        {
+            int count = (int)(rate * 0.085f);
+            var samples = new float[count];
+            var rng = new System.Random(5513);
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / rate;
+                float thump = Mathf.Exp(-t * 48f) * Mathf.Sin(2f * Mathf.PI * (165f - 780f * t) * t);
+                float snap = Mathf.Exp(-t * 75f) * ((float)rng.NextDouble() * 2f - 1f);
+                samples[i] = 0.44f * thump + 0.20f * snap;
+            }
+            proceduralPunch = AudioClip.Create("Procedural Punch", count, 1, rate, false);
+            proceduralPunch.SetData(samples, 0);
+        }
+        if (proceduralKick == null)
+        {
+            int count = (int)(rate * 0.16f);
+            var samples = new float[count];
+            var rng = new System.Random(6637);
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / rate;
+                float env = Mathf.Min(1f, t / 0.02f) * Mathf.Exp(-t * 18f);
+                float whoosh = ((float)rng.NextDouble() * 2f - 1f) * 0.26f;
+                float thud = Mathf.Exp(-t * 32f) * Mathf.Sin(2f * Mathf.PI * (210f - 620f * t) * t) * 0.36f;
+                samples[i] = env * whoosh + thud;
+            }
+            proceduralKick = AudioClip.Create("Procedural Kick", count, 1, rate, false);
+            proceduralKick.SetData(samples, 0);
+        }
+        if (proceduralChi == null)
+        {
+            // Phase 156b: Heavy martial-arts shockwave (downward bass air-cannon + wind rush, no cartoon chirp).
+            int count = (int)(rate * 0.17f);
+            var samples = new float[count];
+            var rng = new System.Random(8419);
+            float lp = 0f, ph = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float t = (float)i / rate;
+                float freq = Mathf.Lerp(185f, 58f, Mathf.Min(1f, t / 0.13f));
+                ph += 2f * Mathf.PI * freq / rate;
+                float boom = Mathf.Sin(ph) * Mathf.Exp(-t * 19f) * 0.52f;
+                float raw = (float)rng.NextDouble() * 2f - 1f;
+                lp = lp * 0.70f + raw * 0.30f;
+                float wind = lp * Mathf.Min(1f, t / 0.025f) * Mathf.Exp(-t * 15f) * 0.45f;
+                samples[i] = (float)System.Math.Tanh((boom + wind) * 1.4f) * 0.56f;
+            }
+            proceduralChi = AudioClip.Create("Procedural Chi", count, 1, rate, false);
+            proceduralChi.SetData(samples, 0);
+        }
+    }
+
+    public void PlayMonkSound(int kind)
+    {
+        if (audioOut == null) return;
+        AudioClip clip = kind == 0 ? proceduralPunch : kind == 1 ? proceduralKick : kind == 2 ? proceduralChi : (explosionBoom != null ? explosionBoom : proceduralBoom);
+        if (clip == null) return;
+        audioOut.pitch = kind == 0 ? Random.Range(0.92f, 1.12f) : kind == 1 ? Random.Range(0.90f, 1.04f) : Random.Range(0.96f, 1.08f);
+        audioOut.PlayOneShot(clip, kind == 0 ? 0.42f : kind == 3 ? 0.56f : 0.46f);
     }
 
     public static void PlayMeleeImpact(Transform owner)
@@ -687,8 +801,12 @@ public class PlayerAutoAttack : MonoBehaviour
         var pas = GetComponent<PassiveWeaponSystem>();
         if (pas == null) pas = gameObject.AddComponent<PassiveWeaponSystem>();
         pas.ResetForRun();
+        var monk = GetComponent<MonkMartialArts>();
+        if (monk == null) monk = gameObject.AddComponent<MonkMartialArts>();
+        monk.ResetForRun();
+        if (GetComponent<CombatJuiceFX>() == null) gameObject.AddComponent<CombatJuiceFX>();
         var gamble = GetComponent<RiftGamble>(); if (gamble != null) gamble.ResetForRun();
-        pinnedRepresentativeSlot = 0;
+        pinnedRepresentativeSlot = -1;
         var upgrades = GetComponent<LevelUpController>(); if (upgrades != null) upgrades.ResetForRun();
         weapons.Clear(); weapons.Add(new EquippedWeapon(kind, attackDamage, attackInterval, attackRange, projectileSpeed, sharedUpgrades));
         if (sustain != null) sustain.ResetForRun();
@@ -701,7 +819,7 @@ public class PlayerAutoAttack : MonoBehaviour
     public string CurrentWeaponStats(int slot) { var w = WeaponAt(slot); return w != null ? w.GetDetailedStats(IntervalFor(w), TravelSpeed(w)) : ""; }
     public float TravelSpeed(EquippedWeapon w) => Mathf.Max(.1f, w.Speed * Mathf.Clamp(projectileSpeedMultiplier, .25f, 1.5f));
     public float TravelSpeedAfterBonus(EquippedWeapon w, float addedBonus) => Mathf.Max(.1f, w.SpeedAfterBonus(addedBonus) * Mathf.Clamp(projectileSpeedMultiplier, .25f, 1.5f));
-    public float IntervalFor(EquippedWeapon w) => w.Interval * (skills != null && w.Kind == CurrentClass ? skills.AttackIntervalScale : 1f) * FieldPowerupState.AttackIntervalScale * PassiveWeaponSystem.AttackIntervalScale;
+    public float IntervalFor(EquippedWeapon w) => w.Interval * (skills != null && w.Kind == CurrentClass ? skills.AttackIntervalScale : 1f) * FieldPowerupState.AttackIntervalScale * PassiveWeaponSystem.AttackIntervalScale * PlayerFrostStatus.AttackIntervalScale * EndlessHazardDirector.PlayerAttackIntervalScale;
 
     private void SwingSword(EquippedWeapon w, int slot, Vector2 direction, bool finisher = false)
     {
@@ -865,14 +983,20 @@ public class PlayerAutoAttack : MonoBehaviour
             if (w.ComboLeft > 0) return;
         }
         if (w.Timer > 0f) return;
-        float range = w.Kind == SurvivorClassKind.Knight ? w.MeleeReach : w.Range;
+        float range = w.Kind == SurvivorClassKind.Monk ? (MonkMartialArts.Active != null ? MonkMartialArts.Active.CurrentFistReach : w.Range)
+            : w.Kind == SurvivorClassKind.Knight ? w.MeleeReach : w.Range;
         if (w.Kind == SurvivorClassKind.Knight && w.Choice == 3 && w.ThrustLevel > 0 && (w.Sequence + 1) % 3 == 0)
             range *= 1.6f + .2f * w.ThrustLevel;
         CollectTargets(range);
         if (targets.Count == 0) { w.Timer = .06f; return; }
         Vector2 direction = w.Kind == SurvivorClassKind.Archer
             ? ArcherTargeting.Choose(transform.position, targets, w) : DirectionTo(targets[0]);
-        if (w.Kind == SurvivorClassKind.Knight)
+        if (w.Kind == SurvivorClassKind.Monk)
+        {
+            if (MonkMartialArts.Active != null) MonkMartialArts.Active.PerformFistAttack(direction);
+            PlayMonkSound(0);
+        }
+        else if (w.Kind == SurvivorClassKind.Knight)
         {
             w.ComboDirection = direction; w.Sequence++;
             w.SustainWindow = sustain != null && CurrentClass == SurvivorClassKind.Knight ? sustain.NewAttack() : null;
@@ -1009,7 +1133,7 @@ public class PlayerAutoAttack : MonoBehaviour
         {
             ApplyBaseProjectileArt(bullet, w);
             if (w.BasicMastery)
-                bullet.SetVisualTier(2, new Color(1f, 0.86f, 0.24f), true);
+                bullet.SetVisualTier(1, new Color(1f, 0.86f, 0.24f), false);
         }
     }
 
@@ -1075,7 +1199,8 @@ public class PlayerAutoAttack : MonoBehaviour
         var kind = weaponKind ?? CurrentClass;
         AudioClip clip = attackType == WeaponAttackType.Rocket
             ? (explosionBoom != null ? explosionBoom : proceduralBoom)
-            : kind == SurvivorClassKind.Archer ? bowShot : kind == SurvivorClassKind.Mage ? magicShot : gunShot;
+            : kind == SurvivorClassKind.Archer ? (bowShot != null ? bowShot : proceduralBow)
+            : kind == SurvivorClassKind.Mage ? (magicShot != null ? magicShot : proceduralMagic) : gunShot;
         if (clip != null)
         {
             audioOut.pitch = attackType == WeaponAttackType.Rocket ? Random.Range(0.82f, 0.94f)
@@ -1093,8 +1218,9 @@ public class PlayerAutoAttack : MonoBehaviour
 
     public EnemyChase FindNearestTarget()
     {
-        var w = SkillWeapon; if (w == null) return null;
-        CollectTargets(w.Range); return targets.Count > 0 ? targets[0] : null;
+        var w = SkillWeapon;
+        float searchRange = w != null ? Mathf.Max(w.Range, 14f) : 14f;
+        CollectTargets(searchRange); return targets.Count > 0 ? targets[0] : null;
     }
 
     public void CastArcherArrowStorm()

@@ -486,8 +486,14 @@ public class Bullet : MonoBehaviour
                 if (evolutionName == "역병 뇌전")
                     WeaponSpecialAttacks.MiniArc(enemy.transform.position, enemy, Mathf.Max(80, finalDamage / 2), weaponSlot);
             }
-            if (evolutionName == "뇌전 산탄포" || evolutionName == "종말의 화력포" || evolutionName == "공허의 대현자")
+            if (evolutionName == "뇌전 산탄포" || evolutionName == "뇌전 쌍발총" || evolutionName == "종말의 화력포" || evolutionName == "공허의 대현자")
                 WeaponSpecialAttacks.MiniArc(enemy.transform.position, enemy, Mathf.Max(90, Mathf.CeilToInt(finalDamage * 0.55f)), weaponSlot);
+            if (evolutionName == "맹독 폭우궁" && poisonDamage <= 0)
+                PoisonStatus.Apply(enemy, Mathf.Max(65, finalDamage / 3), 3.0f, weaponSlot);
+            if (evolutionName == "서리 유탄포")
+                ClassShotEffect.ShowExplosion(enemy.transform.position, 1.05f, new Color(0.50f, 0.92f, 1f, 0.62f));
+            else if (evolutionName == "마검 아케인")
+                ClassShotEffect.ShowHitSpark(enemy.transform.position, new Color(0.84f, 0.44f, 1f, 0.95f), 0.72f);
             if (evolutionName == "별빛 신기전")
                 ClassShotEffect.ShowHitSpark(enemy.transform.position, new Color(0.55f, 1f, 0.90f), 0.72f);
             else if (evolutionName == "종말의 화력포")
@@ -512,7 +518,7 @@ public class Bullet : MonoBehaviour
                     WeaponSpecialAttacks.MiniArc(enemy.transform.position, enemy, arcDmg, weaponSlot);
                 }
             }
-            float kb = (evolutionName == "별빛 신기전" || evolutionName == "종말의 화력포" || evolutionName == "빙결 화염포" || evolutionName == "폭풍 산탄포" || evolutionName == "빙결 사신낫") ? 4.8f : explosionRadius > 0f ? 3.2f : (damageVisual == DamageVisualKind.Heavy ? 3.0f : 1.8f);
+            float kb = (evolutionName == "별빛 신기전" || evolutionName == "종말의 화력포" || evolutionName == "빙결 화염포" || evolutionName == "서리 유탄포" || evolutionName == "폭풍 산탄포" || evolutionName == "빙결 사신낫") ? 4.8f : explosionRadius > 0f ? 3.2f : (damageVisual == DamageVisualKind.Heavy ? 3.0f : 1.8f);
             enemy.ApplyKnockback(linear ? direction : (Vector2)(enemy.transform.position - transform.position), kb, 0.055f);
         }
         if (enemy.CurrentHealth < before && chargeWindow != null) chargeWindow.Record(enemy, !enemy.IsAlive);

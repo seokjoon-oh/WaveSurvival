@@ -74,7 +74,7 @@ public class FieldRecovery : MonoBehaviour
         if (health == null || health.CurrentHealth <= 0 || (gm != null && gm.IsGameplayBlocked)) return;
 
         FieldPowerupKind chosenKind;
-        if (Eligible(Random.value, sinceDrop, drops.Count))
+        if (!RiftPathChoice.BlocksFieldHealing && Eligible(Random.value, sinceDrop, drops.Count))
         {
             chosenKind = FieldPowerupKind.Heal;
             sinceDrop = 0f;

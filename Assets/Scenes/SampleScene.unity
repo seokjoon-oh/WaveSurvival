@@ -591,7 +591,6 @@ MonoBehaviour:
   resultPanel: {fileID: 1518322398}
   resultText: {fileID: 994946694}
   pausePanel: {fileID: 630079592}
-  upgradeResumeSeconds: 0.7
 --- !u!4 &249805775
 Transform:
   m_ObjectHideFlags: 0
@@ -1154,6 +1153,9 @@ MonoBehaviour:
   gunShot: {fileID: 8300000, guid: 3ea0a8a97d9f7b5439c33f9d509490f5, type: 3}
   bowShot: {fileID: 0}
   magicShot: {fileID: 0}
+  meleeSlash: {fileID: 0}
+  meleeImpact: {fileID: 0}
+  explosionBoom: {fileID: 0}
   gunnerMagazine: 8
   gunnerMinimumInterval: 0.3
   gunnerReloadSeconds: 1
@@ -1242,15 +1244,6 @@ MonoBehaviour:
   disableLegacyShop: 1
   legacyShopPanel: {fileID: 1215120536}
   legacyGoldText: {fileID: 2075060399}
-  attackMaxLevel: 5
-  attackSpeedMaxLevel: 5
-  caliberMaxLevel: 3
-  spreadMaxLevel: 3
-  healthMaxLevel: 5
-  moveMaxLevel: 5
-  pickupMaxLevel: 4
-  sizeMaxLevel: 5
-  experienceBonusMaxLevel: 5
 --- !u!114 &356546536
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1280,6 +1273,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ClassSelectionController
   uiFont: {fileID: 11400000, guid: 497f506b723e2964faec6b51958d8dff, type: 2}
+  useCurrentBalancePreset: 1
   gunner:
     maxHealth: 5
     moveSpeed: 5
@@ -1953,7 +1947,7 @@ Camera:
   far clip plane: 1000
   field of view: 34
   orthographic: 1
-  orthographic size: 5
+  orthographic size: 6.5
   m_Depth: -1
   m_CullingMask:
     serializedVersion: 2
@@ -6414,6 +6408,7 @@ MonoBehaviour:
     speedMultiplier: 1.12
   finalBossHealth: 180
   tidyPreparationUI: 1
+  useTwoRegionCampaign: 1
   spawnInterval: 0.65
   spawnRadius: 5
   spawnOutsideCamera: 1
