@@ -65,8 +65,8 @@ public sealed class BossIntroBanner : MonoBehaviour
         if (inst == null) return;
         if (inst.bandRect != null)
         {
-            inst.bandRect.anchorMin = bottomSubtitle ? new Vector2(0.16f, 0.165f) : new Vector2(0.18f, 0.72f);
-            inst.bandRect.anchorMax = bottomSubtitle ? new Vector2(0.84f, 0.275f) : new Vector2(0.82f, 0.835f);
+            inst.bandRect.anchorMin = bottomSubtitle ? new Vector2(0.16f, 0.165f) : new Vector2(0.18f, 0.58f);
+            inst.bandRect.anchorMax = bottomSubtitle ? new Vector2(0.84f, 0.275f) : new Vector2(0.82f, 0.695f);
         }
         inst.titleLabel.fontSizeMax = maxFontSize;
         inst.titleLabel.text = bossTitle;
@@ -106,8 +106,8 @@ public sealed class BossIntroBanner : MonoBehaviour
         var band = new GameObject("Band", typeof(RectTransform), typeof(Image));
         band.transform.SetParent(parent, false);
         bandRect = (RectTransform)band.transform;
-        bandRect.anchorMin = new Vector2(0.18f, 0.72f);
-        bandRect.anchorMax = new Vector2(0.82f, 0.835f);
+        bandRect.anchorMin = new Vector2(0.18f, 0.58f);
+        bandRect.anchorMax = new Vector2(0.82f, 0.695f);
         bandRect.offsetMin = bandRect.offsetMax = Vector2.zero;
         var bImg = band.GetComponent<Image>();
         bImg.color = new Color(0.03f, 0.035f, 0.055f, 0.76f);

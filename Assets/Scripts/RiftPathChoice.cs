@@ -267,7 +267,7 @@ public sealed class RiftPathChoice : MonoBehaviour
             if (GameManager.Instance != null && GameManager.Instance.IsGameOver) { panel.SetActive(false); yield break; }
             if (SurvivorInput.GetKeyDown(KeyCode.Alpha1)) pickedIndex = 0;
             else if (SurvivorInput.GetKeyDown(KeyCode.Alpha2)) pickedIndex = 1;
-            else if (SurvivorInput.GetKeyDown(KeyCode.Alpha3) || SurvivorInput.GetKeyDown(KeyCode.Escape)) pickedIndex = 2;
+            else if (SurvivorInput.GetKeyDown(KeyCode.Alpha3)) pickedIndex = 2;
             yield return null;
         }
         panel.SetActive(false);

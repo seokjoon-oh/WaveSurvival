@@ -195,7 +195,7 @@ public sealed class EndlessHazardDirector : MonoBehaviour
         canvasGo.transform.SetParent(transform, false);
         var c = canvasGo.GetComponent<Canvas>();
         c.renderMode = RenderMode.ScreenSpaceOverlay;
-        c.sortingOrder = 44;
+        c.sortingOrder = 25;
 
         var imgGo = new GameObject("Fog Mask", typeof(RectTransform), typeof(Image));
         imgGo.transform.SetParent(canvasGo.transform, false);
