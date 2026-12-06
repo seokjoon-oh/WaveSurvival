@@ -192,7 +192,7 @@ public static class EncounterPatterns
         if (pattern == Kind.FrostRake) return .74f;
         if (pattern == Kind.IciclePillar) return .82f;
         if (pattern == Kind.FrostRing) return .74f;
-        if (pattern == Kind.AbsoluteZero) return .95f;
+        if (pattern == Kind.AbsoluteZero) return 1.15f;
         if (pattern == Kind.BlizzardMirage) return .72f;
         if (pattern == Kind.FrostLeap) return .82f;
         if (pattern == Kind.Leap) return .88f;

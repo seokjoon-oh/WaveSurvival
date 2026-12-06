@@ -166,6 +166,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
     private readonly List<CombatTelegraph> tells = new List<CombatTelegraph>();
     private SpriteRenderer art;
     private Vector3 neutralScale, neutralPosition, lastPosition;
+    private static float globalDonutLockUntil;
     private float radius, innerSafeRadius, arc, dashWidth, rotatingCrossBaseAngle, rotatingCrossStepDeg;
     public bool IsWinding => state != State.Pursue;
     public bool CanReceiveCrowdPush => state == State.Pursue || state == State.Recover;
@@ -429,6 +430,17 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             }
         }
         var nextPattern = EncounterPatterns.Choose(role, region, cycle, Phase3, region >= 3);
+        bool isDonutRing = nextPattern == EncounterPatterns.Kind.AbsoluteZero
+            || nextPattern == EncounterPatterns.Kind.FrostRing
+            || nextPattern == EncounterPatterns.Kind.DoubleRing
+            || nextPattern == EncounterPatterns.Kind.ShockwaveRing;
+        if (Boss && isDonutRing)
+        {
+            if (Time.time < globalDonutLockUntil && globalDonutLockUntil - Time.time < 10f)
+                nextPattern = region == 2 ? EncounterPatterns.Kind.FrostRake : EncounterPatterns.Kind.Cross;
+            else
+                globalDonutLockUntil = Time.time + 3.2f;
+        }
         if ((Boss && distance < 2.3f) || (!Boss && distance < 1.25f))
             nextPattern = EncounterPatterns.Kind.Slash;
         else if (Boss && nextPattern == EncounterPatterns.Kind.Slash && distance > 3.3f)
@@ -667,7 +679,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             // Outer blizzard ring (inner r < 3.6 around boss is safe!), plus 3 falling icicles outside
             FrostWeatherFX.TriggerBlizzard(3.2f);
             innerSafeRadius = 3.6f;
-            radius = 10.5f;
+            radius = 8.8f;
             tells.Add(CombatTelegraph.WarningSector(origin, Vector2.right, radius, 360f, new Color(1f, .16f, .40f)));
             tells.Add(CombatTelegraph.WarningSector(origin, Vector2.right, innerSafeRadius, 360f, new Color(.18f, .96f, .52f)));
             for (int i = 0; i < 4; i++)
@@ -745,7 +757,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         }
         else if (pattern == EncounterPatterns.Kind.IciclePillar)
         {
-            int pillarHp = role == 'B' ? 24000 : 14000;
+            int pillarHp = role == 'B' ? 120000 : 60000;
             foreach (var p in centers)
             {
                 if (Vector2.Distance(hero.FootPosition, p) <= radius)
@@ -761,11 +773,14 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         {
             float dist = Vector2.Distance(hero.FootPosition, origin);
             ClassShotEffect.ShowHitSpark(origin, new Color(.45f, .92f, 1f, 1f), 1.35f);
-            int blades = role == 'B' ? (Enraged ? 12 : 10) : 8;
-            float spin = chainIndex * 18f;
-            for (int k = 0; k < blades; k++)
-                EnemyProjectile.FireWave(origin, Ray(k * 360f / blades + spin), hero, 2, Enraged ? 8.2f : 7.0f, ProjectileDamage, 1.0f);
-            IcePatchZone.Spawn(origin, 2.2f, 4.6f, hero);
+            if (innerSafeRadius <= 0f)
+            {
+                int blades = role == 'B' ? (Enraged ? 12 : 10) : 8;
+                float spin = chainIndex * 18f;
+                for (int k = 0; k < blades; k++)
+                    EnemyProjectile.FireWave(origin, Ray(k * 360f / blades + spin), hero, 2, Enraged ? 8.2f : 7.0f, ProjectileDamage, 1.0f);
+                IcePatchZone.Spawn(origin, 2.2f, 4.6f, hero);
+            }
             if (dist >= innerSafeRadius && dist <= radius)
             {
                 hero.TakeDamage(HeavyDamage);
@@ -813,9 +828,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
                 hero.TakeDamage(HeavyDamage);
                 PlayerFrostStatus.ApplyFrost(hero, 2);
             }
-            int stormCount = Phase3 ? 14 : 10;
-            for (int k = 0; k < stormCount; k++)
-                EnemyProjectile.FireWave(origin, Ray(k * 360f / stormCount + chainIndex * 20f), hero, 2, 8.4f, ProjectileDamage, 1.05f);
+            // Inner green safe circle (dist < innerSafeRadius) is genuinely safe — no un-telegraphed point-blank burst from origin.
             foreach (var p in centers)
             {
                 ClassShotEffect.ShowHitSpark(p, new Color(.65f, .98f, 1f, 1f), 1.15f);

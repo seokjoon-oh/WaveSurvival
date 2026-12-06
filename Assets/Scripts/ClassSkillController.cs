@@ -19,11 +19,12 @@ public class ClassSkillController : MonoBehaviour
     public float EffectiveGunnerDuration => UltimateTier >= 3 ? 6.5f : UltimateTier == 2 ? 5.0f : gunnerDuration;
     public float EffectiveGunnerIntervalScale => UltimateTier >= 3 ? 0.48f : UltimateTier == 2 ? 0.54f : Mathf.Clamp(gunnerBurstIntervalScale, .3f, 1f);
     public int EffectiveArcherVolleys => UltimateTier >= 3 ? 4 : UltimateTier == 2 ? 3 : 2;
+    public float EffectiveArcherDuration => UltimateTier >= 3 ? 7.0f : UltimateTier == 2 ? 6.0f : 5.0f;
     public float EffectiveMonkDuration => UltimateTier >= 3 ? 8.0f : UltimateTier == 2 ? 7.0f : 6.0f;
     public float Gauge => gauge;
     public float ChargeMultiplier => 1f + .15f * chargeLevel + PassiveWeaponSystem.SkillChargeBonus;
     public float ActiveFraction => activeRemaining > 0f ? Mathf.Clamp01(activeRemaining /
-        (attack != null && attack.CurrentClass == SurvivorClassKind.Monk ? EffectiveMonkDuration : attack != null && attack.CurrentClass == SurvivorClassKind.Knight ? knightDuration : EffectiveGunnerDuration)) : volleysLeft / (float)Mathf.Max(1, EffectiveArcherVolleys);
+        (attack != null && attack.CurrentClass == SurvivorClassKind.Monk ? EffectiveMonkDuration : attack != null && attack.CurrentClass == SurvivorClassKind.Archer ? EffectiveArcherDuration : attack != null && attack.CurrentClass == SurvivorClassKind.Knight ? knightDuration : EffectiveGunnerDuration)) : volleysLeft / (float)Mathf.Max(1, EffectiveArcherVolleys);
     public float ActiveRemaining => activeRemaining;
     public bool IsCombatActive => wave != null && wave.IsCombatActive;
     private bool Alive => isActiveAndEnabled && attack != null && attack.IsConfigured && health != null && health.CurrentHealth > 0;
@@ -50,14 +51,14 @@ public class ClassSkillController : MonoBehaviour
             bool monkAwakened = kind == SurvivorClassKind.Monk && MonkMartialArts.Active != null && MonkMartialArts.Active.IsAwakened;
             string effect=kind==SurvivorClassKind.Monk ? (monkAwakened ? $"[금염 파멸격] 전방에 황금 투기 초대형 관통 폭발 + {EffectiveMonkDuration:0.#}초 극한 폭주{tierBadge}" : $"{EffectiveMonkDuration:0.#}초간 투기 해방 · 공속/이속 대폭 상승 + 화염 충격파{tierBadge}") :
                 kind==SurvivorClassKind.Knight ? $"심판의 대검 낙하 · 무기 피해 {(tier >= 3 ? "9.5" : tier == 2 ? "6.5" : "4")}배 + 처형 추가 피해{tierBadge}" :
-                kind==SurvivorClassKind.Gunner ? $"{EffectiveGunnerDuration:0.#}초간 연사 가속 · 탄환 +1발 · {(tier >= 2 ? "화염 폭발+연쇄 번개" : "화염 폭발")} 속성 부여{tierBadge}" :
-                kind==SurvivorClassKind.Archer ? $"전방 관통 쌍룡 화염 파동 발사 · 지나간 경로에 {(tier >= 3 ? "4.6초 화염 장판 도트+용염 폭발" : tier == 2 ? "3.8초 화염 장판 도트" : "3.0초 화염 장판 도트")}{tierBadge}" :
-                $"관통 마력 광선 발사 · 무기 피해 {(tier >= 3 ? "7.5" : tier == 2 ? "5" : "3")}배{tierBadge}";
+                kind==SurvivorClassKind.Gunner ? $"{EffectiveGunnerDuration:0.#}초간 연사 가속 · 탄환 +1발 · {(tier >= 3 ? "초대형 소이 폭발+직격 화염 추가 피해" : tier == 2 ? "고열 화염 폭발" : "화염 폭발")} 속성 부여{tierBadge}" :
+                kind==SurvivorClassKind.Archer ? $"{EffectiveArcherDuration:0.#}초간 환영 궁수 {(tier >= 3 ? "3" : "2")}체 소환 · 분신당 무기 피해 {(tier >= 3 ? "52" : tier == 2 ? "55" : "42")}% 관통 사격 (다중화살 연동 1~4발){(tier >= 3 ? "+종료 대형 일제사격" : "")}{tierBadge}" :
+                $"관통 마력 광선 발사 · 무기 피해 {(tier >= 3 ? "9" : tier == 2 ? "6" : "3")}배{tierBadge}";
             string charge=kind==SurvivorClassKind.Monk ? "무술 명중 및 기혈 순환" : kind==SurvivorClassKind.Knight ? "검으로 적 명중" : kind==SurvivorClassKind.Archer ? "화살 명중과 회수 화살 획득" :
                 kind==SurvivorClassKind.Mage ? "경험치 획득과 전투 시간 경과" : "총알 명중";
             return "<b>"+SkillName+"</b>\n"+effect+"\n충전: "+charge+
                 "\n게이지 100%일 때 R 또는 스킬 버튼으로 사용"+
-                ((kind==SurvivorClassKind.Archer || kind==SurvivorClassKind.Mage)?"\n사거리 안에 공격할 적이 있어야 사용 가능":"")+
+                (kind==SurvivorClassKind.Mage?"\n사거리 안에 공격할 적이 있어야 사용 가능":"")+
                 "\n충전 강화: 기본 충전량의 "+(ChargeMultiplier*100).ToString("0")+"%";
         }
     }
@@ -67,7 +68,7 @@ public class ClassSkillController : MonoBehaviour
     }
     public string SkillName => NameFor(attack != null ? attack.CurrentClass : SurvivorClassKind.Gunner) + (UltimateTier >= 3 ? " ★★★" : UltimateTier == 2 ? " ★" : "");
     public static string NameFor(SurvivorClassKind kind) => kind == SurvivorClassKind.Monk ? (MonkMartialArts.Active != null && MonkMartialArts.Active.IsAwakened ? "금염 파멸격" : "투기 해방") :
-        kind == SurvivorClassKind.Knight ? "정의의 대검" : kind == SurvivorClassKind.Archer ? "용의 화살" : kind == SurvivorClassKind.Mage ? "마력 해방" : "과충전";
+        kind == SurvivorClassKind.Knight ? "정의의 대검" : kind == SurvivorClassKind.Archer ? "월영 분신" : kind == SurvivorClassKind.Mage ? "마력 해방" : "과충전";
     public string Status => activeRemaining > 0f ? activeRemaining.ToString("0.0") + "초" : volleysLeft > 0 ? "발사 중" :
         gauge < 100f ? Mathf.FloorToInt(gauge) + "%" : !IsCombatActive ? "전투 대기" : useCooldown > 0f ? "준비 중" : !HasSkillTarget ? "대상 없음" : "사용 가능";
 
@@ -86,6 +87,7 @@ public class ClassSkillController : MonoBehaviour
         gauge = activeRemaining = useCooldown = volleyTimer = sweepCharge = 0f;
         chargeLevel = volleysLeft = 0; announcedTier = 1; wasInCombat = false;
         RecoverableArrow.ClearFor(this);
+        ArcherMoonPhantoms.Clear();
     }
     public void ImproveChargeRate() { chargeLevel++; }
     public float ChargeMultiplierAfterUpgrade => 1f + .15f * (chargeLevel + 1);
@@ -157,7 +159,7 @@ public class ClassSkillController : MonoBehaviour
             attack.RefreshAttackTimer();
             attack.TriggerGunnerOverchargePulse();
         }
-        else if (kind == SurvivorClassKind.Archer) { attack.CastArcherArrowStorm(); }
+        else if (kind == SurvivorClassKind.Archer) { activeRemaining = Mathf.Max(.1f, EffectiveArcherDuration); attack.CastArcherArrowStorm(); }
         else if (kind == SurvivorClassKind.Monk)
         {
             activeRemaining = Mathf.Max(.1f, EffectiveMonkDuration);

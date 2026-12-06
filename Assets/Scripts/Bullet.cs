@@ -486,8 +486,10 @@ public class Bullet : MonoBehaviour
                 if (evolutionName == "역병 뇌전")
                     WeaponSpecialAttacks.MiniArc(enemy.transform.position, enemy, Mathf.Max(80, finalDamage / 2), weaponSlot);
             }
-            if (evolutionName == "뇌전 산탄포" || evolutionName == "뇌전 쌍발총" || evolutionName == "종말의 화력포" || evolutionName == "공허의 대현자")
+            if (evolutionName == "뇌전 산탄포" || evolutionName == "뇌전 쌍발총")
                 WeaponSpecialAttacks.MiniArc(enemy.transform.position, enemy, Mathf.Max(90, Mathf.CeilToInt(finalDamage * 0.55f)), weaponSlot);
+            else if (evolutionName == "공허의 대현자")
+                WeaponSpecialAttacks.MiniArc(enemy.transform.position, enemy, Mathf.Max(110, Mathf.CeilToInt(finalDamage * 0.65f)), weaponSlot, 3, 4.4f);
             if (evolutionName == "맹독 폭우궁" && poisonDamage <= 0)
                 PoisonStatus.Apply(enemy, Mathf.Max(65, finalDamage / 3), 3.0f, weaponSlot);
             if (evolutionName == "서리 유탄포")
@@ -497,14 +499,28 @@ public class Bullet : MonoBehaviour
             if (evolutionName == "별빛 신기전")
                 ClassShotEffect.ShowHitSpark(enemy.transform.position, new Color(0.55f, 1f, 0.90f), 0.72f);
             else if (evolutionName == "종말의 화력포")
-                ClassShotEffect.ShowExplosion(enemy.transform.position, 1.15f, new Color(1f, 0.84f, 0.28f, 0.60f));
+                ClassShotEffect.ShowExplosion(enemy.transform.position, 1.22f, new Color(1f, 0.42f, 0.16f, 0.52f));
             else if (evolutionName == "공허의 대현자")
                 ClassShotEffect.ShowHitSpark(enemy.transform.position, new Color(0.86f, 0.48f, 1f), 0.78f);
             if (overchargeTier >= 1)
             {
-                float ocRad = overchargeTier >= 3 ? 1.55f : overchargeTier == 2 ? 1.25f : 1.05f;
-                int ocSplash = Mathf.Max(80, Mathf.CeilToInt(finalDamage * (overchargeTier >= 3 ? 0.70f : overchargeTier == 2 ? 0.55f : 0.45f)));
-                ClassShotEffect.ShowExplosion(enemy.transform.position, ocRad, overchargeTier >= 2 ? new Color(1f, 0.72f, 0.22f, 0.85f) : new Color(1f, 0.46f, 0.16f, 0.85f));
+                float ocRad = overchargeTier >= 3 ? 1.70f : overchargeTier == 2 ? 1.35f : 1.05f;
+                int ocSplash = Mathf.Max(80, Mathf.CeilToInt(finalDamage * (overchargeTier >= 3 ? 0.80f : overchargeTier == 2 ? 0.60f : 0.45f)));
+                if (overchargeTier >= 3)
+                {
+                    ClassShotEffect.ShowExplosion(enemy.transform.position, ocRad, new Color(1f, 0.30f, 0.14f, 0.56f));
+                    ClassShotEffect.ShowExplosion(enemy.transform.position, ocRad * 0.48f, new Color(1f, 0.82f, 0.32f, 0.48f));
+                    ClassShotEffect.ShowHitSpark(enemy.transform.position, new Color(1f, 0.88f, 0.42f, 0.62f), 0.46f);
+                }
+                else if (overchargeTier == 2)
+                {
+                    ClassShotEffect.ShowExplosion(enemy.transform.position, ocRad, new Color(1f, 0.66f, 0.18f, 0.64f));
+                    ClassShotEffect.ShowHitSpark(enemy.transform.position, new Color(1f, 0.78f, 0.28f, 0.55f), 0.38f);
+                }
+                else
+                {
+                    ClassShotEffect.ShowExplosion(enemy.transform.position, ocRad, new Color(1f, 0.46f, 0.16f, 0.62f));
+                }
                 EnemySpatialGrid.QueryCircle(enemy.transform.position, ocRad, overchargeTargets);
                 for (int i = 0; i < overchargeTargets.Count; i++)
                 {
@@ -512,10 +528,10 @@ public class Bullet : MonoBehaviour
                     if (other == null || other == enemy || !other.IsAlive) continue;
                     other.TakeDamage(ocSplash, 0, DamageVisualKind.Skill, weaponSlot);
                 }
-                if (overchargeTier >= 2)
+                if (overchargeTier >= 3 && enemy.IsAlive)
                 {
-                    int arcDmg = Mathf.Max(80, Mathf.CeilToInt(finalDamage * (overchargeTier >= 3 ? 0.65f : 0.48f)));
-                    WeaponSpecialAttacks.MiniArc(enemy.transform.position, enemy, arcDmg, weaponSlot);
+                    int bonusBurn = Mathf.Max(90, Mathf.CeilToInt(finalDamage * 0.35f));
+                    enemy.TakeDamage(bonusBurn, 0, DamageVisualKind.Skill, weaponSlot);
                 }
             }
             float kb = (evolutionName == "별빛 신기전" || evolutionName == "종말의 화력포" || evolutionName == "빙결 화염포" || evolutionName == "서리 유탄포" || evolutionName == "폭풍 산탄포" || evolutionName == "빙결 사신낫") ? 4.8f : explosionRadius > 0f ? 3.2f : (damageVisual == DamageVisualKind.Heavy ? 3.0f : 1.8f);

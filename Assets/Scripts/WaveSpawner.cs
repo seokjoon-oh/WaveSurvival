@@ -484,7 +484,8 @@ public class WaveSpawner : MonoBehaviour
         if (isEndlessMode)
         {
             endlessBossSpawnIndex = 0;
-            string bossToken = endlessWave >= 6 ? "BBB"
+            string bossToken = endlessWave >= 9 ? "BBBB"
+                : endlessWave >= 6 ? "BBB"
                 : endlessWave >= 3 ? "BB"
                 : (endlessMutation == 3 ? "MM" : (endlessWave == 2 ? "B" : "M"));
             string mobBlock = endlessMutation == 2
@@ -524,7 +525,12 @@ public class WaveSpawner : MonoBehaviour
                 if (beforeBossXp != null)
                 {
                     beforeBossXp.SetWaveCollection(true); ExperienceGem.AttractAll(beforeBossXp);
-                    while (!IsFinished && ExperienceGem.HasUncollected(beforeBossXp)) yield return null;
+                    float gemWait = 3.5f;
+                    while (!IsFinished && gemWait > 0f && ExperienceGem.HasUncollected(beforeBossXp))
+                    {
+                        if (!GameManager.Instance.IsGameplayBlocked) gemWait -= Time.deltaTime;
+                        yield return null;
+                    }
                     beforeBossXp.SetWaveCollection(false);
                     while (!IsFinished && (beforeBossXp.PendingUpgrades > 0 || GameManager.Instance.IsGameplayBlocked)) yield return null;
                 }
@@ -613,7 +619,12 @@ public class WaveSpawner : MonoBehaviour
         {
             xp.SetWaveCollection(true);
             ExperienceGem.AttractAll(xp);
-            while (!IsFinished && ExperienceGem.HasUncollected(xp)) yield return null;
+            float endGemWait = 3.5f;
+            while (!IsFinished && endGemWait > 0f && ExperienceGem.HasUncollected(xp))
+            {
+                if (!GameManager.Instance.IsGameplayBlocked) endGemWait -= Time.deltaTime;
+                yield return null;
+            }
             if (gamble != null) gamble.ClearWave();
             if (!isEndlessMode && currentWave >= totalWaves) RiftPathChoice.GrantStageClearReward(player);
             xp.SetWaveCollection(false);
@@ -724,8 +735,11 @@ public class WaveSpawner : MonoBehaviour
 		{
 			if (!TryOffscreenSpawn(out spawnPosition))
 			{
-				Debug.LogError("WaveSpawner: 화면 밖 생성 공간이 없습니다. World Bounds의 Size를 키우거나 Camera Size를 줄여 주세요.", this);
-				return null;
+				float fallbackAng = Random.Range(0f, Mathf.PI * 2f);
+				spawnPosition = player != null
+					? player.position + new Vector3(Mathf.Cos(fallbackAng), Mathf.Sin(fallbackAng), 0f) * spawnRadius
+					: Vector3.zero;
+				if (WorldBounds2D.Active != null) spawnPosition = WorldBounds2D.Active.Clamp(spawnPosition, 1.5f);
 			}
 		}
 		else
@@ -750,10 +764,16 @@ public class WaveSpawner : MonoBehaviour
         int encounterRegion = regionIndex;
         if (isEndlessMode && (kind == 'B' || kind == 'M'))
         {
-            // Boss Rush in Endless: 1st boss = Void Lord Azar/Arbiter (3), 2nd = Frost Lord (2) or Valrak (1), 3rd = Grandin (0)
+            // Progressive Endless Boss Rush:
+            // W3: Azar(3)+Grandin(0), W4: Azar(3)+Valak(1), W5: Azar(3)+Brokis(2)
+            // W6~8: Azar(3) + rotating pair, W9+: All 4 bosses (Azar+Grandin+Valak+Brokis)
             if (endlessBossSpawnIndex == 0) encounterRegion = 3;
-            else if (endlessBossSpawnIndex == 1) encounterRegion = (endlessWave % 2 == 1) ? 2 : 1;
-            else encounterRegion = 0;
+            else if (endlessWave >= 9) encounterRegion = (endlessBossSpawnIndex - 1) % 3;
+            else
+            {
+                int firstPartner = Mathf.Max(0, endlessWave - 3) % 3;
+                encounterRegion = (firstPartner + (endlessBossSpawnIndex - 1)) % 3;
+            }
             endlessBossSpawnIndex++;
         }
         enemy.ConfigureEncounter(kind, encounterRegion, useTwoRegionCampaign);

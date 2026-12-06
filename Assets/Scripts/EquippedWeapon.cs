@@ -84,7 +84,7 @@ public sealed class EquippedWeapon
     public float MeleeReachAfterLocalSize(int stacks) => Range * SizeAfterLocal(stacks) * (SwordStyle == 2 ? 1.25f : 1f) * EvolvedMeleeReachMult;
     public float Speed => baseSpeed * (Build != null ? Build.speed : 1f) * (1f + common.ProjectileSpeedBonus + upgrades.ProjectileSpeedBonus);
     public float SpeedAfterBonus(float addedBonus) => baseSpeed * (Build != null ? Build.speed : 1f) * (1f + common.ProjectileSpeedBonus + upgrades.ProjectileSpeedBonus + addedBonus);
-    public int Projectiles => (Build != null ? Build.pellets : 1) + Spread + (Transcendent ? (evolutionName == "공허의 대현자" ? 2 : evolutionName == "별빛 신기전" ? 5 : 4) : BasicMastery ? 2 : Evolved ? (evolutionName == "폭풍 산탄포" ? 3 : (evolutionName == "폭풍 연발" || evolutionName == "쌍권총 난사" || evolutionName == "비전 폭풍봉" || evolutionName == "뇌전 산탄포" || evolutionName == "뇌전 쌍발총" || evolutionName == "맹독 폭우궁" || evolutionName == "마검 아케인") ? 2 : 1) : 0);
+    public int Projectiles => (Build != null ? Build.pellets : 1) + Spread + (Transcendent ? (evolutionName == "공허의 대현자" ? 3 : evolutionName == "별빛 신기전" ? 5 : 4) : BasicMastery ? 2 : Evolved ? (evolutionName == "폭풍 산탄포" ? 3 : (evolutionName == "폭풍 연발" || evolutionName == "쌍권총 난사" || evolutionName == "비전 폭풍봉" || evolutionName == "뇌전 산탄포" || evolutionName == "뇌전 쌍발총" || evolutionName == "맹독 폭우궁" || evolutionName == "마검 아케인") ? 2 : 1) : 0);
     public int Piercing => Transcendent ? (evolutionName == "별빛 신기전" ? (Build != null ? Build.piercing : 2) + Caliber + 8 : (Build != null ? Build.piercing : 1) + Caliber + 3) : BasicMastery ? (Build != null ? Build.piercing : 1) + Caliber + 3 : Evolved && evolutionName == "공허 저격포" ? (Build != null ? Build.piercing : 1) + Caliber + 4 : Evolved && (evolutionName == "천공 관통포" || evolutionName == "성좌 레일건") ? (Build != null ? Build.piercing : 1) + Caliber + 3 : Evolved && (evolutionName == "빙결 화염포" || evolutionName == "성광의 활" || evolutionName == "서리 유탄포" || evolutionName == "마검 아케인") ? Mathf.Max(3, (Build != null ? Build.piercing : 1) + Caliber + 2) : Kind == SurvivorClassKind.Archer ? (Build != null ? Build.piercing : 2) + 1 + Caliber + (Evolved ? 2 : 0) : 1;
     public int ChainTargets => 3 + Spread + Caliber + (BasicMastery ? 2 : Evolved ? 1 : 0);
     public float ChainRange => 3f * Size;
@@ -92,7 +92,7 @@ public sealed class EquippedWeapon
     public int PoisonDamageAfterCaliber(int added) => Mathf.Max(1, Mathf.RoundToInt(Damage * (.25f + .05f * (Caliber + added))));
     public float PoisonDuration => 3f + .5f * Caliber;
     public float PoisonDurationAfterCaliber(int added) => 3f + .5f * (Caliber + added);
-    private float EvolvedBlastBonus => Transcendent ? (evolutionName == "공허의 대현자" ? 1.45f : evolutionName == "종말의 화력포" ? 1.25f : evolutionName == "별빛 신기전" ? 1.75f : 0f) : BasicMastery ? 0.85f
+    private float EvolvedBlastBonus => Transcendent ? (evolutionName == "공허의 대현자" ? 1.75f : evolutionName == "종말의 화력포" ? 1.35f : evolutionName == "별빛 신기전" ? 1.75f : 0f) : BasicMastery ? 0.85f
         : Evolved && evolutionName == "운석 포격" ? 0.9f
         : Evolved && evolutionName == "성광의 활" ? 0.95f
         : Evolved && evolutionName == "공허 저격포" ? 0.85f

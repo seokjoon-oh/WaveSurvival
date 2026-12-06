@@ -341,12 +341,12 @@ public class PlayerAutoAttack : MonoBehaviour
             (primary.Kind == SurvivorClassKind.Knight && primary.Choice == 3 && partner.AttackType == WeaponAttackType.PoisonArrow)) return "독침 세검";
         if ((primary.Kind == SurvivorClassKind.Knight && primary.Choice == 1 && partner.Kind == SurvivorClassKind.Mage && partner.Choice == 3) ||
             (primary.Kind == SurvivorClassKind.Mage && primary.Choice == 3 && partner.Kind == SurvivorClassKind.Knight && partner.Choice == 1)) return "비전 발도검";
-        if ((primary.Kind == SurvivorClassKind.Gunner && primary.Choice == 0 && partner.Kind == SurvivorClassKind.Archer && partner.Choice == 3) ||
-            (primary.Kind == SurvivorClassKind.Archer && primary.Choice == 3 && partner.Kind == SurvivorClassKind.Gunner && partner.Choice == 0)) return "뇌전 쌍발총";
-        if ((primary.Kind == SurvivorClassKind.Gunner && primary.Choice == 4 && partner.Kind == SurvivorClassKind.Archer && partner.Choice == 2) ||
-            (primary.Kind == SurvivorClassKind.Archer && primary.Choice == 2 && partner.Kind == SurvivorClassKind.Gunner && partner.Choice == 4)) return "서리 유탄포";
-        if ((primary.Kind == SurvivorClassKind.Archer && primary.Choice == 0 && partner.Kind == SurvivorClassKind.Archer && partner.Choice == 1) ||
-            (primary.Kind == SurvivorClassKind.Archer && primary.Choice == 1 && partner.Kind == SurvivorClassKind.Archer && partner.Choice == 0)) return "맹독 폭우궁";
+        if ((primary.Kind == SurvivorClassKind.Gunner && primary.Choice == 0 && partner.AttackType == WeaponAttackType.ChainLightning) ||
+            (primary.AttackType == WeaponAttackType.ChainLightning && partner.Kind == SurvivorClassKind.Gunner && partner.Choice == 0)) return "뇌전 쌍발총";
+        if ((primary.Kind == SurvivorClassKind.Gunner && primary.Choice == 4 && partner.Kind == SurvivorClassKind.Archer && partner.Choice == 5) ||
+            (primary.Kind == SurvivorClassKind.Archer && primary.Choice == 5 && partner.Kind == SurvivorClassKind.Gunner && partner.Choice == 4)) return "서리 유탄포";
+        if ((primary.AttackType == WeaponAttackType.PoisonArrow && partner.Kind == SurvivorClassKind.Archer && partner.Choice == 1) ||
+            (primary.Kind == SurvivorClassKind.Archer && primary.Choice == 1 && partner.AttackType == WeaponAttackType.PoisonArrow)) return "맹독 폭우궁";
         if ((primary.Kind == SurvivorClassKind.Mage && primary.Choice == 0 && partner.Kind == SurvivorClassKind.Knight && partner.Choice == 0) ||
             (primary.Kind == SurvivorClassKind.Knight && primary.Choice == 0 && partner.Kind == SurvivorClassKind.Mage && partner.Choice == 0)) return "마검 아케인";
         return null;
@@ -561,12 +561,12 @@ public class PlayerAutoAttack : MonoBehaviour
     public float StartingInterval(SurvivorClassKind kind, SurvivorClassDefinition definition) =>
         kind == SurvivorClassKind.Gunner ? Mathf.Max(definition.attackInterval, gunnerMinimumInterval) * 1.4f :
         kind == SurvivorClassKind.Archer ? definition.attackInterval + .1f :
-        kind == SurvivorClassKind.Mage ? definition.attackInterval * 1.15f : definition.attackInterval;
+        kind == SurvivorClassKind.Mage ? definition.attackInterval * 1.06f : definition.attackInterval;
     public string PacingDescription(SurvivorClassKind kind)
     {
         if (kind == SurvivorClassKind.Monk) return "무기 드롭 없음 · 4종 무술 강화 · Lv.12 극의 개방";
         if (kind == SurvivorClassKind.Knight) return "무기별 3타 연계 · 스킬: 정의의 대검 낙하(잃은 체력 처형)";
-        if (kind == SurvivorClassKind.Archer) return "자동 조준 · 관통 사격 · 스킬: 성광 화살비";
+        if (kind == SurvivorClassKind.Archer) return "자동 조준 · 관통 사격 · 스킬: 월영 분신 (환영 합동 사격)";
         if (kind == SurvivorClassKind.Mage) return "경험치·시간 충전 · 스킬: 관통 마력 광선";
         return "적중 충전 · 스킬: 과충전 (연사+속성탄)";
     }
@@ -1255,10 +1255,74 @@ public class PlayerAutoAttack : MonoBehaviour
         if (dir.sqrMagnitude < 0.04f) dir = facing != null ? facing.Direction : Vector2.right;
         else dir.Normalize();
         if (weaponVisual != null) weaponVisual.FireSlot(slot, dir);
-        ClassShotEffect.ShowExplosion(transform.position, 1.8f, new Color(1f, 0.48f, 0.16f, 0.85f));
-        PlayShot(.52f, SurvivorClassKind.Archer, WeaponAttackType.Projectile);
-        var roll = w.RollHit();
-        ArcherDragonStrike.Spawn(transform.position, dir, tier, roll.Amount, slot);
+        float dur = skills != null ? skills.EffectiveArcherDuration : 5.0f;
+        ClassShotEffect.ShowExplosion(transform.position, 2.0f, new Color(0.40f, 1f, 0.84f, 0.72f));
+        PlayShot(.55f, SurvivorClassKind.Archer, WeaponAttackType.Projectile);
+        ArcherMoonPhantoms.Activate(this, tier, dur);
+    }
+
+    public void FireMoonPhantomArrow(Vector3 origin, int tier, bool isFinisher)
+    {
+        if (!classConfigured || CurrentClass != SurvivorClassKind.Archer || bulletPrefab == null ||
+            (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked)) return;
+        var w = SkillWeapon;
+        if (w == null) return;
+        int slot = Mathf.Max(0, weapons.IndexOf(w));
+
+        EnemySpatialGrid.QueryCircle(origin, Mathf.Max(10.5f, w.Range + 2.5f), targets);
+        EnemyChase best = null;
+        float bestScore = float.NegativeInfinity;
+        for (int i = 0; i < targets.Count; i++)
+        {
+            var e = targets[i];
+            if (e == null || !e.IsAlive) continue;
+            float d = Vector2.Distance(origin, e.transform.position);
+            float score = (e.IsBoss ? 60f : 0f) - d * 3f;
+            if (score > bestScore) { bestScore = score; best = e; }
+        }
+        if (best == null) return;
+
+        Vector2 dir = ((Vector2)(best.transform.position - origin));
+        if (dir.sqrMagnitude < 0.001f) dir = facing != null ? facing.Direction : Vector2.right;
+        else dir.Normalize();
+
+        float spd = TravelSpeed(w) * (isFinisher ? 1.38f : 1.18f);
+        float mult = isFinisher ? 2.2f : (tier >= 3 ? 0.52f : tier == 2 ? 0.55f : 0.42f);
+        int pierce = isFinisher ? Mathf.Max(7, w.Piercing + 3) : Mathf.Max(2 + tier, w.Piercing);
+        int volleyCount = isFinisher ? 1 : Mathf.Clamp((w.Projectiles + 1) / 2, 1, 4);
+        float spreadStep = volleyCount >= 4 ? 7.5f : volleyCount == 3 ? 8.5f : 7.0f;
+        Color tintCol = w.Transcendent || tier >= 3 ? new Color(0.72f, 1f, 0.74f) : new Color(0.36f, 1f, 0.88f);
+
+        for (int i = 0; i < volleyCount; i++)
+        {
+            float angle = volleyCount == 1 ? 0f : (i - (volleyCount - 1) * 0.5f) * spreadStep;
+            Vector2 shotDir = (Vector2)(Quaternion.Euler(0f, 0f, angle) * (Vector3)dir);
+            var roll = w.RollHit();
+            int dmg = CombatNumbers.LegacyCeil(roll.Amount, mult);
+            var arrow = ObjectPool.RentBullet(bulletPrefab, origin);
+            arrow.SetDamageVisual(DamageVisualKind.Skill);
+            arrow.SetWeaponSlot(slot);
+            arrow.SetEvolution(w.Evolved ? w.EvolutionName : null);
+            arrow.SetDamage(dmg);
+            arrow.SetCriticalTier(roll.CriticalTier);
+            arrow.ConfigureClass(SurvivorClassKind.Archer, spd, 0f, (w.Range + (isFinisher ? 4.5f : 2.0f)) / spd);
+            arrow.SetMaxTravelDistance(w.Range + (isFinisher ? 4.5f : 2.0f));
+            arrow.transform.localScale *= isFinisher ? 1.85f : (w.Transcendent ? 1.25f : 1.15f);
+            arrow.SetHitRadius(isFinisher ? 0.48f : 0.28f);
+            arrow.Launch(shotDir, pierce);
+            arrow.SetBuildTint(tintCol, true);
+        }
+        ClassShotEffect.ShowMuzzleFlash(origin, dir, SurvivorClassKind.Archer, WeaponAttackType.Projectile);
+        if (isFinisher) PlayShot(.38f, SurvivorClassKind.Archer, WeaponAttackType.Projectile);
+    }
+
+    public float PhantomFireInterval(int tier)
+    {
+        var w = SkillWeapon;
+        float baseIv = w != null ? IntervalFor(w) : 0.45f;
+        float scale = tier >= 3 ? 0.90f : tier == 2 ? 1.00f : 1.15f;
+        float minCap = (w != null && w.Transcendent) ? 0.18f : 0.24f;
+        return Mathf.Clamp(baseIv * scale, minCap, 0.58f);
     }
 
     public void FireArcherSkillVolley(bool finalVolley = false)
@@ -1420,7 +1484,7 @@ public class PlayerAutoAttack : MonoBehaviour
 
         int slot = weapons.IndexOf(w);
         var roll = w.RollHit();
-        float beamMult = tier >= 3 ? 7.5f : tier == 2 ? 5.0f : 3.0f;
+        float beamMult = tier >= 3 ? 9.0f : tier == 2 ? 6.0f : 3.0f;
         int damage = CombatNumbers.LegacyCeil(roll.Amount, beamMult);
         ClassShotEffect.ShowArcaneBeam(transform.position, bestDir, beamLen, halfWidth * 1.4f);
         for (int i = 0; i < targets.Count; i++)
@@ -1907,5 +1971,465 @@ public sealed class ArcherDragonStrike : MonoBehaviour
         }
 
         if (!anyAlive) Destroy(gameObject);
+    }
+}
+
+// Phase 166: Original Archer Ultimate — Constellation Trail (성좌의 궤적).
+// High-speed starlight ricochet engraving a crisp constellation + simultaneous resonance detonation.
+// Includes diminishing return on repeated hits to the same target (40% after 1st hit) and solo-boss pentagram routing.
+public sealed class ArcherConstellationTrail : MonoBehaviour
+{
+    private static Sprite starSprite;
+    private static Sprite beamSprite;
+    private static readonly List<EnemyChase> scratch = new List<EnemyChase>(48);
+    private static readonly HashSet<int> finaleHitIds = new HashSet<int>();
+    private static readonly HashSet<int> lineHitIds = new HashSet<int>();
+
+    private readonly Dictionary<int, int> bounceHitCounts = new Dictionary<int, int>(16);
+    private readonly List<Vector3> nodes = new List<Vector3>(10);
+    private readonly List<SpriteRenderer> lineRenderers = new List<SpriteRenderer>(10);
+    private readonly List<SpriteRenderer> starRenderers = new List<SpriteRenderer>(10);
+
+    private Vector3 currentPos;
+    private Vector3 lastAnchorPos;
+    private Vector2 fallbackDir;
+    private EnemyChase lastTarget;
+    private int tier, baseWeaponDamage, critTier, weaponSlot;
+    private int totalBounces, bounceIndex;
+    private float stepTimer, holdTimer, fadeTimer, baseStarAngle;
+    private int phase; // 0 = ricocheting, 1 = hold pulse, 2 = fade out
+
+    private static Sprite StarSprite
+    {
+        get
+        {
+            if (starSprite != null) return starSprite;
+            const int sz = 48;
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[sz * sz];
+            float half = (sz - 1) * 0.5f;
+            for (int y = 0; y < sz; y++)
+            for (int x = 0; x < sz; x++)
+            {
+                float dx = Mathf.Abs((x - half) / half);
+                float dy = Mathf.Abs((y - half) / half);
+                float core = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy) * 2.2f);
+                float hRay = Mathf.Clamp01(1f - dy * 7.5f) * Mathf.Clamp01(1f - dx);
+                float vRay = Mathf.Clamp01(1f - dx * 7.5f) * Mathf.Clamp01(1f - dy);
+                float diag = Mathf.Clamp01(1f - (dx + dy) * 1.45f) * 0.55f;
+                float a = Mathf.Clamp01(Mathf.Max(core, Mathf.Max(hRay, vRay), diag));
+                px[y * sz + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(a * 255f));
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, false);
+            starSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), sz * 0.5f);
+            return starSprite;
+        }
+    }
+
+    private static Sprite BeamSprite
+    {
+        get
+        {
+            if (beamSprite != null) return beamSprite;
+            const int w = 32, h = 16;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[w * h];
+            float halfH = (h - 1) * 0.5f;
+            for (int y = 0; y < h; y++)
+            {
+                float dy = Mathf.Abs((y - halfH) / halfH);
+                float edge = Mathf.Pow(Mathf.Clamp01(1f - dy), 1.6f);
+                byte a = (byte)Mathf.RoundToInt(edge * 255f);
+                for (int x = 0; x < w; x++) px[y * w + x] = new Color32(255, 255, 255, a);
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, false);
+            beamSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), w);
+            return beamSprite;
+        }
+    }
+
+    public static void Spawn(Vector3 start, Vector2 direction, int tier, int weaponDamage, int criticalTier, int slot)
+    {
+        var go = new GameObject("Archer Constellation Trail");
+        go.transform.position = start;
+        var s = go.AddComponent<ArcherConstellationTrail>();
+        s.currentPos = start;
+        s.lastAnchorPos = start + (Vector3)((direction.sqrMagnitude > 0.001f ? direction.normalized : Vector2.right) * 3.5f);
+        s.fallbackDir = direction.sqrMagnitude > 0.001f ? direction.normalized : Vector2.right;
+        s.tier = tier;
+        s.baseWeaponDamage = Mathf.Max(100, weaponDamage);
+        s.critTier = criticalTier;
+        s.weaponSlot = slot;
+        s.totalBounces = tier >= 3 ? 9 : tier == 2 ? 7 : 5;
+        s.baseStarAngle = Mathf.Atan2(s.fallbackDir.y, s.fallbackDir.x);
+        s.stepTimer = 0f;
+        s.holdTimer = 0.22f;
+        s.fadeTimer = 0.30f;
+        s.phase = 0;
+    }
+
+    private void Update()
+    {
+        var gm = GameManager.Instance;
+        if (gm != null && gm.IsGameOver) { Destroy(gameObject); return; }
+        if (gm != null && gm.IsGameplayBlocked) return;
+
+        float dt = Time.deltaTime;
+        float alphaScale = CombatFeedbackFX.EffectAlpha;
+
+        // Subtle rotation on engraved star nodes
+        for (int i = 0; i < starRenderers.Count; i++)
+            if (starRenderers[i] != null) starRenderers[i].transform.Rotate(0f, 0f, 110f * dt);
+
+        if (phase == 0)
+        {
+            stepTimer -= dt;
+            if (stepTimer <= 0f)
+            {
+                ExecuteBounceStep();
+                bounceIndex++;
+                if (bounceIndex >= totalBounces) phase = 1;
+                else stepTimer = 0.055f;
+            }
+        }
+        else if (phase == 1)
+        {
+            holdTimer -= dt;
+            float pulse = 0.75f + 0.25f * Mathf.Sin(holdTimer * 42f);
+            Color lineCol = tier >= 3 ? new Color(0.95f, 1f, 0.72f, 0.84f * pulse * alphaScale) : new Color(0.62f, 1f, 0.88f, 0.82f * pulse * alphaScale);
+            Color starCol = new Color(1f, 0.96f, 0.76f, 0.92f * pulse * alphaScale);
+            for (int i = 0; i < lineRenderers.Count; i++) if (lineRenderers[i] != null) lineRenderers[i].color = lineCol;
+            for (int i = 0; i < starRenderers.Count; i++) if (starRenderers[i] != null) starRenderers[i].color = starCol;
+
+            if (holdTimer <= 0f)
+            {
+                TriggerConstellationFinale();
+                phase = 2;
+            }
+        }
+        else
+        {
+            fadeTimer -= dt;
+            float f = Mathf.Clamp01(fadeTimer / 0.30f);
+            Color lineCol = tier >= 3 ? new Color(1f, 0.94f, 0.58f, 0.75f * f * alphaScale) : new Color(0.45f, 1f, 0.82f, 0.72f * f * alphaScale);
+            Color starCol = new Color(1f, 0.98f, 0.80f, 0.85f * f * alphaScale);
+            for (int i = 0; i < lineRenderers.Count; i++) if (lineRenderers[i] != null) lineRenderers[i].color = lineCol;
+            for (int i = 0; i < starRenderers.Count; i++)
+            {
+                if (starRenderers[i] == null) continue;
+                starRenderers[i].color = starCol;
+                starRenderers[i].transform.localScale = Vector3.one * (0.95f + (1f - f) * 0.45f);
+            }
+            if (fadeTimer <= 0f) Destroy(gameObject);
+        }
+    }
+
+    private void ExecuteBounceStep()
+    {
+        EnemySpatialGrid.QueryCircle(currentPos, 12.5f, scratch);
+        EnemyChase chosen = null;
+        float bestScore = float.NegativeInfinity;
+
+        for (int i = 0; i < scratch.Count; i++)
+        {
+            var e = scratch[i];
+            if (e == null || !e.IsAlive) continue;
+            int id = e.GetEntityId().GetHashCode();
+            bounceHitCounts.TryGetValue(id, out int hits);
+            float dist = Vector2.Distance(currentPos, e.transform.position);
+            // Prioritize unvisited targets (with slight boss preference), then revisits with lower priority.
+            float score = (hits == 0 ? 1000f : -hits * 200f) + (e.IsBoss ? 120f : 0f) - dist * 12f;
+            if (e == lastTarget) score -= 500f;
+            if (score > bestScore) { bestScore = score; chosen = e; }
+        }
+
+        Vector3 nextPos;
+        if (chosen != null)
+        {
+            int id = chosen.GetEntityId().GetHashCode();
+            bounceHitCounts.TryGetValue(id, out int priorHits);
+            bounceHitCounts[id] = priorHits + 1;
+
+            // Solo-target / revisit pentagram routing so lines carve a crisp star across the target instead of jittering.
+            if (chosen == lastTarget || priorHits > 0)
+            {
+                float ang = baseStarAngle + bounceIndex * 2.51327f; // 144 deg golden pentagram step
+                Vector3 offset = new Vector3(Mathf.Cos(ang), Mathf.Sin(ang), 0f) * 2.45f;
+                nextPos = chosen.transform.position + offset;
+            }
+            else
+            {
+                nextPos = chosen.transform.position;
+            }
+
+            lastAnchorPos = chosen.transform.position;
+            lastTarget = chosen;
+
+            float bounceMult = tier >= 3 ? 2.0f : tier == 2 ? 1.7f : 1.4f;
+            float diminish = priorHits == 0 ? 1.0f : 0.40f;
+            int dmg = CombatNumbers.LegacyCeil(baseWeaponDamage, bounceMult * diminish);
+            chosen.TakeDamage(dmg, critTier, DamageVisualKind.Skill, weaponSlot);
+            ClassShotEffect.ShowHitSpark(chosen.transform.position, new Color(0.55f, 1f, 0.84f, 0.85f), 0.46f);
+        }
+        else
+        {
+            // All enemies cleared mid-chain: complete the remaining constellation cleanly around lastAnchorPos.
+            float ang = baseStarAngle + bounceIndex * 2.51327f;
+            nextPos = lastAnchorPos + new Vector3(Mathf.Cos(ang), Mathf.Sin(ang), 0f) * 2.85f;
+        }
+
+        SpawnSegmentVisual(currentPos, nextPos);
+        SpawnStarNode(nextPos);
+        nodes.Add(nextPos);
+        currentPos = nextPos;
+    }
+
+    private void SpawnSegmentVisual(Vector3 from, Vector3 to)
+    {
+        Vector3 delta = to - from;
+        float len = delta.magnitude;
+        if (len < 0.05f) return;
+
+        var go = new GameObject("Star Line");
+        go.transform.SetParent(transform, false);
+        go.transform.position = (from + to) * 0.5f;
+        go.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg);
+        float thickness = tier >= 3 ? 0.16f : 0.13f;
+        go.transform.localScale = new Vector3(len, thickness, 1f);
+        var sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = BeamSprite;
+        sr.sortingOrder = 16;
+        float a = CombatFeedbackFX.EffectAlpha;
+        sr.color = tier >= 3 ? new Color(0.84f, 1f, 0.62f, 0.78f * a) : new Color(0.45f, 1f, 0.82f, 0.74f * a);
+        lineRenderers.Add(sr);
+    }
+
+    private void SpawnStarNode(Vector3 pos)
+    {
+        var go = new GameObject("Star Node");
+        go.transform.SetParent(transform, false);
+        go.transform.position = pos;
+        go.transform.localScale = Vector3.one * (tier >= 3 ? 1.05f : 0.90f);
+        var sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = StarSprite;
+        sr.sortingOrder = 17;
+        sr.color = new Color(0.95f, 1f, 0.82f, 0.88f * CombatFeedbackFX.EffectAlpha);
+        starRenderers.Add(sr);
+    }
+
+    private void TriggerConstellationFinale()
+    {
+        finaleHitIds.Clear();
+        lineHitIds.Clear();
+        float finaleMult = tier >= 3 ? 2.6f : tier == 2 ? 2.0f : 1.4f;
+        int finaleDmg = CombatNumbers.LegacyCeil(baseWeaponDamage, finaleMult);
+        float nodeRadius = tier >= 3 ? 1.85f : 1.65f;
+        Color ringCol = tier >= 3 ? new Color(0.92f, 1f, 0.56f, 0.52f) : new Color(0.45f, 1f, 0.82f, 0.50f);
+
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            Vector3 p = nodes[i];
+            ClassShotEffect.ShowExplosion(p, nodeRadius * 0.85f, ringCol);
+            EnemySpatialGrid.QueryCircle(p, nodeRadius, scratch);
+            for (int j = 0; j < scratch.Count; j++)
+            {
+                var foe = scratch[j];
+                if (foe == null || !foe.IsAlive) continue;
+                int id = foe.GetEntityId().GetHashCode();
+                if (!finaleHitIds.Add(id)) continue; // Strictly 1 finale hit per enemy
+                foe.TakeDamage(finaleDmg, critTier, DamageVisualKind.Skill, weaponSlot);
+                ClassShotEffect.ShowHitSpark(foe.transform.position, new Color(1f, 0.96f, 0.68f, 0.82f), 0.50f);
+            }
+        }
+
+        // Lv.50 Transcendent bonus: resonance slash along every engraved constellation line (1 hit max per enemy).
+        if (tier >= 3 && nodes.Count >= 2)
+        {
+            int lineDmg = CombatNumbers.LegacyCeil(baseWeaponDamage, 1.4f);
+            for (int i = 0; i < nodes.Count - 1; i++)
+            {
+                Vector2 a = nodes[i];
+                Vector2 b = nodes[i + 1];
+                Vector2 ab = b - a;
+                float segLen = ab.magnitude;
+                if (segLen < 0.1f) continue;
+                Vector2 segDir = ab / segLen;
+                Vector3 mid = (nodes[i] + nodes[i + 1]) * 0.5f;
+                EnemySpatialGrid.QueryCircle(mid, segLen * 0.5f + 1.0f, scratch);
+                for (int j = 0; j < scratch.Count; j++)
+                {
+                    var foe = scratch[j];
+                    if (foe == null || !foe.IsAlive) continue;
+                    int id = foe.GetEntityId().GetHashCode();
+                    if (finaleHitIds.Contains(id) || !lineHitIds.Add(id)) continue;
+                    Vector2 rel = (Vector2)foe.transform.position - a;
+                    float proj = Vector2.Dot(rel, segDir);
+                    if (proj < 0f || proj > segLen) continue;
+                    float perp = Mathf.Abs(rel.x * segDir.y - rel.y * segDir.x);
+                    if (perp <= 0.85f + foe.CrowdRadius)
+                        foe.TakeDamage(lineDmg, 0, DamageVisualKind.Skill, weaponSlot);
+                }
+            }
+        }
+
+        CameraFollow2D.Shake(0.14f, 0.12f);
+    }
+}
+
+// Phase 167: Original Archer Ultimate — Moonshadow Phantoms (월영 분신).
+// Summons 2 (or 3 at Lv.50) glowing emerald phantom archers mirroring the player's pixel-art sprite
+// that smoothly follow in formation and fire piercing moonlight arrows in sync with the player.
+public sealed class ArcherMoonPhantoms : MonoBehaviour
+{
+    private static ArcherMoonPhantoms active;
+    private static readonly Vector2[] OffsetsTwo = { new Vector2(-1.15f, 0.85f), new Vector2(-1.15f, -0.85f) };
+    private static readonly Vector2[] OffsetsThree = { new Vector2(-1.10f, 0.95f), new Vector2(-1.10f, -0.95f), new Vector2(-1.55f, 0f) };
+
+    private PlayerAutoAttack owner;
+    private SpriteRenderer ownerSr;
+    private PlayerFacing ownerFacing;
+    private int tier, count;
+    private float remaining, totalDuration, fireTimer, elapsed;
+    private readonly Transform[] clones = new Transform[3];
+    private readonly SpriteRenderer[] cloneSrs = new SpriteRenderer[3];
+    private readonly SpriteRenderer[] auraSrs = new SpriteRenderer[3];
+
+    public static void Clear() { if (active != null) Destroy(active.gameObject); active = null; }
+
+    public static void Activate(PlayerAutoAttack owner, int tier, float duration)
+    {
+        if (active != null) Destroy(active.gameObject);
+        var go = new GameObject("Archer Moon Phantoms");
+        var p = go.AddComponent<ArcherMoonPhantoms>();
+        active = p;
+        p.owner = owner;
+        var bodyTf = owner.transform.Find("Visual/Body");
+        p.ownerSr = bodyTf != null ? bodyTf.GetComponent<SpriteRenderer>() : null;
+        if (p.ownerSr == null)
+        {
+            foreach (var cand in owner.GetComponentsInChildren<SpriteRenderer>(false))
+            {
+                if (cand != null && cand.enabled && cand.sprite != null) { p.ownerSr = cand; break; }
+            }
+        }
+        p.ownerFacing = owner.GetComponent<PlayerFacing>();
+        p.tier = tier;
+        p.count = tier >= 3 ? 3 : 2;
+        p.totalDuration = Mathf.Max(1f, duration);
+        p.remaining = p.totalDuration;
+        p.fireTimer = 0.14f;
+        p.BuildClones();
+    }
+
+    private void BuildClones()
+    {
+        Vector3 startPos = owner != null ? owner.transform.position : Vector3.zero;
+        Vector3 rawScale = ownerSr != null ? ownerSr.transform.lossyScale : Vector3.one;
+        Vector3 baseScale = new Vector3(Mathf.Max(0.25f, Mathf.Abs(rawScale.x)), Mathf.Max(0.25f, Mathf.Abs(rawScale.y)), 1f);
+        int baseOrder = ownerSr != null ? ownerSr.sortingOrder - 1 : 14;
+
+        for (int i = 0; i < count; i++)
+        {
+            var cGo = new GameObject("Moon Phantom " + i);
+            cGo.transform.SetParent(transform, false);
+            cGo.transform.position = startPos;
+            cGo.transform.localScale = baseScale;
+            var sr = cGo.AddComponent<SpriteRenderer>();
+            if (ownerSr != null)
+            {
+                sr.sprite = ownerSr.sprite;
+                sr.flipX = ownerSr.flipX;
+            }
+            sr.sortingOrder = baseOrder;
+            clones[i] = cGo.transform;
+            cloneSrs[i] = sr;
+
+            var aGo = new GameObject("Phantom Aura");
+            aGo.transform.SetParent(cGo.transform, false);
+            aGo.transform.localPosition = new Vector3(0f, -0.25f, 0f);
+            aGo.transform.localScale = new Vector3(0.95f, 0.55f, 1f);
+            var aSr = aGo.AddComponent<SpriteRenderer>();
+            aSr.sprite = SurvivorSprites.Ring();
+            aSr.sortingOrder = baseOrder - 1;
+            auraSrs[i] = aSr;
+        }
+    }
+
+    private void Update()
+    {
+        var gm = GameManager.Instance;
+        if (owner == null || !owner.IsConfigured || (gm != null && gm.IsGameOver))
+        {
+            Destroy(gameObject);
+            return;
+        }
+        if (gm != null && gm.IsGameplayBlocked) return;
+
+        float dt = Time.deltaTime;
+        elapsed += dt;
+        remaining -= dt;
+
+        Vector2 fwd = ownerFacing != null && ownerFacing.Direction.sqrMagnitude > 0.01f ? ownerFacing.Direction.normalized : Vector2.right;
+        Vector2 right = new Vector2(-fwd.y, fwd.x);
+        Vector2[] offsets = count >= 3 ? OffsetsThree : OffsetsTwo;
+
+        float fadeIn = Mathf.Clamp01(elapsed / 0.18f);
+        float fadeOut = remaining < 0.35f ? Mathf.Clamp01(remaining / 0.35f) : 1f;
+        float alpha = fadeIn * fadeOut;
+        float pulse = 0.88f + 0.12f * Mathf.Sin(elapsed * 9f);
+        Color tint = tier >= 3
+            ? new Color(0.72f, 1f, 0.78f, 0.80f * alpha * pulse)
+            : new Color(0.42f, 1f, 0.88f, 0.76f * alpha * pulse);
+        Color auraCol = tier >= 3
+            ? new Color(0.88f, 1f, 0.58f, 0.44f * alpha * CombatFeedbackFX.EffectAlpha)
+            : new Color(0.38f, 1f, 0.84f, 0.42f * alpha * CombatFeedbackFX.EffectAlpha);
+
+        for (int i = 0; i < count; i++)
+        {
+            if (clones[i] == null) continue;
+            Vector2 local = offsets[i];
+            float bob = Mathf.Sin(elapsed * 6f + i * 2.1f) * 0.10f;
+            Vector3 targetPos = owner.transform.position + (Vector3)(fwd * local.x + right * local.y) + new Vector3(0f, bob, 0f);
+            clones[i].position = Vector3.Lerp(clones[i].position, targetPos, 1f - Mathf.Exp(-10f * dt));
+
+            if (cloneSrs[i] != null)
+            {
+                if (ownerSr != null)
+                {
+                    cloneSrs[i].sprite = ownerSr.sprite;
+                    cloneSrs[i].flipX = ownerSr.flipX;
+                }
+                cloneSrs[i].color = tint;
+            }
+            if (auraSrs[i] != null) auraSrs[i].color = auraCol;
+        }
+
+        fireTimer -= dt;
+        if (fireTimer <= 0f && remaining > 0.1f)
+        {
+            fireTimer = owner.PhantomFireInterval(tier);
+            for (int i = 0; i < count; i++)
+                if (clones[i] != null) owner.FireMoonPhantomArrow(clones[i].position, tier, false);
+        }
+
+        if (remaining <= 0f)
+        {
+            if (tier >= 3)
+            {
+                for (int i = 0; i < count; i++)
+                    if (clones[i] != null) owner.FireMoonPhantomArrow(clones[i].position, tier, true);
+                CameraFollow2D.Shake(0.12f, 0.10f);
+            }
+            for (int i = 0; i < count; i++)
+                if (clones[i] != null) ClassShotEffect.ShowHitSpark(clones[i].position, new Color(0.45f, 1f, 0.85f, 0.72f), 0.55f);
+            Destroy(gameObject);
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (active == this) active = null;
     }
 }
