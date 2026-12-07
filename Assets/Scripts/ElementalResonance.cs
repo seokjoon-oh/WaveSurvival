@@ -44,8 +44,8 @@ public static class ElementalResonance
         if (name == "빙결 화염포") return ElementTag.Fire;
         if (name == "역병 뇌전") return ElementTag.Lightning;
         if (name == "운석 포격" || name == "화염 대검" || name == "용암 전투도끼" || name == "종말의 화력포" || name == "파멸의 성검") return ElementTag.Fire;
-        if (name == "서리 낫" || name == "서리 유탄포" || name == "빙결 사신낫") return ElementTag.Frost;
-        if (name == "뇌전 산탄포" || name == "뇌전 쌍발총" || name == "폭풍 연발" || name == "별빛 신기전") return ElementTag.Lightning;
+        if (name == "서리 낫" || name == "서리 유탄포" || name == "빙결 사신낫" || name == "별빛 신기전") return ElementTag.Frost;
+        if (name == "뇌전 산탄포" || name == "뇌전 쌍발총" || name == "폭풍 연발") return ElementTag.Lightning;
         if (name == "영혼 수확자" || name == "독침 세검" || name == "맹독 폭우궁") return ElementTag.Poison;
         if (name == "성좌 레일건" || name == "비전 폭풍봉" || name == "공허 저격포" || name == "비전 발도검" || name == "마검 아케인" || name == "공허의 대현자") return ElementTag.Void;
         if (name == "화염탄 발사기" || name == "폭렬 마법" || name == "로켓 발사기") return ElementTag.Fire;
@@ -58,6 +58,7 @@ public static class ElementalResonance
 
     public static string BadgeOfName(string name)
     {
+        if (name == "창세의 원초병기") return " <color=#FFE89E>[창세]</color>";
         if (name == "빙결 화염포") return " <color=#FF8844>[화염]</color><color=#7FE2FF>[빙결]</color>";
         if (name == "역병 뇌전") return " <color=#7DFF66>[독]</color><color=#FFE566>[번개]</color>";
         switch (ElementOfName(name))
@@ -102,14 +103,22 @@ public static class ElementalResonance
         return active.Count > 0 ? string.Join(" · ", active) : "";
     }
 
+    private static bool dualFireFrostToggle, dualPoisonLightningToggle;
+    private static int genesisElementCycle;
+
     public static ElementTag ElementOf(EquippedWeapon w)
     {
         if (w == null) return ElementTag.None;
         string name = w.Evolved && !string.IsNullOrEmpty(w.EvolutionName) ? w.EvolutionName : w.Name;
         if (string.IsNullOrEmpty(name)) return ElementTag.None;
 
-        if (name == "빙결 화염포") return Time.frameCount % 2 == 0 ? ElementTag.Fire : ElementTag.Frost;
-        if (name == "역병 뇌전") return Time.frameCount % 2 == 0 ? ElementTag.Poison : ElementTag.Lightning;
+        if (name == "창세의 원초병기")
+        {
+            int c = genesisElementCycle++ & 3;
+            return c == 0 ? ElementTag.Fire : c == 1 ? ElementTag.Frost : c == 2 ? ElementTag.Lightning : ElementTag.Void;
+        }
+        if (name == "빙결 화염포") { dualFireFrostToggle = !dualFireFrostToggle; return dualFireFrostToggle ? ElementTag.Fire : ElementTag.Frost; }
+        if (name == "역병 뇌전") { dualPoisonLightningToggle = !dualPoisonLightningToggle; return dualPoisonLightningToggle ? ElementTag.Poison : ElementTag.Lightning; }
         return ElementOfName(name);
     }
 

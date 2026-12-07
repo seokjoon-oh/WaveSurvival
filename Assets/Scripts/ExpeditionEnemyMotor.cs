@@ -4,6 +4,7 @@ using UnityEngine;
 // Post-death telegraphed blast for Region 2 Heavy/Brute enemies so melee/close-range players stay alert on kill.
 public sealed class DeathNovaHazard : MonoBehaviour
 {
+    private static readonly List<DeathNovaHazard> activeNovas = new List<DeathNovaHazard>();
     private PlayerHealth hero;
     private CombatTelegraph tell;
     private float radius, duration, remaining;
@@ -15,12 +16,31 @@ public sealed class DeathNovaHazard : MonoBehaviour
         var h = go.AddComponent<DeathNovaHazard>();
         h.hero = target; h.radius = radius; h.duration = duration; h.remaining = duration;
         h.tell = CombatTelegraph.WarningSector(pos, Vector2.right, radius, 360f, new Color(1f, 0.35f, 0.15f));
+        activeNovas.Add(h);
+    }
+
+    public static void ClearAll()
+    {
+        for (int i = activeNovas.Count - 1; i >= 0; i--)
+        {
+            var n = activeNovas[i];
+            if (n == null) continue;
+            if (n.tell != null) { n.tell.Release(); n.tell = null; }
+            Destroy(n.gameObject);
+        }
+        activeNovas.Clear();
+    }
+
+    private void OnDestroy()
+    {
+        activeNovas.Remove(this);
+        if (tell != null) { tell.Release(); tell = null; }
     }
 
     private void Update()
     {
         var gm = GameManager.Instance;
-        if (gm != null && gm.IsGameOver) { if (tell != null) tell.Release(); Destroy(gameObject); return; }
+        if (gm != null && gm.IsGameOver) { if (tell != null) { tell.Release(); tell = null; } Destroy(gameObject); return; }
         if (gm != null && gm.IsGameplayBlocked) return;
         remaining -= Time.deltaTime;
         if (tell != null) tell.SetProgress(1f - remaining / Mathf.Max(0.01f, duration));
@@ -28,7 +48,7 @@ public sealed class DeathNovaHazard : MonoBehaviour
         {
             if (hero != null && hero.CurrentHealth > 0 && Vector2.Distance(hero.FootPosition, transform.position) <= radius)
                 hero.TakeDamage(1);
-            if (tell != null) tell.Impact();
+            if (tell != null) { tell.Impact(); tell = null; }
             ClassShotEffect.ShowExplosion(transform.position, radius, new Color(1f, 0.42f, 0.12f, 0.85f));
             Destroy(gameObject);
         }

@@ -64,12 +64,14 @@ public static class EvolutionCodex
         new RecipeInfo("별빛 신기전", "[초월] 활+장궁+속사궁+빙결궁", "[궁수 극의] 궁수의 지정 4종 활이 모두 Lv.6 이상 모일 때", SurvivorClassKind.Archer, 5, true),
         new RecipeInfo("공허의 대현자", "[초월] 지팡이+집중마력탄+번개+성좌구체", "[마법사 극의] 마법사의 지정 4종 마법이 모두 Lv.6 이상 모일 때", SurvivorClassKind.Mage, 5, true),
         new RecipeInfo("파멸의 성검", "[초월] 검+대검+사신의 낫+전투도끼", "[검사 극의] 검사의 지정 4종 무기가 모두 Lv.6 이상 모일 때", SurvivorClassKind.Knight, 4, true),
+        new RecipeInfo("창세의 원초병기", "[창세] 권총+활+마법봉+검 Lv.12+", "[히든 창세] 진화 없이 4직업 시작 무기가 모두 Lv.12에 이를 때...", SurvivorClassKind.Knight, 0, true),
     };
 
     private static HashSet<string> unlocked;
     private static HashSet<int> unlockedPassives;
     private static HashSet<int> unlockedRelics;
     private static Sprite relicBadgeSprite;
+    private static Sprite genesisEmblemSprite;
 
     private const string TranscendResetKey = "WS_TranscendRecipeV2_Reset";
 
@@ -187,6 +189,7 @@ public static class EvolutionCodex
             case "별빛 신기전": return ExpeditionArt.Cell("TranscendentWeaponAtlas", 2, 2, 1, 0, 1f);
             case "공허의 대현자": return ExpeditionArt.Cell("TranscendentWeaponAtlas", 2, 2, 0, 1, 1f);
             case "파멸의 성검": return ExpeditionArt.Cell("TranscendentWeaponAtlas", 2, 2, 1, 1, 1f);
+            case "창세의 원초병기": return GenesisEmblemSprite();
             case "공허 저격포": return ExpeditionArt.Cell("EvolvedWeaponAtlas2", 2, 2, 0, 0, 1f);
             case "용암 전투도끼": return ExpeditionArt.Cell("EvolvedWeaponAtlas2", 2, 2, 1, 0, 1f);
             case "독침 세검": return ExpeditionArt.Cell("EvolvedWeaponAtlas2", 2, 2, 0, 1, 1f);
@@ -202,6 +205,54 @@ public static class EvolutionCodex
                 return ExpeditionArt.Cell("EvolvedWeaponAtlas", 4, 4, i % 4, i / 4, 1f);
         }
         return null;
+    }
+
+    private static Sprite GenesisEmblemSprite()
+    {
+        if (genesisEmblemSprite != null) return genesisEmblemSprite;
+        const int sz = 64;
+        var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        var px = new Color32[sz * sz];
+        float c = (sz - 1) * 0.5f;
+        Color32 gold = new Color32(255, 224, 118, 255);
+        Color32 plat = new Color32(255, 250, 232, 255);
+        Color32 crimson = new Color32(255, 96, 72, 255);
+        Color32 cyan = new Color32(92, 246, 222, 255);
+        Color32 violet = new Color32(210, 116, 255, 255);
+        Color32 dark = new Color32(36, 24, 52, 210);
+
+        for (int y = 0; y < sz; y++)
+        {
+            for (int x = 0; x < sz; x++)
+            {
+                float dx = x - c, dy = y - c;
+                float r = Mathf.Sqrt(dx * dx + dy * dy);
+                float ax = Mathf.Abs(dx), ay = Mathf.Abs(dy);
+                Color32 col = new Color32(0, 0, 0, 0);
+
+                // Outer golden halo ring
+                if (r >= 24.5f && r <= 27.5f) col = gold;
+                else if (r < 24.5f && ax + ay <= 22f) col = dark;
+
+                // 4-pointed platinum-gold radiant star cross
+                float star = Mathf.Min(ax, ay) * 2.6f + Mathf.Max(ax, ay);
+                if (star <= 27f) col = star <= 11f ? plat : gold;
+
+                // 4 elemental class gems at N (Violet), E (Crimson), S (Gold), W (Cyan)
+                if (Vector2.Distance(new Vector2(x, y), new Vector2(c, c + 19f)) <= 4.2f) col = violet;
+                if (Vector2.Distance(new Vector2(x, y), new Vector2(c + 19f, c)) <= 4.2f) col = crimson;
+                if (Vector2.Distance(new Vector2(x, y), new Vector2(c, c - 19f)) <= 4.2f) col = gold;
+                if (Vector2.Distance(new Vector2(x, y), new Vector2(c - 19f, c)) <= 4.2f) col = cyan;
+
+                // Bright core diamond
+                if (ax + ay <= 6.5f) col = plat;
+                px[y * sz + x] = col;
+            }
+        }
+        tex.SetPixels32(px);
+        tex.Apply(false, true);
+        genesisEmblemSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), Vector2.one * 0.5f, 32f);
+        return genesisEmblemSprite;
     }
 
     public static Color RelicColor(RiftRelicKind kind)
@@ -264,7 +315,7 @@ public static class EvolutionCodex
             case "빙결 화염포": return "관통·폭발 +0.75 · 밀치기 (단독 공명 불가)";
             case "광전사의 도끼": return "공속 대폭 증가 · 360° 회전 · 처치 회복";
             case "쌍권총 난사": return "발사체 +2 · 초고속 탄막 난사";
-            case "성광의 활": return "관통 +2 · 마력 폭발 +0.95 · 보스 +15%";
+            case "성광의 활": return "관통 +2 · 마력 폭발 · 보스 +15% · 처치 회복";
             case "비전 폭풍봉": return "발사체 +2 · 초고속 마력 폭발 연사";
             case "기사의 성검": return "초중량 성검 일격 · 사거리 ×1.3 · 황금 대폭발";
             case "뇌전 산탄포": return "발사체 +2 · 적중 시 연쇄 번개 방전";
@@ -276,11 +327,12 @@ public static class EvolutionCodex
             case "뇌전 쌍발총": return "[번개] 초고속 2연사 · 명중 시 연쇄 번개 전이";
             case "서리 유탄포": return "[빙결] 고관통 장거리 포격 · 착탄 시 서리 광역 폭발";
             case "맹독 폭우궁": return "[독] 부채꼴 다중 화살 난사 · 명중 대상 중독 도트";
-            case "마검 아케인": return "[공허] 빠른 공속 · 관통 공허 마력 폭발";
+            case "마검 아케인": return "[공허] 빠른 공속 · 관통 공허 폭발 · 처치 시 확률 회복";
             case "종말의 화력포": return "[초월] +4발 로켓 탄막 · 대형 화염 폭발 · 보스 +40%";
             case "별빛 신기전": return "[초월] +4발 관통 별빛 화살 · 서리 폭발 · 보스 +45%";
             case "공허의 대현자": return "[초월] 초대형 성좌 폭발 + 연쇄 번개 · 보스 +40%";
             case "파멸의 성검": return "[초월] 360° 초광역 검기 + 4방향 폭발 + 처치 회복";
+            case "창세의 원초병기": return "[창세] 4직업 교대 공명 · 4타 창세공명 · 보스 +75%";
             default: return "피해 +600 · 공속 대폭 상승 · 크기 +35%p";
         }
     }
@@ -604,7 +656,7 @@ public static class EvolutionCodex
             iconImg.raycastTarget = false;
         }
 
-        var label = MakeText(MakeRect("Text", rowRect, new Vector2(0.165f, 0.06f), new Vector2(0.98f, 0.94f)), font, 17, TextAlignmentOptions.MidlineLeft, 12);
+        var label = MakeText(MakeRect("Text", rowRect, new Vector2(0.165f, 0.06f), new Vector2(0.98f, 0.94f)), font, 17, TextAlignmentOptions.MidlineLeft, 10);
         label.text = richText;
         label.overflowMode = TextOverflowModes.Ellipsis;
     }

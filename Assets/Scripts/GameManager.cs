@@ -226,6 +226,8 @@ public class GameManager : MonoBehaviour
             string epilogue = (cleared && !fromEndless) ? "\n<size=62%><color=#FFD27D>★ 봉인의 불씨를 지켜냈다 · 공허의 무한 균열 해금</color></size>" : "";
             resultText.text = header + summary + epilogue;
 		}
+		var telemetryAttack = playerHealth != null ? playerHealth.GetComponent<PlayerAutoAttack>() : Object.FindAnyObjectByType<PlayerAutoAttack>();
+        RunTelemetry.ReportRun(this, telemetryAttack, cleared, fromEndless, endlessWaveNum);
 		Time.timeScale = 0f;
         StartCoroutine(PlayFinishBannerRoutine(cleared, fromEndless, endlessWaveNum));
 	}

@@ -155,7 +155,7 @@ public class ClassSelectionController : MonoBehaviour
         return "<b>" + ((int)kind + 1) + ". " + SurvivorClassDefinition.ClassName(kind) + "</b>\n" +
             SurvivorClassDefinition.WeaponName(kind) + " · " + ability + "\n\n" +
             "체력 " + value.maxHealth + "  |  이동 " + value.moveSpeed.ToString("0.0") + "\n" +
-            "공격력 " + CombatNumbers.FromLegacy(value.damage) + "  |  간격 " + attack.StartingInterval(kind, value).ToString("0.00") + "초\n" +
+            "공격력 " + (CombatNumbers.FromLegacy(value.damage) + (kind == SurvivorClassKind.Monk ? 50 : 0)) + "  |  간격 " + attack.StartingInterval(kind, value).ToString("0.00") + "초\n" +
             "사거리 " + value.attackRange.ToString("0.0") + "\n" + attack.PacingDescription(kind) + "\n" + ClassMasteryProgress.BadgeLine(kind);
     }
 
@@ -177,7 +177,7 @@ public class ClassSelectionController : MonoBehaviour
         SurvivorUITheme.ApplyTextShadow(label);
         label.alignment = TextAlignmentOptions.Center;
         label.enableAutoSizing = true;
-        label.fontSizeMin = 14; label.fontSizeMax = size; label.fontSize = size;
+        label.fontSizeMin = 11; label.fontSizeMax = size; label.fontSize = size;
         label.raycastTarget = false;
         return label;
     }

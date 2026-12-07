@@ -84,7 +84,7 @@ public class PlayerMeleeSwing : MonoBehaviour
             }
             else if (offset.sqrMagnitude > radius * radius || (offset.sqrMagnitude > 0.0001f && Vector2.Angle(direction, offset) > angle * 0.5f)) continue;
             struck.Add(enemy);
-            int before = enemy.CurrentHealth;
+            long before = enemy.CurrentHealth;
             enemy.TakeDamage(damage, criticalTier, damageVisual, weaponSlot);
             if (enemy.CurrentHealth < before)
             {

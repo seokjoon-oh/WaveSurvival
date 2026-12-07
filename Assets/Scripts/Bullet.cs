@@ -59,6 +59,7 @@ public class Bullet : MonoBehaviour
     private string evolutionName;
     private int overchargeTier;
     private static readonly List<EnemyChase> overchargeTargets = new List<EnemyChase>(32);
+    private static float nextRangedKillHealAt;
     private VolleyHitTracker volleyTracker;
     private Vector3 defaultPrefabScale;
     private bool capturedDefaultScale;
@@ -455,17 +456,20 @@ public class Bullet : MonoBehaviour
         if (enemy == null || !enemy.IsAlive) return;
         float mult = volleyTracker != null ? volleyTracker.NextDamageMultiplier(enemy) : 1f;
         int finalDamage = Mathf.Max(1, Mathf.RoundToInt(damage * mult));
-        int before = enemy.CurrentHealth;
+        long before = enemy.CurrentHealth;
         if ((evolutionName == "천공 관통포" || evolutionName == "성좌 레일건" || evolutionName == "성광의 활" || evolutionName == "공허 저격포" ||
-             evolutionName == "운석 포격" || evolutionName == "종말의 화력포" || evolutionName == "별빛 신기전" || evolutionName == "공허의 대현자") && enemy.IsBoss)
+             evolutionName == "운석 포격" || evolutionName == "종말의 화력포" || evolutionName == "별빛 신기전" || evolutionName == "공허의 대현자" || evolutionName == "창세의 원초병기") && enemy.IsBoss)
         {
-            float bm = evolutionName == "별빛 신기전" ? 1.45f
+            float bm = evolutionName == "창세의 원초병기" ? 1.75f
+                : evolutionName == "별빛 신기전" ? 1.45f
                 : (evolutionName == "종말의 화력포" || evolutionName == "공허의 대현자") ? 1.40f
                 : evolutionName == "공허 저격포" ? 1.20f
                 : (evolutionName == "천공 관통포" || evolutionName == "성좌 레일건") ? 1.18f
                 : (evolutionName == "운석 포격" || evolutionName == "성광의 활") ? 1.15f : 1.15f;
             finalDamage = Mathf.CeilToInt(finalDamage * bm);
         }
+        if (overchargeTier >= 1 && enemy.IsBoss)
+            finalDamage = Mathf.CeilToInt(finalDamage * 1.20f);
         enemy.TakeDamage(finalDamage, criticalTier, damageVisual, weaponSlot);
         if (enemy.CurrentHealth < before)
             RiftRelicSystem.OnProjectileHit(enemy, enemy.transform.position, direction, finalDamage, weaponSlot, isRelicSubShot);
@@ -487,13 +491,13 @@ public class Bullet : MonoBehaviour
                     WeaponSpecialAttacks.MiniArc(enemy.transform.position, enemy, Mathf.Max(80, finalDamage / 2), weaponSlot);
             }
             if (evolutionName == "뇌전 산탄포" || evolutionName == "뇌전 쌍발총")
-                WeaponSpecialAttacks.MiniArc(enemy.transform.position, enemy, Mathf.Max(90, Mathf.CeilToInt(finalDamage * 0.55f)), weaponSlot);
+                WeaponSpecialAttacks.MiniArc(enemy.transform.position, enemy, Mathf.Max(90, Mathf.CeilToInt(finalDamage * 0.62f)), weaponSlot);
             else if (evolutionName == "공허의 대현자")
                 WeaponSpecialAttacks.MiniArc(enemy.transform.position, enemy, Mathf.Max(110, Mathf.CeilToInt(finalDamage * 0.65f)), weaponSlot, 3, 4.4f);
             if (evolutionName == "맹독 폭우궁" && poisonDamage <= 0)
                 PoisonStatus.Apply(enemy, Mathf.Max(65, finalDamage / 3), 3.0f, weaponSlot);
             if (evolutionName == "서리 유탄포")
-                ClassShotEffect.ShowExplosion(enemy.transform.position, 1.05f, new Color(0.50f, 0.92f, 1f, 0.62f));
+                ClassShotEffect.ShowExplosion(enemy.transform.position, 1.35f, new Color(0.50f, 0.92f, 1f, 0.62f));
             else if (evolutionName == "마검 아케인")
                 ClassShotEffect.ShowHitSpark(enemy.transform.position, new Color(0.84f, 0.44f, 1f, 0.95f), 0.72f);
             if (evolutionName == "별빛 신기전")
@@ -502,6 +506,11 @@ public class Bullet : MonoBehaviour
                 ClassShotEffect.ShowExplosion(enemy.transform.position, 1.22f, new Color(1f, 0.42f, 0.16f, 0.52f));
             else if (evolutionName == "공허의 대현자")
                 ClassShotEffect.ShowHitSpark(enemy.transform.position, new Color(0.86f, 0.48f, 1f), 0.78f);
+            else if (evolutionName == "창세의 원초병기")
+            {
+                ClassShotEffect.ShowExplosion(enemy.transform.position, 1.32f, new Color(1f, 0.92f, 0.56f, 0.44f));
+                ClassShotEffect.ShowHitSpark(enemy.transform.position, new Color(1f, 0.96f, 0.78f, 0.82f), 0.62f);
+            }
             if (overchargeTier >= 1)
             {
                 float ocRad = overchargeTier >= 3 ? 1.70f : overchargeTier == 2 ? 1.35f : 1.05f;
@@ -528,14 +537,26 @@ public class Bullet : MonoBehaviour
                     if (other == null || other == enemy || !other.IsAlive) continue;
                     other.TakeDamage(ocSplash, 0, DamageVisualKind.Skill, weaponSlot);
                 }
-                if (overchargeTier >= 3 && enemy.IsAlive)
+                if (enemy.IsAlive)
                 {
-                    int bonusBurn = Mathf.Max(90, Mathf.CeilToInt(finalDamage * 0.35f));
+                    float directRatio = overchargeTier >= 3 ? 0.35f : overchargeTier == 2 ? 0.25f : 0.15f;
+                    int bonusBurn = Mathf.Max(45, Mathf.CeilToInt(finalDamage * directRatio));
                     enemy.TakeDamage(bonusBurn, 0, DamageVisualKind.Skill, weaponSlot);
                 }
             }
             float kb = (evolutionName == "별빛 신기전" || evolutionName == "종말의 화력포" || evolutionName == "빙결 화염포" || evolutionName == "서리 유탄포" || evolutionName == "폭풍 산탄포" || evolutionName == "빙결 사신낫") ? 4.8f : explosionRadius > 0f ? 3.2f : (damageVisual == DamageVisualKind.Heavy ? 3.0f : 1.8f);
             enemy.ApplyKnockback(linear ? direction : (Vector2)(enemy.transform.position - transform.position), kb, 0.055f);
+        }
+        if (enemy.CurrentHealth < before && !enemy.IsAlive && (evolutionName == "성광의 활" || evolutionName == "마검 아케인") && Time.time >= nextRangedKillHealAt && Random.value < 0.18f)
+        {
+            var inst = PlayerAutoAttack.ActiveInstance;
+            var hp = inst != null ? inst.GetComponent<PlayerHealth>() : null;
+            if (hp != null && hp.CurrentHealth > 0 && hp.CurrentHealth < hp.MaxHealth)
+            {
+                nextRangedKillHealAt = Time.time + 8f;
+                hp.Heal(1);
+                KnightRecoveryEffect.Show(hp.transform, 1, evolutionName == "성광의 활" ? "성광 회복" : "비전 흡수");
+            }
         }
         if (enemy.CurrentHealth < before && chargeWindow != null) chargeWindow.Record(enemy, !enemy.IsAlive);
     }

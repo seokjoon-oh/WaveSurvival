@@ -91,19 +91,22 @@ public class PlayerAutoAttack : MonoBehaviour
     {
         get { int n = 0; for (int i = 0; i < weapons.Count; i++) if (weapons[i].Evolved) n++; return n; }
     }
+    public const string GenesisWeaponName = "창세의 원초병기";
     public bool HasAnyTranscendent
     {
         get { for (int i = 0; i < weapons.Count; i++) if (weapons[i].Transcendent) return true; return false; }
+    }
+    public bool HasGenesisWeapon
+    {
+        get { for (int i = 0; i < weapons.Count; i++) if (weapons[i].IsGenesis) return true; return false; }
     }
     public bool IsBasicMasteryAwakened { get; private set; }
     public bool CanAwakenBasicMastery
     {
         get
         {
-            if (!classConfigured || IsBasicMasteryAwakened || weapons.Count < MaxWeapons) return false;
-            for (int i = 0; i < weapons.Count; i++)
-                if (weapons[i].Evolved || weapons[i].Transcendent || weapons[i].Rank < 10) return false;
-            return true;
+            // Phase 175: Paused to simplify growth paths (4-starter hidden Genesis weapon takes the spotlight; easy to restore later).
+            return false;
         }
     }
     public bool AwakenBasicMastery()
@@ -202,9 +205,44 @@ public class PlayerAutoAttack : MonoBehaviour
         return false;
     }
 
+    private bool TryGetGenesisAscension(out int keepSlot, out int[] matchedSlots)
+    {
+        keepSlot = -1; matchedSlots = null;
+        if (CurrentClass == SurvivorClassKind.Monk || HasGenesisWeapon || HasAnyTranscendent || weapons.Count < 4)
+            return false;
+
+        SurvivorClassKind[] required = { SurvivorClassKind.Gunner, SurvivorClassKind.Archer, SurvivorClassKind.Mage, SurvivorClassKind.Knight };
+        int[] found = new int[4];
+        for (int r = 0; r < 4; r++)
+        {
+            int slotIdx = -1;
+            for (int i = 0; i < weapons.Count; i++)
+            {
+                var w = weapons[i];
+                if (w != null && !w.Evolved && !w.Transcendent && w.Kind == required[r] && w.Choice == 0 && w.Rank >= 12)
+                {
+                    slotIdx = i;
+                    break;
+                }
+            }
+            if (slotIdx < 0) return false;
+            found[r] = slotIdx;
+            if (required[r] == CurrentClass) keepSlot = slotIdx;
+        }
+        if (keepSlot < 0) keepSlot = found[0];
+        matchedSlots = found;
+        return true;
+    }
+
     private bool TryGetTranscendence(out string name, out int keepSlot, out int[] matchedSlots, out TranscendRecipe matchedRecipe)
     {
         name = null; keepSlot = -1; matchedSlots = null; matchedRecipe = default;
+        if (TryGetGenesisAscension(out keepSlot, out matchedSlots))
+        {
+            name = GenesisWeaponName;
+            matchedRecipe = new TranscendRecipe { Name = GenesisWeaponName, Kind = CurrentClass, Choices = new[] { 0, 0, 0, 0 }, BaseChoice = 0 };
+            return true;
+        }
         if (IsBasicMasteryAwakened || weapons.Count < 4) return false;
         for (int r = 0; r < TranscendRecipes.Length; r++)
         {
@@ -251,10 +289,13 @@ public class PlayerAutoAttack : MonoBehaviour
             totalDmg += slotDamageTotals[s];
             if (s != keepSlot) keeper.AbsorbBestUpgradesFrom(weapons[s]);
         }
+        bool isGenesis = name == GenesisWeaponName;
         keeper.UpgradeRank();
         keeper.UpgradeRank();
+        if (isGenesis) { keeper.UpgradeRank(); IsBasicMasteryAwakened = false; }
         keeper.Transcend(name);
         EvolutionCodex.Unlock(name);
+        if (isGenesis) AchievementSystem.Unlock("genesis_weapon");
 
         // Remove the other 3 slots in descending index order
         var toRemove = new List<int>(3);
@@ -266,8 +307,9 @@ public class PlayerAutoAttack : MonoBehaviour
         pinnedRepresentativeSlot = -1;
 
         CombatFeedbackFX.PlayEvolutionFanfare();
-        CombatFeedbackFX.ShowLightPillar(transform.position, new Color(1f, 0.85f, 0.25f, 1f), false);
-        KnightRecoveryEffect.Show(transform, 3, $"★★★ 초월 무기 탄생: {name}!");
+        CombatFeedbackFX.ShowLightPillar(transform.position, isGenesis ? new Color(1f, 0.94f, 0.68f, 1f) : new Color(1f, 0.85f, 0.25f, 1f), false);
+        if (isGenesis) ClassShotEffect.ShowGenesisCrossBurst(transform.position, 4.4f);
+        KnightRecoveryEffect.Show(transform, isGenesis ? 5 : 3, isGenesis ? $"★★★ 창세 각성: {name}!" : $"★★★ 초월 무기 탄생: {name}!");
         RefreshWeaponVisuals();
         return true;
     }
@@ -421,6 +463,10 @@ public class PlayerAutoAttack : MonoBehaviour
             case "용암 전투도끼": return w.Kind == SurvivorClassKind.Knight && w.Choice == 5;
             case "독침 세검": return w.Kind == SurvivorClassKind.Knight && w.Choice == 3;
             case "비전 발도검": return w.Kind == SurvivorClassKind.Knight && w.Choice == 1;
+            case "뇌전 쌍발총": return w.Kind == SurvivorClassKind.Gunner && w.Choice == 0;
+            case "서리 유탄포": return w.Kind == SurvivorClassKind.Gunner && w.Choice == 4;
+            case "맹독 폭우궁": return w.AttackType == WeaponAttackType.PoisonArrow;
+            case "마검 아케인": return w.Kind == SurvivorClassKind.Mage && w.Choice == 0;
             default: return false;
         }
     }
@@ -559,7 +605,7 @@ public class PlayerAutoAttack : MonoBehaviour
         foreach (var weapon in weapons) weapon.Timer = Mathf.Min(weapon.Timer, IntervalFor(weapon));
     }
     public float StartingInterval(SurvivorClassKind kind, SurvivorClassDefinition definition) =>
-        kind == SurvivorClassKind.Gunner ? Mathf.Max(definition.attackInterval, gunnerMinimumInterval) * 1.4f :
+        kind == SurvivorClassKind.Gunner ? Mathf.Max(definition.attackInterval, gunnerMinimumInterval) * 1.22f :
         kind == SurvivorClassKind.Archer ? definition.attackInterval + .1f :
         kind == SurvivorClassKind.Mage ? definition.attackInterval * 1.06f : definition.attackInterval;
     public string PacingDescription(SurvivorClassKind kind)
@@ -568,7 +614,7 @@ public class PlayerAutoAttack : MonoBehaviour
         if (kind == SurvivorClassKind.Knight) return "무기별 3타 연계 · 스킬: 정의의 대검 낙하(잃은 체력 처형)";
         if (kind == SurvivorClassKind.Archer) return "자동 조준 · 관통 사격 · 스킬: 월영 분신 (환영 합동 사격)";
         if (kind == SurvivorClassKind.Mage) return "경험치·시간 충전 · 스킬: 관통 마력 광선";
-        return "적중 충전 · 스킬: 과충전 (연사+속성탄)";
+        return "고유 화기 충전 · R: 과충전(연사·화염·보스 폭딜)";
     }
 
     private void Awake()
@@ -603,6 +649,11 @@ public class PlayerAutoAttack : MonoBehaviour
         if (proceduralSlash != null) Destroy(proceduralSlash);
         if (proceduralImpact != null) Destroy(proceduralImpact);
         if (proceduralBoom != null) Destroy(proceduralBoom);
+        if (proceduralBow != null) Destroy(proceduralBow);
+        if (proceduralMagic != null) Destroy(proceduralMagic);
+        if (proceduralPunch != null) Destroy(proceduralPunch);
+        if (proceduralKick != null) Destroy(proceduralKick);
+        if (proceduralChi != null) Destroy(proceduralChi);
     }
 
     public void RecordSlotDamage(int slot, int dealt)
@@ -983,7 +1034,8 @@ public class PlayerAutoAttack : MonoBehaviour
             if (w.ComboLeft > 0) return;
         }
         if (w.Timer > 0f) return;
-        float range = w.Kind == SurvivorClassKind.Monk ? (MonkMartialArts.Active != null ? MonkMartialArts.Active.CurrentFistReach : w.Range)
+        float range = w.IsGenesis ? w.Range
+            : w.Kind == SurvivorClassKind.Monk ? (MonkMartialArts.Active != null ? MonkMartialArts.Active.CurrentFistReach : w.Range)
             : w.Kind == SurvivorClassKind.Knight ? w.MeleeReach : w.Range;
         if (w.Kind == SurvivorClassKind.Knight && w.Choice == 3 && w.ThrustLevel > 0 && (w.Sequence + 1) % 3 == 0)
             range *= 1.6f + .2f * w.ThrustLevel;
@@ -991,7 +1043,11 @@ public class PlayerAutoAttack : MonoBehaviour
         if (targets.Count == 0) { w.Timer = .06f; return; }
         Vector2 direction = w.Kind == SurvivorClassKind.Archer
             ? ArcherTargeting.Choose(transform.position, targets, w) : DirectionTo(targets[0]);
-        if (w.Kind == SurvivorClassKind.Monk)
+        if (w.IsGenesis)
+        {
+            FireGenesisWeapon(w, slot, direction);
+        }
+        else if (w.Kind == SurvivorClassKind.Monk)
         {
             if (MonkMartialArts.Active != null) MonkMartialArts.Active.PerformFistAttack(direction);
             PlayMonkSound(0);
@@ -1031,6 +1087,66 @@ public class PlayerAutoAttack : MonoBehaviour
         }
         RiftRelicSystem.OnWeaponAttack(transform, direction, w, slot);
         w.Timer += IntervalFor(w);
+    }
+
+    private void FireGenesisWeapon(EquippedWeapon w, int slot, Vector2 direction)
+    {
+        w.Sequence++;
+        if (weaponVisual != null) weaponVisual.FireSlot(slot, direction);
+
+        // 1) Main ranged fan (Gunner + Archer fusion): crisp platinum-gold piercing Genesis lances
+        bool overcharged = skills != null && skills.IsGunnerOvercharged;
+        int shotCount = Mathf.Min(11, w.Projectiles + (overcharged ? 1 : 0));
+        int pierceHits = w.Piercing;
+        var window = skills != null ? skills.NewRangedAttack(w.Interval, shotCount) : null;
+        VolleyHitTracker tracker = shotCount > 1 ? VolleyHitTracker.Rent(false, shotCount) : null;
+        for (int i = 0; i < shotCount; i++)
+        {
+            var roll = w.RollHit();
+            SpawnProjectile(w, slot, Quaternion.Euler(0, 0, ArcherTargeting.FanOffset(i, shotCount, w)) * (Vector3)direction,
+                roll, pierceHits, window, tracker, overcharged);
+        }
+        PlayShot(.30f, SurvivorClassKind.Archer, WeaponAttackType.Projectile);
+
+        // 2) Alternating class essences so VFX stay ultra-crisp and never stack into visual soup:
+        // Odd beats: Knight 360° platinum-gold crescent sweep (+ heal on kill)
+        if ((w.Sequence & 1) == 1)
+        {
+            var slashRoll = w.RollHit();
+            float reach = Mathf.Max(3.6f, w.MeleeReach * 0.92f);
+            w.SustainWindow = sustain != null && CurrentClass == SurvivorClassKind.Knight ? sustain.NewAttack() : null;
+            PlayerMeleeSwing.Spawn(transform, direction, reach, 360f, slashRoll.Amount, w.SustainWindow, slashRoll.CriticalTier, slot, new Color(1f, 0.92f, 0.56f), true);
+            PlayMeleeSlash(true);
+        }
+        else
+        {
+            // Even beats: Mage homing astral strike + clean 4-target chain lightning
+            EnemyChase focus = targets.Count > 0 ? targets[0] : null;
+            if (focus != null && focus.IsAlive)
+            {
+                var arcRoll = w.RollHit();
+                int arcDmg = Mathf.Max(150, Mathf.CeilToInt(arcRoll.Amount * 0.78f));
+                WeaponSpecialAttacks.MiniArc(focus.transform.position, focus, arcDmg, slot, 4, 4.8f);
+            }
+        }
+
+        // 3) Every 4th beat: Signature "Genesis Resonance" (4-color starburst cross + single thin ring)
+        if (w.Sequence % 4 == 0 && targets.Count > 0 && targets[0] != null)
+        {
+            Vector3 center = targets[0].transform.position;
+            float rad = 3.6f * Mathf.Clamp(w.Size * 0.72f, 0.95f, 1.55f);
+            ClassShotEffect.ShowGenesisCrossBurst(center, rad);
+            var burstRoll = w.RollHit();
+            int baseBurst = Mathf.Max(300, Mathf.CeilToInt(burstRoll.Amount * 2.20f));
+            EnemySpatialGrid.QueryCircle(center, rad, targets);
+            for (int i = 0; i < targets.Count; i++)
+            {
+                var foe = targets[i];
+                if (foe == null || !foe.IsAlive) continue;
+                int dmg = foe.IsBoss ? Mathf.CeilToInt(baseBurst * 1.75f) : baseBurst;
+                foe.TakeDamage(dmg, burstRoll.CriticalTier, DamageVisualKind.Heavy, slot);
+            }
+        }
     }
 
     private Vector2 DirectionTo(EnemyChase target)
@@ -1088,7 +1204,7 @@ public class PlayerAutoAttack : MonoBehaviour
             bullet.SetHitRadius((w.Kind == SurvivorClassKind.Archer ? .24f : .30f) * w.Size);
         }
         bullet.SetChargeWindow(window); bullet.Launch(direction, hits);
-        if (skillShot && w.Kind == SurvivorClassKind.Gunner)
+        if (skillShot && w.Kind == SurvivorClassKind.Gunner && !w.IsGenesis)
         {
             int ocTier = skills != null ? skills.UltimateTier : 1;
             bullet.SetOverchargeTier(ocTier);
@@ -1123,6 +1239,11 @@ public class PlayerAutoAttack : MonoBehaviour
                 case "종말의 화력포": evCol = new Color(1f, 0.30f, 0.10f); col = 3; row = 0; sz = 1.46f; break;
                 case "별빛 신기전": evCol = new Color(0.38f, 1f, 0.84f); col = 3; row = 1; sz = 1.38f; break;
                 case "공허의 대현자": evCol = new Color(0.86f, 0.40f, 1f); col = 3; row = 2; sz = 1.44f; spin = true; break;
+                case "창세의 원초병기":
+                    evCol = new Color(1f, 0.93f, 0.62f); col = 2; row = 0; sz = 1.52f;
+                    if (skillShot && w.Kind == SurvivorClassKind.Gunner)
+                        bullet.SetOverchargeTier(skills != null ? skills.UltimateTier : 1);
+                    break;
                 default: evCol = new Color(0.5f, 0.95f, 1f); col = 2; row = 0; sz = 1.22f; break;
             }
             if (col >= 0) bullet.SetAtlasSprite(col, row, sz, Color.Lerp(Color.white, evCol, 0.22f), spin);

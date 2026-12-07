@@ -176,7 +176,7 @@ public class RecoveryPickup : MonoBehaviour
             {
                 var foe = snapshot[i];
                 if (foe == null || !foe.IsAlive) continue;
-                int dmg = foe.IsBoss ? Mathf.Max(100, foe.MaxHealth / 20) : Mathf.Max(200, foe.MaxHealth / 2);
+                int dmg = (int)System.Math.Min(int.MaxValue, foe.IsBoss ? System.Math.Max(100L, foe.MaxHealth / 20L) : System.Math.Max(200L, foe.MaxHealth / 2L));
                 foe.TakeDamage(dmg, 0, DamageVisualKind.Skill);
             }
             CameraFollow2D.Shake(0.20f, 0.22f);

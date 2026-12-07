@@ -18,7 +18,7 @@ public static class WeaponSpecialAttacks
             visited.Add(target); Vector3 at = target.transform.position;
             WeaponLightningTrace.Show(from, at);
             ClassShotEffect.ShowHitSpark(at, new Color(0.55f, 0.90f, 1f, 0.95f), 0.52f);
-            int before = target.CurrentHealth;
+            long before = target.CurrentHealth;
             target.TakeDamage(weapon.Damage, 0, DamageVisualKind.Heavy, weaponSlot);
             if (target.CurrentHealth < before)
             {

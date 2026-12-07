@@ -557,6 +557,11 @@ public class LevelUpController : MonoBehaviour
         {
             string tName = attack.AvailableTranscendenceName() ?? "초월 무기";
             string tEff = EvolutionCodex.EffectSummary(tName);
+            if (tName == PlayerAutoAttack.GenesisWeaponName)
+            {
+                return "<b>" + number + ". ★★★ " + tName + "</b>\n<color=#FFE89E>[히든 창세 각성 · 4직업 시작 무기 Lv.12]</color>\n\n" +
+                    $"<color=#7FFFA0>고유 효과: {tEff}</color>\n피해 +11,000 · 최속 연사 · 보스 +75% · 빈 슬롯 3칸 재개방\n<color=#FFD27D>각성 후 빈 슬롯에 추가 무기·진화 자유 세팅 가능</color>";
+            }
             return "<b>" + number + ". ★★★ " + tName + "</b>\n<color=#FFD27D>[4→1 직업 극의 · 초월 합체]</color>\n\n" +
                 $"<color=#7FFFA0>고유 효과: {tEff}</color>\n피해 +2,200 · 공속·크기 극대화 · 빈 슬롯 3칸 생성\n초월 후에도 빈 슬롯에 자유롭게 무기·진화 조합 가능";
         }
@@ -585,8 +590,9 @@ public class LevelUpController : MonoBehaviour
         {
             var build = WeaponDatabase.Get(item.WeaponKind, item.Build);
             string tag = replacementMode ? "무기 교체 후보 · 강화 50% 계승" : SurvivorClassDefinition.ClassName(item.WeaponKind) + " 무기 · 신규 획득";
+            string crossHint = item.WeaponKind == attack.CurrentClass ? "\n<color=#7FFFA0>★ 고유 무기: 피해 +15% · R 스킬 적용</color>" : "\n<color=#FFB86C>※ 타 직업 무기: +15%·R 스킬 제외</color>";
             return "<b>" + number + ". " + build.Name + ElementalResonance.BadgeOfName(build.Name) + "</b>\n<color=#FFD27D>[" + tag + "]</color>\n\n" + build.Description +
-                (replacementMode ? "\n\n선택 후 교체할 슬롯 지정 (기본 무기 포함)" : "\n\n기존 무기 유지 · 공통 강화 계승");
+                (replacementMode ? "\n\n선택 후 교체할 슬롯 지정 (기본 무기 포함)" : "\n\n기존 무기 유지 · 공통 강화 계승") + crossHint;
         }
 
         bool local = item.Slot >= 0 && w != null;
@@ -927,8 +933,8 @@ public class LevelUpController : MonoBehaviour
             button.colors = colors;
             int captured = i;
             button.onClick.AddListener(() => Choose(captured));
-            cardLabels[i] = MakeText(MakeRect("Text", card, new Vector2(0.06f, 0.06f),
-                new Vector2(0.94f, 0.94f)), 21, TextAlignmentOptions.MidlineLeft, 15);
+            cardLabels[i] = MakeText(MakeRect("Text", card, new Vector2(0.06f, 0.05f),
+                new Vector2(0.94f, 0.95f)), 21, TextAlignmentOptions.MidlineLeft, 11);
         }
 
         var rerollRect = MakeRect("Reroll Choices", overlay, new Vector2(.74f, .80f), new Vector2(.98f, .865f));

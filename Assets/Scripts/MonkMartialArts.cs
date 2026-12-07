@@ -258,7 +258,7 @@ public class MonkMartialArts : MonoBehaviour
     {
         if (attack == null) return 100;
         var w = attack.WeaponAt(0);
-        int baseDmg = w != null ? w.Damage : CombatNumbers.FromLegacy(attack.AttackDamage);
+        int baseDmg = (w != null ? w.Damage : CombatNumbers.FromLegacy(attack.AttackDamage)) + 50;
         float masteryScale = 1f + TotalArtLevels * 0.012f + (IsAwakened ? 0.28f : 0f);
         float gateScale = IsGateOverdrive ? 1.22f : 1f;
         return Mathf.Max(10, Mathf.CeilToInt(baseDmg * masteryScale * gateScale));
@@ -324,9 +324,9 @@ public class MonkMartialArts : MonoBehaviour
             float side = Mathf.Abs(rel.x * (-direction.y) + rel.y * direction.x);
             if (side > halfWidth + foe.CrowdRadius) continue;
 
-            foe.TakeDamage(totalPunchDmg, 0, IsAwakened ? DamageVisualKind.Heavy : DamageVisualKind.Normal, -1);
+            int dealt = foe.TakeDamage(totalPunchDmg, 0, IsAwakened ? DamageVisualKind.Heavy : DamageVisualKind.Normal, -1);
             foe.ApplyKnockback(direction, IsAwakened ? 2.4f : 1.3f, 0.04f);
-            RecordDamage(ref fistDamage, totalPunchDmg);
+            RecordDamage(ref fistDamage, dealt);
             hitsLanded++;
 
             if (gate || IsAwakened)
@@ -362,10 +362,10 @@ public class MonkMartialArts : MonoBehaviour
             if (dist > radius + foe.CrowdRadius) continue;
             if (arc < 350f && dist > 0.35f && Vector2.Dot(rel / dist, dir) < cosHalf) continue;
 
-            foe.TakeDamage(dmg, 0, DamageVisualKind.Heavy, -1);
+            int dealt = foe.TakeDamage(dmg, 0, DamageVisualKind.Heavy, -1);
             Vector2 push = dist > 0.01f ? rel / dist : dir;
             foe.ApplyKnockback(push, IsAwakened ? 5.6f : 4.2f, 0.11f);
-            RecordDamage(ref kickDamage, dmg);
+            RecordDamage(ref kickDamage, dealt);
             hits++;
         }
 
@@ -434,9 +434,9 @@ public class MonkMartialArts : MonoBehaviour
                 float side = Mathf.Abs(rel.x * (-dir.y) + rel.y * dir.x);
                 if (side > width + foe.CrowdRadius) continue;
 
-                foe.TakeDamage(dmg, 0, DamageVisualKind.Heavy, -1);
+                int dealt = foe.TakeDamage(dmg, 0, DamageVisualKind.Heavy, -1);
                 foe.ApplyKnockback(dir, 6.5f, 0.16f);
-                RecordDamage(ref ultDamage, dmg);
+                RecordDamage(ref ultDamage, dealt);
             }
         }
         else
@@ -449,10 +449,10 @@ public class MonkMartialArts : MonoBehaviour
             {
                 var foe = buf[i];
                 if (foe == null || !foe.IsAlive) continue;
-                foe.TakeDamage(dmg, 0, DamageVisualKind.Heavy, -1);
+                int dealt = foe.TakeDamage(dmg, 0, DamageVisualKind.Heavy, -1);
                 Vector2 away = (Vector2)(foe.transform.position - transform.position);
                 foe.ApplyKnockback(away.sqrMagnitude > 0.001f ? away.normalized : Vector2.right, 4.8f, 0.12f);
-                RecordDamage(ref ultDamage, dmg);
+                RecordDamage(ref ultDamage, dealt);
             }
         }
     }

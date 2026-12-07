@@ -7,6 +7,7 @@ public class ClassWeaponVisual : MonoBehaviour
     [SerializeField] private SpriteRenderer bodyRenderer;
     private SpriteRenderer held;
     private SpriteRenderer transcendentAura;
+    private SpriteRenderer[] genesisOrbs;
     private SpriteRenderer silhouetteOutline;
     private SurvivorClassKind activeHeroKind;
     private int currentDir8 = 1; // 0=S, 1=SE, 2=E, 3=NE, 4=N, 5=NW, 6=W, 7=SW
@@ -129,18 +130,22 @@ public class ClassWeaponVisual : MonoBehaviour
         var w = attack.WeaponAt(attack.RepresentativeSlot);
         bool showFloating = w != null && (w.Evolved || activeHeroKind == SurvivorClassKind.Gunner);
         held.enabled = showFloating;
+        bool hasGenesis = attack.HasGenesisWeapon;
         if (transcendentAura != null)
         {
             bool hasTrans = attack.HasAnyTranscendent || attack.IsBasicMasteryAwakened;
             transcendentAura.enabled = hasTrans;
             if (hasTrans)
             {
-                float p = 0.5f + 0.5f * Mathf.Sin(Time.time * 4f);
-                transcendentAura.transform.Rotate(0f, 0f, 90f * Time.deltaTime);
-                transcendentAura.transform.localScale = Vector3.one * (1.42f + p * 0.14f);
-                transcendentAura.color = new Color(1f, 0.84f, 0.28f, 0.42f + p * 0.25f);
+                float p = 0.5f + 0.5f * Mathf.Sin(Time.time * (hasGenesis ? 3.2f : 4f));
+                transcendentAura.transform.Rotate(0f, 0f, (hasGenesis ? 55f : 90f) * Time.deltaTime);
+                transcendentAura.transform.localScale = Vector3.one * (hasGenesis ? 1.56f + p * 0.10f : 1.42f + p * 0.14f);
+                transcendentAura.color = hasGenesis
+                    ? new Color(1f, 0.95f, 0.76f, 0.34f + p * 0.16f)
+                    : new Color(1f, 0.84f, 0.28f, 0.42f + p * 0.25f);
             }
         }
+        UpdateGenesisOrbs(hasGenesis);
         if (!showFloating) { displayed = null; return; }
         var targetHeld = w.DisplaySprite;
         if (displayed != w || held.sprite != targetHeld)
@@ -158,17 +163,52 @@ public class ClassWeaponVisual : MonoBehaviour
             held.color = Color.white;
         else
             held.color = w.Definition.Tint;
-        if (transcendentAura != null)
+    }
+
+    private void UpdateGenesisOrbs(bool active)
+    {
+        if (!active)
         {
-            bool hasTrans = attack.HasAnyTranscendent || attack.IsBasicMasteryAwakened;
-            transcendentAura.enabled = hasTrans;
-            if (hasTrans)
+            if (genesisOrbs != null)
+                for (int i = 0; i < genesisOrbs.Length; i++)
+                    if (genesisOrbs[i] != null) genesisOrbs[i].enabled = false;
+            return;
+        }
+        if (genesisOrbs == null)
+        {
+            genesisOrbs = new SpriteRenderer[4];
+            SurvivorClassKind[] kinds = { SurvivorClassKind.Knight, SurvivorClassKind.Gunner, SurvivorClassKind.Archer, SurvivorClassKind.Mage };
+            Color[] tints =
             {
-                float p = 0.5f + 0.5f * Mathf.Sin(Time.time * 4f);
-                transcendentAura.transform.Rotate(0f, 0f, 90f * Time.deltaTime);
-                transcendentAura.transform.localScale = Vector3.one * (1.42f + p * 0.14f);
-                transcendentAura.color = new Color(1f, 0.84f, 0.28f, 0.42f + p * 0.25f);
+                new Color(1f, 0.92f, 0.52f, 0.80f),   // Knight: Radiant Gold
+                new Color(1f, 0.46f, 0.32f, 0.80f),   // Gunner: Crimson Ember
+                new Color(0.45f, 1f, 0.86f, 0.80f),   // Archer: Astral Emerald
+                new Color(0.84f, 0.54f, 1f, 0.80f),   // Mage: Arcane Violet
+            };
+            for (int i = 0; i < 4; i++)
+            {
+                var go = new GameObject("Genesis Orbit " + i);
+                go.transform.SetParent(transform, false);
+                var sr = go.AddComponent<SpriteRenderer>();
+                var def = WeaponDatabase.Get(kinds[i], 0);
+                sr.sprite = def != null ? def.Sprite : SurvivorSprites.Ring();
+                sr.color = tints[i];
+                sr.sortingOrder = 14;
+                go.transform.localScale = Vector3.one * 0.48f;
+                genesisOrbs[i] = sr;
             }
+        }
+        float baseAngle = Time.time * 1.05f;
+        float radius = 1.08f;
+        for (int i = 0; i < 4; i++)
+        {
+            var sr = genesisOrbs[i];
+            if (sr == null) continue;
+            sr.enabled = true;
+            float ang = baseAngle + i * (Mathf.PI * 0.5f);
+            float bob = Mathf.Sin(Time.time * 3.2f + i * 1.57f) * 0.06f;
+            sr.transform.localPosition = new Vector3(Mathf.Cos(ang) * radius, Mathf.Sin(ang) * radius + bob, 0f);
+            sr.transform.localRotation = Quaternion.Euler(0f, 0f, ang * Mathf.Rad2Deg - 45f);
         }
     }
     private static Vector2 GlovePoint(SurvivorClassKind kind)

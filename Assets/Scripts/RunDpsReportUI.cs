@@ -180,11 +180,13 @@ public static class RunDpsReportUI
             var w = attack.WeaponAt(i);
             if (w == null) continue;
             long dmg = attack.SlotDamage(i);
-            string tag = w.Transcendent ? "<color=#FFD27D>[초월]</color> "
+            string tag = w.IsGenesis ? "<color=#FFF0B2>[창세]</color> "
+                : w.Transcendent ? "<color=#FFD27D>[초월]</color> "
                 : w.BasicMastery ? "<color=#FFE878>[극의]</color> "
                 : w.Evolved ? "<color=#7FFFA0>[진화]</color> "
                 : "";
-            Color col = w.Transcendent ? new Color(1f, 0.78f, 0.28f, 0.95f)
+            Color col = w.IsGenesis ? new Color(1f, 0.94f, 0.64f, 0.98f)
+                : w.Transcendent ? new Color(1f, 0.78f, 0.28f, 0.95f)
                 : w.BasicMastery ? new Color(1f, 0.90f, 0.40f, 0.95f)
                 : w.Evolved ? new Color(0.36f, 0.90f, 0.62f, 0.95f)
                 : new Color(0.45f, 0.72f, 0.98f, 0.92f);

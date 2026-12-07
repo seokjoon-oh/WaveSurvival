@@ -95,6 +95,19 @@ public class ClassShotEffect : MonoBehaviour
         ShowHitSpark(position, color, 0.65f);
     }
 
+    // Crisp 4-element starburst cross + single thin platinum ring for Genesis Primordial Armament (non-cluttering).
+    public static void ShowGenesisCrossBurst(Vector3 position, float blastRadius)
+    {
+        float r = Mathf.Max(1.2f, blastRadius);
+        ShowExplosion(position, r, new Color(1f, 0.94f, 0.66f, 0.54f));
+        ShowSlashHit(position, new Color(1f, 0.88f, 0.42f, 0.78f), r * 0.62f);
+        Vector3 off = new Vector3(0.18f, 0.18f, 0f);
+        ShowHitSpark(position + new Vector3(r * 0.36f, 0f, 0f), new Color(1f, 0.38f, 0.24f, 0.80f), 0.55f);
+        ShowHitSpark(position + new Vector3(-r * 0.36f, 0f, 0f), new Color(0.38f, 0.96f, 0.88f, 0.80f), 0.55f);
+        ShowHitSpark(position + new Vector3(0f, r * 0.36f, 0f), new Color(0.84f, 0.48f, 1f, 0.80f), 0.55f);
+        ShowHitSpark(position - off + new Vector3(0f, -r * 0.36f, 0f), new Color(1f, 0.92f, 0.48f, 0.80f), 0.55f);
+    }
+
     // Weapon-specific muzzle flash / cast burst at the firing point.
     public static void ShowMuzzleFlash(Vector3 position, Vector2 direction, SurvivorClassKind kind, WeaponAttackType attackType)
     {

@@ -460,7 +460,7 @@ public class WaveSpawner : MonoBehaviour
 	private IEnumerator RunWave()
 	{
 		var gamble = player != null ? player.GetComponent<RiftGamble>() : null;
-        if (gamble != null) yield return gamble.RevealForWave(regionIndex * 100 + currentWave);
+        if (gamble != null) yield return gamble.RevealForWave(isEndlessMode ? 3000 + endlessWave : regionIndex * 100 + currentWave);
         if (IsFinished) yield break;
         if (!isEndlessMode && useTwoRegionCampaign && RiftPathChoice.ShouldOffer(currentWave))
         {
@@ -572,9 +572,9 @@ public class WaveSpawner : MonoBehaviour
                 spawnedInBurst++;
                 if (spawnedInBurst < burst && i + 1 < enemyCount && pattern[i + 1] != 'B' && pattern[i + 1] != 'M')
                 {
-                    i++;
                     aliveEnemies.RemoveAll(e => e == null || !e.IsAlive);
                     if (aliveEnemies.Count >= MaxConcurrentAlive) break;
+                    i++;
                 }
                 else break;
             }
@@ -609,6 +609,7 @@ public class WaveSpawner : MonoBehaviour
         isCombatActive = false;
         EnemyProjectile.ClearAllActive();
         BossHazardZone.ClearAll();
+        DeathNovaHazard.ClearAll();
         IcePatchZone.ClearAll();
         IciclePillarHazard.ClearAll();
         FrostWeatherFX.ClearBlizzard();
@@ -782,14 +783,17 @@ public class WaveSpawner : MonoBehaviour
             WaveTuning tuning = Tuning(Mathf.Clamp(currentWave - 1, 0, totalWaves - 1));
             float healthScale = kind == 'J' ? 1.8f : kind == 'U' ? 1.35f : kind == 'V' ? 1.1f : kind == 'D' ? 1.2f : kind == 'F' ? 1f : kind == 'H' ? 2f : kind == 'E' ? 4f : 1f;
             int baseHp = kind == 'B' ? CampaignBossHealth('B', regionIndex, finalBossHealth) : kind == 'M' ? CampaignBossHealth('M', regionIndex, finalBossHealth) : Mathf.CeilToInt(tuning.normalHealth * healthScale);
-            float endlessScale = isEndlessMode ? Mathf.Pow(2.0f, Mathf.Max(0, endlessWave - 1)) * 1.42f : 1f;
-            float r2LateBoost = (!isEndlessMode && regionIndex == 1)
-                ? ((currentWave >= 6 || kind == 'B') ? 1.25f : 1.15f)
-                : 1f;
-            float difficultyScale = (kind == 'B' ? (regionIndex == 0 ? 3.75f : regionIndex == 1 ? 8.33f : 16.9f)
-                : kind == 'M' ? (regionIndex == 0 ? 2.50f : regionIndex == 1 ? 7.21f : 11.8f)
-                : (regionIndex >= 2 ? 3.10f : regionIndex == 1 ? 2.65f : 1.65f)) * endlessScale * r2LateBoost;
-            int health = Mathf.CeilToInt(baseHp * difficultyScale * (!isEndlessMode ? RiftPathChoice.HealthScale : 1f));
+            double endlessScale = isEndlessMode ? System.Math.Pow(2.0, System.Math.Max(0, endlessWave - 1)) * 1.42 : 1.0;
+            double r2LateBoost = (!isEndlessMode && regionIndex == 1)
+                ? ((currentWave >= 6 || kind == 'B') ? 1.25 : 1.15)
+                : 1.0;
+            double difficultyScale = (kind == 'B' ? (regionIndex == 0 ? 3.75 : regionIndex == 1 ? 8.33 : 16.9)
+                : kind == 'M' ? (regionIndex == 0 ? 2.50 : regionIndex == 1 ? 7.21 : 11.8)
+                : (regionIndex >= 2 ? 3.10 : regionIndex == 1 ? 2.65 : 1.65)) * endlessScale * r2LateBoost;
+            double rawHealth = baseHp * difficultyScale * (!isEndlessMode ? RiftPathChoice.HealthScale : 1.0);
+            long health = rawHealth >= (double)(long.MaxValue / CombatNumbers.Scale)
+                ? (long.MaxValue / CombatNumbers.Scale)
+                : System.Math.Max(1L, (long)System.Math.Ceiling(rawHealth));
             int reward = kind == 'B' ? 30 : kind == 'M' ? 18 : kind == 'E' ? 8 : kind == 'H' ? 3 : (kind == 'D' || kind == 'U' || kind == 'J') ? 3 : (kind == 'F' || kind == 'V') ? 2 : 1;
             float speedScale = (kind == 'B' ? 1f : tuning.speedMultiplier) * (!isEndlessMode ? RiftPathChoice.SpeedScale : 1f);
             if (useTwoRegionCampaign)

@@ -67,9 +67,13 @@ public class EnemyChase : MonoBehaviour
 
     // Called once immediately after Instantiate; prefab assets remain unchanged.
     public void ApplyWaveStats(int health, float speedMultiplier, int reward)
+        => ApplyWaveStats((long)health, speedMultiplier, reward);
+
+    public void ApplyWaveStats(long health, float speedMultiplier, int reward)
     {
-        maxHealth = Mathf.Max(1, health);
-        runtimeMaxHealth = CombatNumbers.FromLegacy(maxHealth);
+        long clamped = health < 1L ? 1L : health;
+        maxHealth = (int)System.Math.Min(int.MaxValue, clamped);
+        runtimeMaxHealth = CombatNumbers.FromLegacyLong(clamped);
         currentHealth = runtimeMaxHealth;
         moveSpeed *= Mathf.Max(0.1f, speedMultiplier);
         experienceReward = Mathf.Max(1, reward);
@@ -80,17 +84,17 @@ public class EnemyChase : MonoBehaviour
     private PlayerHealth playerHealth;
     private PlayerWallet playerWallet;
 
-    private int currentHealth;
-    private int runtimeMaxHealth;
+    private long currentHealth;
+    private long runtimeMaxHealth;
     private bool isDead;
     public bool IsAlive => !isDead;
     public bool IsStealthUntargetable { get; set; }
     public bool IsStealthExposed { get; set; }
-    public int CurrentHealth => Mathf.Max(0, currentHealth);
-    public int MaxHealth => Mathf.Max(1, runtimeMaxHealth);
+    public long CurrentHealth => currentHealth > 0L ? currentHealth : 0L;
+    public long MaxHealth => runtimeMaxHealth > 1L ? runtimeMaxHealth : 1L;
 
-    public float HealthRatio => runtimeMaxHealth > 0
-        ? Mathf.Clamp01((float)currentHealth / runtimeMaxHealth)
+    public float HealthRatio => runtimeMaxHealth > 0L
+        ? Mathf.Clamp01((float)((double)currentHealth / runtimeMaxHealth))
         : 0f;
     internal static readonly System.Collections.Generic.List<EnemyChase> Live = new System.Collections.Generic.List<EnemyChase>();
     void OnEnable() { if (!Live.Contains(this)) Live.Add(this); BossHealthHUD.Register(this); }
@@ -206,18 +210,18 @@ public class EnemyChase : MonoBehaviour
         }
     }
 
-    public void TakeDamage(int damage, int criticalTier = 0, DamageVisualKind visual = DamageVisualKind.Normal, int weaponSlot = -1)
+    public int TakeDamage(int damage, int criticalTier = 0, DamageVisualKind visual = DamageVisualKind.Normal, int weaponSlot = -1)
     {
-        if (isDead || currentHealth <= 0 || damage <= 0) return;
-        if (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked) return;
+        if (isDead || currentHealth <= 0L || damage <= 0) return 0;
+        if (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked) return 0;
 
         if (RiftRelicSystem.Has(RiftRelicKind.WarBanner) && (IsBoss || EncounterRole == 'E'))
             damage = Mathf.CeilToInt(damage * 1.25f);
         damage = PassiveWeaponSystem.ModifyIncomingDamage(this, damage);
         damage = ElementalResonance.ModifyIncomingDamage(this, damage);
-        if (IsStealthUntargetable) return;
+        if (IsStealthUntargetable) return 0;
         if (IsStealthExposed) damage = Mathf.CeilToInt(damage * 1.25f);
-        int dealt = Mathf.Min(currentHealth, damage);
+        int dealt = (int)System.Math.Min(currentHealth, (long)damage);
         GateFeedback.Hit(transform.position, dealt, visual);
         CombatFeedbackFX.PlayHitSfx(visual == DamageVisualKind.Heavy);
         if (weaponSlot >= 0) DamageAttributed?.Invoke(weaponSlot, dealt);
@@ -225,7 +229,7 @@ public class EnemyChase : MonoBehaviour
         hitSquashUntil = Time.time + 0.11f;
         if (body && flash) { body.sharedMaterial = flash; flashUntil = Time.time + .075f; }
 
-        if (currentHealth <= 0)
+        if (currentHealth <= 0L)
         {
             Die();
         }
@@ -233,6 +237,7 @@ public class EnemyChase : MonoBehaviour
         {
             ElementalResonance.OnWeaponHit(this, weaponSlot, dealt);
         }
+        return dealt;
     }
 
     private void Die()

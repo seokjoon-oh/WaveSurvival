@@ -107,7 +107,7 @@ public sealed class RiftRelicSystem : MonoBehaviour
         if (Has(RiftRelicKind.CorpseBomb) && Random.value < 0.18f)
         {
             Vector3 pos = foe.transform.position;
-            int blastDmg = Mathf.Max(200, Mathf.CeilToInt(foe.MaxHealth * 0.35f));
+            int blastDmg = (int)System.Math.Min(int.MaxValue, System.Math.Max(200L, (long)(foe.MaxHealth * 0.35d)));
             ClassShotEffect.ShowExplosion(pos, 2.4f, new Color(1f, 0.48f, 0.14f, 0.90f));
             EnemySpatialGrid.QueryCircle(pos, 2.4f, scratch);
             for (int i = 0; i < scratch.Count; i++)
