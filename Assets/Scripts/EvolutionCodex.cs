@@ -210,6 +210,13 @@ public static class EvolutionCodex
     private static Sprite GenesisEmblemSprite()
     {
         if (genesisEmblemSprite != null) return genesisEmblemSprite;
+        var texRes = Resources.Load<Texture2D>("GenesisRelicWeapon");
+        if (texRes != null)
+        {
+            texRes.filterMode = FilterMode.Point;
+            genesisEmblemSprite = Sprite.Create(texRes, new Rect(0, 0, texRes.width, texRes.height), Vector2.one * 0.5f, texRes.width * 0.5f);
+            return genesisEmblemSprite;
+        }
         const int sz = 64;
         var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
         var px = new Color32[sz * sz];
@@ -306,32 +313,32 @@ public static class EvolutionCodex
         {
             case "운석 포격": return "초고위력 대형 운석 · 폭발 +0.9 · 보스 +15%";
             case "역병 뇌전": return "중독·연쇄 번개 연계 방전 (단독 공명 불가)";
-            case "영혼 수확자": return "360° 회전 낫 · 처치 시 체력 회복";
+            case "영혼 수확자": return "360° 회전 낫 · 처치 회복(10초 쿨)";
             case "폭풍 연발": return "발사체 +2 초고속 관통 연사";
-            case "천공 관통포": return "초고위력 저격 관통 +3 · 보스 +18%";
+            case "천공 관통포": return "고속 저격 관통 +7 · 보스 +32%";
             case "화염 대검": return "초중량 화염 일격 · 매 타격 화염 대폭발";
             case "폭풍 산탄포": return "발사체 +3 · 강한 밀치기 산탄";
             case "성좌 레일건": return "초고위력 관통 +3 · 폭발 +0.75 · 보스 +18%";
             case "빙결 화염포": return "관통·폭발 +0.75 · 밀치기 (단독 공명 불가)";
-            case "광전사의 도끼": return "공속 대폭 증가 · 360° 회전 · 처치 회복";
+            case "광전사의 도끼": return "공속 대폭 증가 · 360° 회전 · 처치 회복(10초 쿨)";
             case "쌍권총 난사": return "발사체 +2 · 초고속 탄막 난사";
-            case "성광의 활": return "관통 +2 · 마력 폭발 · 보스 +15% · 처치 회복";
+            case "성광의 활": return "관통 +2 · 마력 폭발 · 보스 +15% · 처치 회복(8초 쿨)";
             case "비전 폭풍봉": return "발사체 +2 · 초고속 마력 폭발 연사";
             case "기사의 성검": return "초중량 성검 일격 · 사거리 ×1.3 · 황금 대폭발";
             case "뇌전 산탄포": return "발사체 +2 · 적중 시 연쇄 번개 방전";
-            case "빙결 사신낫": return "360° 서리 낫 · 강한 밀치기 · 처치 회복";
+            case "빙결 사신낫": return "360° 서리 낫 · 강한 밀치기 · 처치 회복(10초 쿨)";
             case "공허 저격포": return "초고위력 저격 관통 +4 · 폭발 +0.85 · 보스 +20%";
             case "용암 전투도끼": return "초중량 360° 도끼 일격 · 매 타격 용암 폭발";
-            case "독침 세검": return "초고속 360° 찌르기 · 맹독 확산 · 처치 회복";
+            case "독침 세검": return "초고속 360° 찌르기 · 맹독 확산 · 처치 회복(10초 쿨)";
             case "비전 발도검": return "사거리 ×1.35 · 초고속 마력 검기 폭발 베기";
             case "뇌전 쌍발총": return "[번개] 초고속 2연사 · 명중 시 연쇄 번개 전이";
             case "서리 유탄포": return "[빙결] 고관통 장거리 포격 · 착탄 시 서리 광역 폭발";
             case "맹독 폭우궁": return "[독] 부채꼴 다중 화살 난사 · 명중 대상 중독 도트";
-            case "마검 아케인": return "[공허] 빠른 공속 · 관통 공허 폭발 · 처치 시 확률 회복";
+            case "마검 아케인": return "[공허] 빠른 공속 · 관통 공허 폭발 · 처치 회복(8초 쿨)";
             case "종말의 화력포": return "[초월] +4발 로켓 탄막 · 대형 화염 폭발 · 보스 +40%";
             case "별빛 신기전": return "[초월] +4발 관통 별빛 화살 · 서리 폭발 · 보스 +45%";
             case "공허의 대현자": return "[초월] 초대형 성좌 폭발 + 연쇄 번개 · 보스 +40%";
-            case "파멸의 성검": return "[초월] 360° 초광역 검기 + 4방향 폭발 + 처치 회복";
+            case "파멸의 성검": return "[초월] 360° 초광역 검기 + 4방향 폭발 + 회복(10초 쿨)";
             case "창세의 원초병기": return "[창세] 4직업 교대 공명 · 4타 창세공명 · 보스 +75%";
             default: return "피해 +600 · 공속 대폭 상승 · 크기 +35%p";
         }

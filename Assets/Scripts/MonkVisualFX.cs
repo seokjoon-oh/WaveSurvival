@@ -55,6 +55,13 @@ public static class MonkVisualFX
     private static Sprite GetCrescentSlash()
     {
         if (crescentSlash != null) return crescentSlash;
+        var res = Resources.Load<Texture2D>("MonkKickRing");
+        if (res != null)
+        {
+            res.filterMode = FilterMode.Point;
+            crescentSlash = Sprite.Create(res, new Rect(0, 0, res.width, res.height), new Vector2(0.5f, 0.5f), res.width * 0.5f);
+            return crescentSlash;
+        }
         const int sz = 128;
         var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
         var px = new Color32[sz * sz];
@@ -89,6 +96,13 @@ public static class MonkVisualFX
     private static Sprite GetPunchCone()
     {
         if (punchCone != null) return punchCone;
+        var res = Resources.Load<Texture2D>("MonkFistStrike");
+        if (res != null)
+        {
+            res.filterMode = FilterMode.Point;
+            punchCone = Sprite.Create(res, new Rect(0, 0, res.width, res.height), new Vector2(0.55f, 0.5f), res.height * 0.58f);
+            return punchCone;
+        }
         const int w = 64, h = 64;
         var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
         var px = new Color32[w * h];
@@ -114,6 +128,13 @@ public static class MonkVisualFX
     private static Sprite GetChiCrescent()
     {
         if (chiCrescent != null) return chiCrescent;
+        var res = Resources.Load<Texture2D>("MonkRiftPalm");
+        if (res != null)
+        {
+            res.filterMode = FilterMode.Point;
+            chiCrescent = Sprite.Create(res, new Rect(0, 0, res.width, res.height), new Vector2(0.5f, 0.5f), res.height * 0.58f);
+            return chiCrescent;
+        }
         const int sz = 64;
         var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
         var px = new Color32[sz * sz];
@@ -203,17 +224,15 @@ public static class MonkVisualFX
         float spread = strikeIdx == 0 ? 0f : (strikeIdx % 2 == 1 ? 11f : -11f);
         Vector2 sDir = (Vector2)(Quaternion.Euler(0f, 0f, spread) * (Vector3)dir);
 
-        Color outer = awakened ? new Color(1f, 0.86f, 0.22f, 0.92f)
-            : gateActive ? new Color(1f, 0.68f, 0.18f, 0.90f)
-            : new Color(0.96f, 0.56f, 0.18f, 0.88f);
-        Color core = awakened ? new Color(1f, 1f, 0.92f, 0.98f) : new Color(1f, 0.94f, 0.74f, 0.94f);
+        Color fistCol = awakened ? new Color(1f, 0.98f, 0.86f, 0.96f)
+            : gateActive ? new Color(1f, 0.94f, 0.84f, 0.94f)
+            : new Color(1f, 0.92f, 0.84f, 0.90f);
 
         Vector3 start = origin + (Vector3)(sDir * 0.45f);
-        Vector3 end = origin + (Vector3)(sDir * Mathf.Clamp(reach * 0.82f, 1.1f, 3.2f));
-        float scale = awakened ? 1.18f : gateActive ? 1.02f : 0.86f;
+        Vector3 end = origin + (Vector3)(sDir * Mathf.Clamp(reach * 0.84f, 1.15f, 3.3f));
+        float scale = awakened ? 1.38f : gateActive ? 1.20f : 1.04f;
 
-        SpawnDashCone(start, end, ang + spread, scale, outer, 0.11f, 17);
-        SpawnDashCone(start + (Vector3)(sDir * 0.12f), end, ang + spread, scale * 0.58f, core, 0.08f, 18);
+        SpawnDashCone(start, end, ang + spread, scale, fistCol, 0.13f, 18);
 
         if (strikeIdx == 0)
             ClassShotEffect.ShowHitSpark(end, awakened ? new Color(1f, 0.94f, 0.48f) : new Color(1f, 0.76f, 0.26f), awakened ? 0.56f : 0.40f);
@@ -221,9 +240,9 @@ public static class MonkVisualFX
 
     public static void ShowWhirlwindKick(Vector3 center, Vector2 dir, float radius, float arcDeg, bool awakened, bool gateActive)
     {
-        Color col = awakened ? new Color(1f, 0.90f, 0.32f, 0.92f)
-            : gateActive ? new Color(1f, 0.66f, 0.20f, 0.90f)
-            : new Color(0.96f, 0.58f, 0.20f, 0.88f);
+        Color col = awakened ? new Color(1f, 0.98f, 0.86f, 0.96f)
+            : gateActive ? new Color(1f, 0.94f, 0.84f, 0.92f)
+            : new Color(1f, 0.92f, 0.84f, 0.88f);
 
         float startAng = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg - arcDeg * 0.45f;
         var go = new GameObject("MonkSpinSlashFX");

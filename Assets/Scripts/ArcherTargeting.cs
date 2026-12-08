@@ -25,13 +25,21 @@ public static class ArcherTargeting
             bool scatter = weapon.Choice == 1 && !weapon.Transcendent;
             return scatter ? FanOffset(index, count, 11f, 42f) : FanOffset(index, count, 7.5f, 26f);
         }
+        if (weapon.IsGenesis)
+            return FanOffset(index, count, 8.5f, 30f);
         if (weapon.Kind == SurvivorClassKind.Gunner)
         {
             // Gunner compressed cone (within 110~120 deg max) so extra projectiles pack densely forward
             bool shotgun = weapon.Choice == 1 && !weapon.Transcendent;
             return shotgun ? FanOffset(index, count, 13f, 55f) : FanOffset(index, count, 9.5f, 38f);
         }
-        return FanOffset(index, count, 16f, 80f);
+        if (weapon.Kind == SurvivorClassKind.Mage)
+        {
+            // Phase 180: Tight forward grouping for Mage so multi-shot salvos actually hit bosses instead of spraying 160 deg wide.
+            bool focused = weapon.Choice == 2 || weapon.Transcendent || (weapon.Evolved && (weapon.EvolutionName == "성좌 레일건" || weapon.EvolutionName == "비전 폭풍봉" || weapon.EvolutionName == "마검 아케인"));
+            return focused ? FanOffset(index, count, 7.5f, 28f) : FanOffset(index, count, 9.5f, 36f);
+        }
+        return FanOffset(index, count, 12f, 48f);
     }
 
     public static Vector2 Choose(Vector2 origin, List<EnemyChase> nearestFirst, EquippedWeapon weapon)

@@ -49,7 +49,6 @@ public static class AchievementSystem
         new AchievementInfo("level_50", "레벨의 정점", "한 판에서 플레이어 Lv.50 달성 (초월 궁극기 해금)", 14),
         new AchievementInfo("trial_clear", "돌발 시련 돌파", "돌발 미니 이벤트 첫 성공", 15),
         new AchievementInfo("gamble_jackpot", "운명의 도박사", "균열의 도박에서 '대성공(10%)' 당첨", 16),
-        new AchievementInfo("basic_mastery", "초심의 극의", "진화·초월 없이 기본 무기 4종 Lv.10 히든 각성 달성", 17),
         new AchievementInfo("genesis_weapon", "창세의 계승자", "진화 없이 4직업 시작 무기 Lv.12로 '창세의 원초병기' 각성", 3),
         new AchievementInfo("no_hit_boss", "무결점 사냥꾼", "단 한 번도 피격되지 않고 보스 웨이브 클리어", 18),
         new AchievementInfo("codex_all", "도감의 완성자", "통합 도감 47종(진화 24 · 초월 4 · 패시브 10 · 유물 9) 모두 완성", 19),

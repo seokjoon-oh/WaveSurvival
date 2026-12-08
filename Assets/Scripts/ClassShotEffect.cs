@@ -17,6 +17,7 @@ public class ClassShotEffect : MonoBehaviour
     private Vector3 driftVelocity;
     private static Sprite squareSprite;
     private static Sprite softCloudSprite;
+    private static Sprite genesisCrestSprite;
 
     private static Sprite Square
     {
@@ -96,16 +97,42 @@ public class ClassShotEffect : MonoBehaviour
     }
 
     // Crisp 4-element starburst cross + single thin platinum ring for Genesis Primordial Armament (non-cluttering).
+    private static Sprite GenesisCrest
+    {
+        get
+        {
+            if (genesisCrestSprite != null) return genesisCrestSprite;
+            var tex = Resources.Load<Texture2D>("GenesisNovaCrest");
+            if (tex != null)
+            {
+                tex.filterMode = FilterMode.Bilinear;
+                genesisCrestSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), Vector2.one * 0.5f, tex.width * 0.5f);
+            }
+            return genesisCrestSprite;
+        }
+    }
+
     public static void ShowGenesisCrossBurst(Vector3 position, float blastRadius)
     {
-        float r = Mathf.Max(1.2f, blastRadius);
-        ShowExplosion(position, r, new Color(1f, 0.94f, 0.66f, 0.54f));
-        ShowSlashHit(position, new Color(1f, 0.88f, 0.42f, 0.78f), r * 0.62f);
-        Vector3 off = new Vector3(0.18f, 0.18f, 0f);
-        ShowHitSpark(position + new Vector3(r * 0.36f, 0f, 0f), new Color(1f, 0.38f, 0.24f, 0.80f), 0.55f);
-        ShowHitSpark(position + new Vector3(-r * 0.36f, 0f, 0f), new Color(0.38f, 0.96f, 0.88f, 0.80f), 0.55f);
-        ShowHitSpark(position + new Vector3(0f, r * 0.36f, 0f), new Color(0.84f, 0.48f, 1f, 0.80f), 0.55f);
-        ShowHitSpark(position - off + new Vector3(0f, -r * 0.36f, 0f), new Color(1f, 0.92f, 0.48f, 0.80f), 0.55f);
+        float r = Mathf.Max(1.4f, blastRadius);
+        var crest = GenesisCrest;
+        if (crest != null)
+        {
+            var effect = Rent(position);
+            effect.style = EffectStyle.Ring;
+            effect.ring.sprite = crest;
+            effect.ring.sortingOrder = 21;
+            effect.radius = r * 1.15f;
+            effect.duration = 0.42f;
+            effect.baseColor = new Color(1f, 1f, 1f, 0.92f * Mathf.Max(0.35f, CombatFeedbackFX.EffectAlpha));
+            effect.transform.rotation = Quaternion.Euler(0f, 0f, Random.Range(-18f, 18f));
+            effect.ApplyFrame();
+        }
+        else
+        {
+            ShowExplosion(position, r, new Color(0.62f, 0.94f, 1f, 0.58f));
+        }
+        ShowSlashHit(position, new Color(0.76f, 0.96f, 1f, 0.72f), r * 0.54f);
     }
 
     // Weapon-specific muzzle flash / cast burst at the firing point.

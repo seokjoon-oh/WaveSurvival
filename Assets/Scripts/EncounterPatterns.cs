@@ -108,7 +108,7 @@ public static class EncounterPatterns
                 case 1: return Kind.FrostRake;
                 case 2: return Kind.BlizzardMirage;
                 case 3: return Kind.FrostRing;
-                case 4: return Kind.FrostRake;
+                case 4: return Kind.FrostLeap;
                 default: return Kind.AbsoluteZero;
             }
         }

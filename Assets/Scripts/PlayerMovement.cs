@@ -11,7 +11,16 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField] private WorldBounds2D worldBounds;
     private PlayerFacing facing;
     public float BaseMoveSpeed => moveSpeed * RiftGamble.MoveScale;
-    public float MoveSpeed => BaseMoveSpeed * FieldPowerupState.MoveSpeedScale * PlayerFrostStatus.MoveSpeedScale * IcePatchZone.MoveSpeedScale * EndlessHazardDirector.PlayerMoveSpeedScale * (MonkMartialArts.Active != null ? MonkMartialArts.Active.MoveSpeedScale : 1f);
+        public float MoveSpeed
+    {
+        get
+        {
+            float frost = PlayerFrostStatus.MoveSpeedScale;
+            if (frost <= 0.001f) return 0f; // 4-stack Freeze still roots player cleanly
+            float slowMult = Mathf.Max(0.55f, frost * IcePatchZone.MoveSpeedScale * EndlessHazardDirector.PlayerMoveSpeedScale);
+            return BaseMoveSpeed * FieldPowerupState.MoveSpeedScale * slowMult * (MonkMartialArts.Active != null ? MonkMartialArts.Active.MoveSpeedScale : 1f);
+        }
+    }
 
     public void SetStartingMoveSpeed(float value)
     {

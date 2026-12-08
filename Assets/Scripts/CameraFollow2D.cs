@@ -13,6 +13,10 @@ public class CameraFollow2D : MonoBehaviour
     private Vector3 velocity;
     private float depth;
     private const string ShakePrefKey = "WaveSurvival.ScreenShake";
+    private const string ZoomPrefKey = "WaveSurvival.CameraZoomStep";
+    private static readonly float[] ZoomOrthoMults = { 1.00f, 1.18f, 1.32f, 0.87f };
+    private static readonly string[] ZoomLabels = { "100% (기본)", "85% (넓은 시야)", "75% (초광역)", "115% (확대)" };
+    private float baseOrthoSize;
     private float shakeRemaining, shakeDuration, shakeMagnitude, nextShakeAt;
     private int lastScreenW, lastScreenH;
 
@@ -20,6 +24,36 @@ public class CameraFollow2D : MonoBehaviour
     {
         get => PlayerPrefs.GetInt(ShakePrefKey, 1) != 0;
         set { PlayerPrefs.SetInt(ShakePrefKey, value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+
+    public static int ZoomStep
+    {
+        get => Mathf.Clamp(PlayerPrefs.GetInt(ZoomPrefKey, 0), 0, ZoomOrthoMults.Length - 1);
+        set
+        {
+            int v = Mathf.Clamp(value, 0, ZoomOrthoMults.Length - 1);
+            PlayerPrefs.SetInt(ZoomPrefKey, v);
+            PlayerPrefs.Save();
+            if (Active != null) Active.ApplyZoom();
+        }
+    }
+
+    public static string ZoomLabel => ZoomLabels[ZoomStep];
+
+    public void ApplyZoom()
+    {
+        if (view == null || !view.orthographic || baseOrthoSize <= 0.1f) return;
+        float desired = baseOrthoSize * ZoomOrthoMults[ZoomStep];
+        if (clampToWorld && worldBounds != null)
+        {
+            Vector2 s = worldBounds.Size;
+            float maxHalfH = s.y * 0.49f;
+            float aspect = Mathf.Max(0.25f, view.aspect);
+            float maxHalfHByW = (s.x * 0.49f) / aspect;
+            desired = Mathf.Min(desired, Mathf.Max(2.5f, Mathf.Min(maxHalfH, maxHalfHByW)));
+        }
+        view.orthographicSize = desired;
+        if (target != null) transform.position = Destination();
     }
 
     public static void Shake(float duration, float magnitude)
@@ -51,6 +85,8 @@ public class CameraFollow2D : MonoBehaviour
             enabled = false;
             return;
         }
+        baseOrthoSize = view.orthographicSize;
+        ApplyZoom();
         transform.position = Destination();
     }
 
@@ -71,6 +107,7 @@ public class CameraFollow2D : MonoBehaviour
             lastScreenW = Screen.width;
             lastScreenH = Screen.height;
             velocity = Vector3.zero;
+            ApplyZoom();
             transform.position = Destination();
         }
         if (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked)

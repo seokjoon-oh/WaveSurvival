@@ -35,8 +35,8 @@ public class SurvivorClassDefinition
     };
     public static SurvivorClassDefinition MageDefaults() => new SurvivorClassDefinition
     {
-        maxHealth = 3, moveSpeed = 4.75f, damage = 3,
-        attackInterval = 0.85f, attackRange = 7f, projectileSpeed = 8f
+        maxHealth = 3, moveSpeed = 5.15f, damage = 3,
+        attackInterval = 0.85f, attackRange = 7f, projectileSpeed = 9.5f
     };
 
     public static SurvivorClassDefinition KnightDefaults() => new SurvivorClassDefinition

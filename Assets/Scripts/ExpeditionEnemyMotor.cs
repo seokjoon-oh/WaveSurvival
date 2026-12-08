@@ -174,7 +174,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
     private PlayerHealth hero;
     private char role;
     private int region, cycle, remaining, chainIndex;
-    private float clock, warning, dashDuration, routeAt, contactTimer, backstepCooldown;
+    private float clock, warning, dashDuration, routeAt, contactTimer, backstepCooldown, noBackstepUntil;
     private bool dashHit, dashTrackingActive;
     private int summonPhaseTriggered;
     private Vector2 origin, aim, destination, waypoint;
@@ -191,14 +191,15 @@ public class ExpeditionEnemyMotor : MonoBehaviour
     public bool IsWinding => state != State.Pursue;
     public bool CanReceiveCrowdPush => state == State.Pursue || state == State.Recover;
     private bool Boss => role == 'B' || role == 'M';
+    private static int EndlessWaveNum => (WaveSpawner.Active != null && WaveSpawner.Active.IsEndlessMode) ? WaveSpawner.Active.EndlessWave : 0;
     private int HeavyDamage => Boss
-        ? (WaveSpawner.Active != null && WaveSpawner.Active.IsEndlessMode
-            ? (WaveSpawner.Active.EndlessWave >= 5 ? 4 : WaveSpawner.Active.EndlessWave >= 3 ? 3 : 2)
-            : 2)
-        : (region >= 1 && (role == 'H' || role == 'J' || role == 'E') ? 2 : 1);
+        ? (EndlessWaveNum >= 8 ? 5 : EndlessWaveNum >= 5 ? 4 : EndlessWaveNum >= 3 ? 3 : 2)
+        : (EndlessWaveNum >= 6 ? 3 : (EndlessWaveNum >= 3 || (region >= 1 && (role == 'H' || role == 'J' || role == 'E'))) ? 2 : 1);
     private bool Phase3 => role == 'B' && region >= 1 && enemy.HealthRatio <= 0.30f;
     private bool Enraged => Boss && enemy.HealthRatio <= (role == 'B' && region >= 1 ? 0.60f : 0.50f);
-    private int ProjectileDamage => Boss && region >= 1 ? 2 : 1;
+    private int ProjectileDamage => Boss
+        ? (EndlessWaveNum >= 6 ? 4 : EndlessWaveNum >= 3 ? 3 : region >= 1 ? 2 : 1)
+        : (EndlessWaveNum >= 5 ? 2 : 1);
     private Vector2 Pos => transform.position;
 
     public void Configure(char value, int stage = 0)
@@ -425,27 +426,28 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         }
 
         Vector2 delta = (Vector2)hero.transform.position - Pos; float distance = delta.magnitude;
-        // Crafty Boss AI ("얍삽한 보스"): if player hugs the boss closely, backstep away while dropping scatter shots & a trap!
-        if (Boss && backstepCooldown <= 0f && distance < 3.1f)
+        // Phase 180: Fair boss backstep — disabled during 2.2s melee punish window after big attacks, readable 4-way cross shots + clearer nova tell.
+        if (Boss && backstepCooldown <= 0f && Time.time >= noBackstepUntil && distance < 2.9f)
         {
             Vector2 away = delta.sqrMagnitude > 0.001f ? -delta.normalized : Vector2.left;
             float sideAngle = (Random.value < 0.5f ? 1f : -1f) * Random.Range(20f, 48f);
             Vector2 evadeDir = Quaternion.Euler(0, 0, sideAngle) * (Vector3)away;
-            Vector2 retreatSpot = StraightMove(Pos, Pos + evadeDir * 4.6f);
+            Vector2 retreatSpot = StraightMove(Pos, Pos + evadeDir * 4.4f);
             if (Vector2.Distance(Pos, retreatSpot) >= 1.8f)
             {
-                backstepCooldown = Enraged ? 4.0f : 5.6f;
+                backstepCooldown = Enraged ? 5.2f : 6.8f;
                 origin = Pos; destination = retreatSpot;
-                dashDuration = 0.26f; clock = dashDuration; state = State.Backstep;
-                // Leave 6 randomized scatter shots + a delayed blast behind to punish greedy melee/overlap.
-                for (int k = 0; k < 6; k++)
+                dashDuration = 0.28f; clock = dashDuration; state = State.Backstep;
+                float baseDeg = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg + 45f;
+                float shotSpd = Boss && region >= 1 ? (Phase3 ? 8.2f : 7.0f) : 5.2f;
+                for (int k = 0; k < 4; k++)
                 {
-                    float randDeg = Random.Range(0f, 360f);
-                    Vector2 rDir = new Vector2(Mathf.Cos(randDeg * Mathf.Deg2Rad), Mathf.Sin(randDeg * Mathf.Deg2Rad));
-                    EnemyProjectile.Fire(origin, rDir, hero, Boss && region >= 1 ? Random.Range(Phase3 ? 7.2f : 6.2f, Phase3 ? 10.0f : 9.0f) : Random.Range(4.0f, 6.2f), ProjectileDamage);
+                    float deg = baseDeg + k * 90f;
+                    Vector2 rDir = new Vector2(Mathf.Cos(deg * Mathf.Deg2Rad), Mathf.Sin(deg * Mathf.Deg2Rad));
+                    EnemyProjectile.Fire(origin, rDir, hero, shotSpd, ProjectileDamage);
                 }
-                ClassShotEffect.ShowExplosion(origin, 1.6f, new Color(0.85f, 0.25f, 1f, 0.85f));
-                DeathNovaHazard.Spawn(origin, 1.75f, 0.72f, hero);
+                ClassShotEffect.ShowExplosion(origin, 1.45f, new Color(0.85f, 0.25f, 1f, 0.72f));
+                DeathNovaHazard.Spawn(origin, 1.70f, 0.90f, hero);
                 return;
             }
         }
@@ -510,20 +512,37 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         attacking.Add(this); return true;
     }
 
+    private Vector2 ClampToArena(Vector2 p)
+    {
+        var arena = ArenaFloorVisual.Active;
+        if (arena == null) return p;
+        float pad = Mathf.Max(0.45f, enemy.CrowdRadius);
+        return new Vector2(
+            Mathf.Clamp(p.x, arena.WalkMin.x + pad, arena.WalkMax.x - pad),
+            Mathf.Clamp(p.y, arena.WalkMin.y + pad, arena.WalkMax.y - pad));
+    }
+
     private void MoveToward(Vector2 target)
     {
+        float bossMult = Boss ? (Phase3 ? 1.42f : Enraged ? 1.30f : 1.15f) : 1f;
+        if (Boss)
+        {
+            Vector2 next = ClampToArena(Vector2.MoveTowards(Pos, target, enemy.MoveSpeed * bossMult * Time.deltaTime));
+            transform.position = new Vector3(next.x, next.y, transform.position.z);
+            return;
+        }
         if (Time.time >= routeAt || (waypoint - Pos).sqrMagnitude < 0.0625f)
         {
             waypoint = TerrainCollision.NextWaypoint(Pos, target, enemy.CrowdRadius);
             routeAt = Time.time + .35f;
         }
-        float bossMult = Boss ? (Phase3 ? 1.42f : Enraged ? 1.30f : 1.15f) : 1f;
         Vector2 step = Vector2.MoveTowards(Pos, waypoint, enemy.MoveSpeed * bossMult * Time.deltaTime);
         transform.position = TerrainCollision.Move(transform.position, new Vector3(step.x, step.y, transform.position.z), enemy.CrowdRadius);
     }
 
     private Vector2 StraightMove(Vector2 from, Vector2 to)
     {
+        if (Boss) return ClampToArena(to);
         int count = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(from, to) / .1f)); Vector2 safe = from;
         for (int i = 1; i <= count; i++)
         {
@@ -541,6 +560,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         aim = ((Vector2)hero.transform.position - origin).normalized; if (aim.sqrMagnitude < .01f) aim = Vector2.right;
         warning = EncounterPatterns.Warning(role, region, pattern) * (region < 3 ? RiftPathChoice.WarningScale : 1f);
         if (Phase3) warning *= 0.80f; else if (Boss && Enraged) warning *= 0.88f;
+        if (EndlessWaveNum > 0) warning *= Mathf.Max(0.78f, 1f - 0.025f * EndlessWaveNum);
         if (!Boss && pattern == EncounterPatterns.Kind.Slash && Vector2.Distance(origin, hero.transform.position) < 1.15f)
             warning = 0.45f;
         clock = warning;
@@ -629,7 +649,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
             for (int i = 0; i < angles.Length; i++)
             {
                 Vector2 dir = Ray(angles[i]);
-                Vector2 end = StraightMove(origin, origin + dir * len);
+                Vector2 end = origin + dir * len;
                 beamEnds.Add(end);
                 tells.Add(CombatTelegraph.WarningCapsule(origin, end, dashWidth, new Color(1f, .16f, .42f)));
             }
@@ -678,6 +698,7 @@ public class ExpeditionEnemyMotor : MonoBehaviour
                 blizzardStealthUntil = Time.time + 4.5f;
                 blizzardRevealTimer = 0f;
                 FrostWeatherFX.TriggerBlizzard(4.5f);
+                ExpeditionHUD.ShowAlert("눈보라 은신! 보스 근처로 접근해 발각하세요", 2.4f, new Color(0.55f, 0.92f, 1f, 1f));
                 ExpeditionHUD.ShowAlert("눈보라 은신! 보스에게 가까이 붙어 발각하세요!", 3.2f, new Color(1f, 0.90f, 0.28f, 1f));
                 SpawnBlizzardAfterimage(Pos);
                 Vector2 flank = new Vector2(-aim.y, aim.x) * (Random.value < 0.5f ? 1f : -1f);
@@ -712,155 +733,6 @@ public class ExpeditionEnemyMotor : MonoBehaviour
                     tells.Add(CombatTelegraph.WarningSector(spot, Vector2.right, 1.45f, 360f, new Color(1f, .32f, .18f)));
                 }
             }
-        }
-        else if (pattern == EncounterPatterns.Kind.IcicleDrop)
-        {
-            bool hit = false;
-            foreach (var p in centers)
-            {
-                ClassShotEffect.ShowHitSpark(p, new Color(.55f, .94f, 1f, 1f), 0.95f);
-                IcePatchZone.Spawn(p, 1.65f, 4.2f, hero);
-                for (int k = 0; k < 4; k++)
-                    EnemyProjectile.FireWave(p, Ray(k * 90f + 45f), hero, 2, 6.2f, 1, 0.88f);
-                if (!hit && Vector2.Distance(hero.FootPosition, p) <= radius)
-                {
-                    hit = true;
-                    hero.TakeDamage(Boss ? HeavyDamage : 1);
-                    PlayerFrostStatus.ApplyFrost(hero, 1);
-                }
-            }
-            if (Boss) CameraFollow2D.Shake(0.09f, 0.09f);
-        }
-        else if (pattern == EncounterPatterns.Kind.FrostWave)
-        {
-            bool hit = false;
-            for (int k = -1; k <= 1; k++)
-                EnemyProjectile.FireWave(origin + aim * 0.4f, Ray(k * 20f), hero, 2, 7.2f, 1, 0.95f);
-            foreach (var p in centers)
-            {
-                ClassShotEffect.ShowHitSpark(p, new Color(.48f, .90f, 1f, 0.95f), 0.9f);
-                if (!hit && Vector2.Distance(hero.FootPosition, p) <= radius)
-                {
-                    hit = true;
-                    hero.TakeDamage(Boss ? HeavyDamage : 1);
-                    PlayerFrostStatus.ApplyFrost(hero, 1);
-                }
-            }
-            CameraFollow2D.Shake(0.09f, 0.08f);
-        }
-        else if (pattern == EncounterPatterns.Kind.FrostRake)
-        {
-            bool hit = false;
-            for (int i = 0; i < beamEnds.Count; i++)
-            {
-                Vector2 mid = (origin + beamEnds[i]) * 0.5f;
-                Vector2 dir = (beamEnds[i] - origin).normalized;
-                ClassShotEffect.ShowHitSpark(mid, new Color(.45f, .92f, 1f, 1f), 1.15f);
-                ClassShotEffect.ShowHitSpark(beamEnds[i], new Color(.45f, .92f, 1f, 1f), 0.95f);
-                IcePatchZone.Spawn(mid, 1.85f, 4.5f, hero);
-                EnemyProjectile.FireWave(origin + dir * 0.6f, dir, hero, 2, Enraged ? 8.8f : 7.6f, ProjectileDamage, 1.08f);
-                if (role == 'B')
-                {
-                    Vector2 sideL = (Vector2)(Quaternion.Euler(0, 0, -16f) * (Vector3)dir);
-                    Vector2 sideR = (Vector2)(Quaternion.Euler(0, 0, 16f) * (Vector3)dir);
-                    EnemyProjectile.FireWave(mid, sideL, hero, 2, 7.2f, 1, 0.92f);
-                    EnemyProjectile.FireWave(mid, sideR, hero, 2, 7.2f, 1, 0.92f);
-                }
-                if (!hit && CombatTelegraph.ContainsCapsule(hero.HitboxCenter, origin, beamEnds[i], dashWidth))
-                {
-                    hit = true;
-                    hero.TakeDamage(HeavyDamage);
-                    PlayerFrostStatus.ApplyFrost(hero, 1);
-                }
-            }
-            CameraFollow2D.Shake(0.11f, 0.10f);
-        }
-        else if (pattern == EncounterPatterns.Kind.IciclePillar)
-        {
-            int pillarHp = role == 'B' ? 120000 : 60000;
-            foreach (var p in centers)
-            {
-                if (Vector2.Distance(hero.FootPosition, p) <= radius)
-                {
-                    hero.TakeDamage(1);
-                    PlayerFrostStatus.ApplyFrost(hero, 1);
-                }
-                IciclePillarHazard.Spawn(p, pillarHp, 8.0f, 5.8f, hero);
-            }
-            CameraFollow2D.Shake(0.11f, 0.10f);
-        }
-        else if (pattern == EncounterPatterns.Kind.FrostRing)
-        {
-            float dist = Vector2.Distance(hero.FootPosition, origin);
-            ClassShotEffect.ShowHitSpark(origin, new Color(.45f, .92f, 1f, 1f), 1.35f);
-            if (innerSafeRadius <= 0f)
-            {
-                int blades = role == 'B' ? (Enraged ? 12 : 10) : 8;
-                float spin = chainIndex * 18f;
-                for (int k = 0; k < blades; k++)
-                    EnemyProjectile.FireWave(origin, Ray(k * 360f / blades + spin), hero, 2, Enraged ? 8.2f : 7.0f, ProjectileDamage, 1.0f);
-                IcePatchZone.Spawn(origin, 2.2f, 4.6f, hero);
-            }
-            if (dist >= innerSafeRadius && dist <= radius)
-            {
-                hero.TakeDamage(HeavyDamage);
-                PlayerFrostStatus.ApplyFrost(hero, 1);
-            }
-            CameraFollow2D.Shake(0.12f, 0.12f);
-        }
-        else if (pattern == EncounterPatterns.Kind.BlizzardMirage)
-        {
-            if (centers.Count > 0)
-            {
-                Vector2 mid = Vector2.Lerp(origin, destination, 0.5f);
-                SpawnBlizzardAfterimage(origin);
-                SpawnBlizzardAfterimage(mid);
-                transform.position = new Vector3(destination.x, destination.y, transform.position.z);
-                ClassShotEffect.ShowHitSpark(destination, new Color(.65f, .98f, 1f, 1f), 1.55f);
-                IcePatchZone.Spawn(destination, 2.25f, 4.8f, hero);
-                for (int k = 0; k < 8; k++)
-                    EnemyProjectile.FireWave(destination, Ray(k * 45f), hero, 2, 7.6f, ProjectileDamage, 1.0f);
-                if (Vector2.Distance(hero.FootPosition, destination) <= 3.1f)
-                {
-                    hero.TakeDamage(HeavyDamage);
-                    PlayerFrostStatus.ApplyFrost(hero, 1);
-                }
-                CameraFollow2D.Shake(0.13f, 0.12f);
-            }
-            else
-            {
-                float dist = Vector2.Distance(hero.FootPosition, origin);
-                ClassShotEffect.ShowHitSpark(origin, new Color(.55f, .94f, 1f, 1f), 1.25f);
-                if (dist <= radius)
-                {
-                    hero.TakeDamage(HeavyDamage);
-                    PlayerFrostStatus.ApplyFrost(hero, 1);
-                }
-            }
-        }
-        else if (pattern == EncounterPatterns.Kind.AbsoluteZero)
-        {
-            float dist = Vector2.Distance(hero.FootPosition, origin);
-            bool hit = false;
-            if (dist >= innerSafeRadius && dist <= radius)
-            {
-                hit = true;
-                hero.TakeDamage(HeavyDamage);
-                PlayerFrostStatus.ApplyFrost(hero, 2);
-            }
-            // Inner green safe circle (dist < innerSafeRadius) is genuinely safe — no un-telegraphed point-blank burst from origin.
-            foreach (var p in centers)
-            {
-                ClassShotEffect.ShowHitSpark(p, new Color(.65f, .98f, 1f, 1f), 1.15f);
-                IcePatchZone.Spawn(p, 2.10f, 4.8f, hero);
-                if (!hit && Vector2.Distance(hero.FootPosition, p) <= 1.45f)
-                {
-                    hit = true;
-                    hero.TakeDamage(HeavyDamage);
-                    PlayerFrostStatus.ApplyFrost(hero, 1);
-                }
-            }
-            CameraFollow2D.Shake(0.16f, 0.15f);
         }
         else if (pattern == EncounterPatterns.Kind.MeteorRain)
         {
@@ -1058,6 +930,155 @@ public class ExpeditionEnemyMotor : MonoBehaviour
                 }
             }
         }
+        else if (pattern == EncounterPatterns.Kind.IcicleDrop)
+        {
+            bool hit = false;
+            foreach (var p in centers)
+            {
+                ClassShotEffect.ShowHitSpark(p, new Color(.55f, .94f, 1f, 1f), 0.95f);
+                IcePatchZone.Spawn(p, 1.65f, 4.2f, hero);
+                for (int k = 0; k < 4; k++)
+                    EnemyProjectile.FireWave(p, Ray(k * 90f + 45f), hero, 2, 6.2f, 1, 0.88f);
+                if (!hit && Vector2.Distance(hero.FootPosition, p) <= radius)
+                {
+                    hit = true;
+                    hero.TakeDamage(Boss ? HeavyDamage : 1);
+                    PlayerFrostStatus.ApplyFrost(hero, 1);
+                }
+            }
+            if (Boss) CameraFollow2D.Shake(0.09f, 0.09f);
+        }
+        else if (pattern == EncounterPatterns.Kind.FrostWave)
+        {
+            bool hit = false;
+            for (int k = -1; k <= 1; k++)
+                EnemyProjectile.FireWave(origin + aim * 0.4f, Ray(k * 20f), hero, 2, 7.2f, 1, 0.95f);
+            foreach (var p in centers)
+            {
+                ClassShotEffect.ShowHitSpark(p, new Color(.48f, .90f, 1f, 0.95f), 0.9f);
+                if (!hit && Vector2.Distance(hero.FootPosition, p) <= radius)
+                {
+                    hit = true;
+                    hero.TakeDamage(Boss ? HeavyDamage : 1);
+                    PlayerFrostStatus.ApplyFrost(hero, 1);
+                }
+            }
+            CameraFollow2D.Shake(0.09f, 0.08f);
+        }
+        else if (pattern == EncounterPatterns.Kind.FrostRake)
+        {
+            bool hit = false;
+            for (int i = 0; i < beamEnds.Count; i++)
+            {
+                Vector2 mid = (origin + beamEnds[i]) * 0.5f;
+                Vector2 dir = (beamEnds[i] - origin).normalized;
+                ClassShotEffect.ShowHitSpark(mid, new Color(.45f, .92f, 1f, 1f), 1.15f);
+                ClassShotEffect.ShowHitSpark(beamEnds[i], new Color(.45f, .92f, 1f, 1f), 0.95f);
+                IcePatchZone.Spawn(mid, 1.85f, 4.5f, hero);
+                EnemyProjectile.FireWave(origin + dir * 0.6f, dir, hero, 2, Enraged ? 8.8f : 7.6f, ProjectileDamage, 1.08f);
+                if (role == 'B')
+                {
+                    Vector2 sideL = (Vector2)(Quaternion.Euler(0, 0, -16f) * (Vector3)dir);
+                    Vector2 sideR = (Vector2)(Quaternion.Euler(0, 0, 16f) * (Vector3)dir);
+                    EnemyProjectile.FireWave(mid, sideL, hero, 2, 7.2f, 1, 0.92f);
+                    EnemyProjectile.FireWave(mid, sideR, hero, 2, 7.2f, 1, 0.92f);
+                }
+                if (!hit && CombatTelegraph.ContainsCapsule(hero.HitboxCenter, origin, beamEnds[i], dashWidth))
+                {
+                    hit = true;
+                    hero.TakeDamage(HeavyDamage);
+                    PlayerFrostStatus.ApplyFrost(hero, 1);
+                }
+            }
+            CameraFollow2D.Shake(0.11f, 0.10f);
+        }
+        else if (pattern == EncounterPatterns.Kind.IciclePillar)
+        {
+            int pillarHp = role == 'B' ? 120000 : 60000;
+            foreach (var p in centers)
+            {
+                if (Vector2.Distance(hero.FootPosition, p) <= radius)
+                {
+                    hero.TakeDamage(1);
+                    PlayerFrostStatus.ApplyFrost(hero, 1);
+                }
+                IciclePillarHazard.Spawn(p, pillarHp, 8.0f, 5.8f, hero);
+            }
+            CameraFollow2D.Shake(0.11f, 0.10f);
+        }
+        else if (pattern == EncounterPatterns.Kind.FrostRing)
+        {
+            float dist = Vector2.Distance(hero.FootPosition, origin);
+            ClassShotEffect.ShowHitSpark(origin, new Color(.45f, .92f, 1f, 1f), 1.35f);
+            if (innerSafeRadius <= 0f)
+            {
+                int blades = role == 'B' ? (Enraged ? 12 : 10) : 8;
+                float spin = chainIndex * 18f;
+                for (int k = 0; k < blades; k++)
+                    EnemyProjectile.FireWave(origin, Ray(k * 360f / blades + spin), hero, 2, Enraged ? 8.2f : 7.0f, ProjectileDamage, 1.0f);
+                IcePatchZone.Spawn(origin, 2.2f, 4.6f, hero);
+            }
+            if (dist >= innerSafeRadius && dist <= radius)
+            {
+                hero.TakeDamage(HeavyDamage);
+                PlayerFrostStatus.ApplyFrost(hero, 1);
+            }
+            CameraFollow2D.Shake(0.12f, 0.12f);
+        }
+        else if (pattern == EncounterPatterns.Kind.BlizzardMirage)
+        {
+            if (centers.Count > 0)
+            {
+                Vector2 mid = Vector2.Lerp(origin, destination, 0.5f);
+                SpawnBlizzardAfterimage(origin);
+                SpawnBlizzardAfterimage(mid);
+                transform.position = new Vector3(destination.x, destination.y, transform.position.z);
+                ClassShotEffect.ShowHitSpark(destination, new Color(.65f, .98f, 1f, 1f), 1.55f);
+                IcePatchZone.Spawn(destination, 2.25f, 4.8f, hero);
+                for (int k = 0; k < 8; k++)
+                    EnemyProjectile.FireWave(destination, Ray(k * 45f), hero, 2, 7.6f, ProjectileDamage, 1.0f);
+                if (Vector2.Distance(hero.FootPosition, destination) <= 3.1f)
+                {
+                    hero.TakeDamage(HeavyDamage);
+                    PlayerFrostStatus.ApplyFrost(hero, 1);
+                }
+                CameraFollow2D.Shake(0.13f, 0.12f);
+            }
+            else
+            {
+                float dist = Vector2.Distance(hero.FootPosition, origin);
+                ClassShotEffect.ShowHitSpark(origin, new Color(.55f, .94f, 1f, 1f), 1.25f);
+                if (dist <= radius)
+                {
+                    hero.TakeDamage(HeavyDamage);
+                    PlayerFrostStatus.ApplyFrost(hero, 1);
+                }
+            }
+        }
+        else if (pattern == EncounterPatterns.Kind.AbsoluteZero)
+        {
+            float dist = Vector2.Distance(hero.FootPosition, origin);
+            bool hit = false;
+            if (dist >= innerSafeRadius && dist <= radius)
+            {
+                hit = true;
+                hero.TakeDamage(HeavyDamage);
+                PlayerFrostStatus.ApplyFrost(hero, 2);
+            }
+            // Inner green safe circle (dist < innerSafeRadius) is genuinely safe — no un-telegraphed point-blank burst from origin.
+            foreach (var p in centers)
+            {
+                ClassShotEffect.ShowHitSpark(p, new Color(.65f, .98f, 1f, 1f), 1.15f);
+                IcePatchZone.Spawn(p, 2.10f, 4.8f, hero);
+                if (!hit && Vector2.Distance(hero.FootPosition, p) <= 1.45f)
+                {
+                    hit = true;
+                    hero.TakeDamage(HeavyDamage);
+                    PlayerFrostStatus.ApplyFrost(hero, 1);
+                }
+            }
+            CameraFollow2D.Shake(0.16f, 0.15f);
+        }
         else if (pattern == EncounterPatterns.Kind.ShockwaveRing || pattern == EncounterPatterns.Kind.DoubleRing)
         {
             float dist = Vector2.Distance(hero.FootPosition, origin);
@@ -1144,7 +1165,9 @@ public class ExpeditionEnemyMotor : MonoBehaviour
         remaining--; chainIndex++;
         if (remaining > 0) { BeginStep(); return; }
         attacking.Remove(this); state = State.Recover; castPopUntil = Time.time + (Boss ? 0.38f : 0.18f);
-        clock = Boss ? (Phase3 ? .35f : Enraged ? .45f : .68f) : role == 'D' ? .80f : .60f;
+        if (Boss) noBackstepUntil = Time.time + 2.2f;
+        float endlessCd = EndlessWaveNum > 0 ? Mathf.Max(0.65f, 1f - 0.04f * EndlessWaveNum) : 1f;
+        clock = (Boss ? (Phase3 ? .35f : Enraged ? .45f : .68f) : role == 'D' ? .80f : .60f) * endlessCd;
     }
 
     private void LateUpdate()

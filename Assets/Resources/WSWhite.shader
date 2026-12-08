@@ -1,6 +1,6 @@
 Shader "WaveSurvival/HitFlash" {
  Properties { [PerRendererData] _MainTex("Sprite",2D)="white"{} }
- SubShader { Tags { "Queue"="Transparent" "RenderType"="Transparent" } Cull Off ZWrite Off Blend SrcAlpha OneMinusSrcAlpha
+ SubShader { Tags { "Queue"="Transparent" "RenderType"="Transparent" "DisableBatching"="True" "CanUseSpriteAtlas"="True" } Cull Off ZWrite Off Blend SrcAlpha OneMinusSrcAlpha
  Pass { CGPROGRAM
  #pragma vertex vert
  #pragma fragment frag

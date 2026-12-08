@@ -141,7 +141,7 @@ public class ClassWeaponVisual : MonoBehaviour
                 transcendentAura.transform.Rotate(0f, 0f, (hasGenesis ? 55f : 90f) * Time.deltaTime);
                 transcendentAura.transform.localScale = Vector3.one * (hasGenesis ? 1.56f + p * 0.10f : 1.42f + p * 0.14f);
                 transcendentAura.color = hasGenesis
-                    ? new Color(1f, 0.95f, 0.76f, 0.34f + p * 0.16f)
+                    ? Color.Lerp(new Color(0.55f, 0.94f, 1f, 0.38f + p * 0.16f), new Color(0.92f, 0.68f, 1f, 0.38f + p * 0.16f), p)
                     : new Color(1f, 0.84f, 0.28f, 0.42f + p * 0.25f);
             }
         }

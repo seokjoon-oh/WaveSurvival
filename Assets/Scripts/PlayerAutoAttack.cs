@@ -1115,7 +1115,7 @@ public class PlayerAutoAttack : MonoBehaviour
             var slashRoll = w.RollHit();
             float reach = Mathf.Max(3.6f, w.MeleeReach * 0.92f);
             w.SustainWindow = sustain != null && CurrentClass == SurvivorClassKind.Knight ? sustain.NewAttack() : null;
-            PlayerMeleeSwing.Spawn(transform, direction, reach, 360f, slashRoll.Amount, w.SustainWindow, slashRoll.CriticalTier, slot, new Color(1f, 0.92f, 0.56f), true);
+            PlayerMeleeSwing.Spawn(transform, direction, reach, 360f, slashRoll.Amount, w.SustainWindow, slashRoll.CriticalTier, slot, new Color(0.72f, 0.94f, 1f), true);
             PlayMeleeSlash(true);
         }
         else
@@ -1240,13 +1240,14 @@ public class PlayerAutoAttack : MonoBehaviour
                 case "별빛 신기전": evCol = new Color(0.38f, 1f, 0.84f); col = 3; row = 1; sz = 1.38f; break;
                 case "공허의 대현자": evCol = new Color(0.86f, 0.40f, 1f); col = 3; row = 2; sz = 1.44f; spin = true; break;
                 case "창세의 원초병기":
-                    evCol = new Color(1f, 0.93f, 0.62f); col = 2; row = 0; sz = 1.52f;
+                    evCol = new Color(0.62f, 0.94f, 1f); col = -2; sz = 1.68f;
                     if (skillShot && w.Kind == SurvivorClassKind.Gunner)
                         bullet.SetOverchargeTier(skills != null ? skills.UltimateTier : 1);
                     break;
                 default: evCol = new Color(0.5f, 0.95f, 1f); col = 2; row = 0; sz = 1.22f; break;
             }
-            if (col >= 0) bullet.SetAtlasSprite(col, row, sz, Color.Lerp(Color.white, evCol, 0.22f), spin);
+            if (col == -2) bullet.SetGenesisLanceSprite(sz);
+            else if (col >= 0) bullet.SetAtlasSprite(col, row, sz, Color.Lerp(Color.white, evCol, 0.22f), spin);
             else bullet.SetCustomShape(fallbackShape, Color.white, spin);
             bullet.SetVisualTier(w.Transcendent ? 2 : 1, evCol, w.Transcendent);
         }
@@ -1428,7 +1429,8 @@ public class PlayerAutoAttack : MonoBehaviour
             arrow.SetCriticalTier(roll.CriticalTier);
             arrow.ConfigureClass(SurvivorClassKind.Archer, spd, 0f, (w.Range + (isFinisher ? 4.5f : 2.0f)) / spd);
             arrow.SetMaxTravelDistance(w.Range + (isFinisher ? 4.5f : 2.0f));
-            arrow.transform.localScale *= isFinisher ? 1.85f : (w.Transcendent ? 1.25f : 1.15f);
+            float ultGrow = Mathf.Lerp(1f, skills != null ? skills.UltimateScale : 1f, 0.45f);
+                arrow.transform.localScale *= (isFinisher ? 1.95f : (w.Transcendent ? 1.28f : 1.18f)) * ultGrow;
             arrow.SetHitRadius(isFinisher ? 0.48f : 0.28f);
             arrow.Launch(shotDir, pierce);
             arrow.SetBuildTint(tintCol, true);
@@ -1492,7 +1494,8 @@ public class PlayerAutoAttack : MonoBehaviour
         var w = SkillWeapon;
         int slot = Mathf.Max(0, weapons.IndexOf(w));
         int tier = skills != null ? skills.UltimateTier : 1;
-        float baseRad = tier >= 3 ? 4.8f : tier == 2 ? 4.0f : 3.2f;
+        float ultScale = skills != null ? skills.UltimateScale : 1f;
+        float baseRad = (tier >= 3 ? 5.2f : tier == 2 ? 4.3f : 3.5f) * ultScale;
         float radius = baseRad * Mathf.Clamp(w.Size, 0.9f, 1.6f);
         float radSqr = radius * radius;
         EnemySpatialGrid.QueryCircle(transform.position, 9.5f, targets);
@@ -1571,8 +1574,9 @@ public class PlayerAutoAttack : MonoBehaviour
             (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked)) return;
         var w = SkillWeapon;
         int tier = skills != null ? skills.UltimateTier : 1;
-        float beamLen = tier >= 3 ? 16.5f : tier == 2 ? 14.5f : 12.5f;
-        float halfWidth = (tier >= 3 ? 1.95f : tier == 2 ? 1.55f : 1.15f) * Mathf.Clamp(w.Size, 0.85f, 1.8f);
+        float ultScale = skills != null ? skills.UltimateScale : 1f;
+        float beamLen = (tier >= 3 ? 18.0f : tier == 2 ? 15.8f : 13.5f) * Mathf.Lerp(1f, ultScale, 0.45f);
+        float halfWidth = (tier >= 3 ? 2.20f : tier == 2 ? 1.75f : 1.35f) * Mathf.Clamp(w.Size, 0.85f, 1.8f) * ultScale;
         EnemySpatialGrid.QueryCircle(transform.position, beamLen, targets);
         if (targets.Count == 0) return;
 

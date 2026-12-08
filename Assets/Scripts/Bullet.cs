@@ -60,6 +60,7 @@ public class Bullet : MonoBehaviour
     private int overchargeTier;
     private static readonly List<EnemyChase> overchargeTargets = new List<EnemyChase>(32);
     private static float nextRangedKillHealAt;
+    private static Sprite genesisLanceSprite;
     private VolleyHitTracker volleyTracker;
     private Vector3 defaultPrefabScale;
     private bool capturedDefaultScale;
@@ -328,6 +329,7 @@ public class Bullet : MonoBehaviour
             classVisualRenderer.sortingOrder = 20;
         }
         classVisualRenderer.enabled = true;
+        classVisualRenderer.transform.localScale = Vector3.one;
         classVisualRenderer.sprite = sp;
         Color cTint = Color.Lerp(tint, Color.white, 0.25f);
         cTint.a *= CombatFeedbackFX.EffectAlpha;
@@ -335,6 +337,43 @@ public class Bullet : MonoBehaviour
         spinBodyVisual = spinBody;
         if (!spinBody)
             transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg);
+    }
+
+    public void SetGenesisLanceSprite(float worldSize = 1.68f)
+    {
+        if (genesisLanceSprite == null)
+        {
+            var tex = Resources.Load<Texture2D>("GenesisStarLance");
+            if (tex != null)
+            {
+                tex.filterMode = FilterMode.Point;
+                genesisLanceSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), Vector2.one * 0.5f, tex.width);
+            }
+        }
+        if (genesisLanceSprite == null)
+        {
+            SetAtlasSprite(2, 0, worldSize, new Color(0.84f, 0.96f, 1f), false);
+            return;
+        }
+        if (baseRenderers != null)
+            for (int i = 0; i < baseRenderers.Length; i++)
+                if (baseRenderers[i] != null) baseRenderers[i].enabled = false;
+        if (classVisualRenderer == null)
+        {
+            var visual = new GameObject("Class Projectile Art");
+            visual.transform.SetParent(transform, false);
+            classVisualRenderer = visual.AddComponent<SpriteRenderer>();
+            classVisualRenderer.sortingOrder = 20;
+        }
+        classVisualRenderer.enabled = true;
+        classVisualRenderer.sprite = genesisLanceSprite;
+        float classNorm = classKind == SurvivorClassKind.Gunner ? 2.50f
+            : classKind == SurvivorClassKind.Mage ? 1.75f
+            : 1.25f;
+        classVisualRenderer.transform.localScale = Vector3.one * Mathf.Max(0.45f, worldSize * classNorm * 0.65f);
+        classVisualRenderer.color = new Color(1f, 1f, 1f, CombatFeedbackFX.EffectAlpha);
+        spinBodyVisual = false;
+        transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg);
     }
 
     public void SetAtlasSprite(int col, int topRow, float worldSize, Color tint, bool spinBody = false)
@@ -355,6 +394,7 @@ public class Bullet : MonoBehaviour
             classVisualRenderer.sortingOrder = 20;
         }
         classVisualRenderer.enabled = true;
+        classVisualRenderer.transform.localScale = Vector3.one;
         classVisualRenderer.sprite = sp;
         Color cTint = tint;
         cTint.a *= CombatFeedbackFX.EffectAlpha;
@@ -464,7 +504,8 @@ public class Bullet : MonoBehaviour
                 : evolutionName == "별빛 신기전" ? 1.45f
                 : (evolutionName == "종말의 화력포" || evolutionName == "공허의 대현자") ? 1.40f
                 : evolutionName == "공허 저격포" ? 1.20f
-                : (evolutionName == "천공 관통포" || evolutionName == "성좌 레일건") ? 1.18f
+                : evolutionName == "천공 관통포" ? 1.32f
+                : evolutionName == "성좌 레일건" ? 1.18f
                 : (evolutionName == "운석 포격" || evolutionName == "성광의 활") ? 1.15f : 1.15f;
             finalDamage = Mathf.CeilToInt(finalDamage * bm);
         }
@@ -508,12 +549,13 @@ public class Bullet : MonoBehaviour
                 ClassShotEffect.ShowHitSpark(enemy.transform.position, new Color(0.86f, 0.48f, 1f), 0.78f);
             else if (evolutionName == "창세의 원초병기")
             {
-                ClassShotEffect.ShowExplosion(enemy.transform.position, 1.32f, new Color(1f, 0.92f, 0.56f, 0.44f));
-                ClassShotEffect.ShowHitSpark(enemy.transform.position, new Color(1f, 0.96f, 0.78f, 0.82f), 0.62f);
+                ClassShotEffect.ShowExplosion(enemy.transform.position, 1.28f, new Color(0.52f, 0.94f, 1f, 0.42f));
+                ClassShotEffect.ShowHitSpark(enemy.transform.position, new Color(0.86f, 0.62f, 1f, 0.82f), 0.64f);
             }
             if (overchargeTier >= 1)
             {
-                float ocRad = overchargeTier >= 3 ? 1.70f : overchargeTier == 2 ? 1.35f : 1.05f;
+                float ocGrow = Mathf.Lerp(1f, PlayerAutoAttack.ActiveInstance != null && PlayerAutoAttack.ActiveInstance.Skills != null ? PlayerAutoAttack.ActiveInstance.Skills.UltimateScale : 1f, 0.50f);
+                float ocRad = (overchargeTier >= 3 ? 1.85f : overchargeTier == 2 ? 1.48f : 1.18f) * ocGrow;
                 int ocSplash = Mathf.Max(80, Mathf.CeilToInt(finalDamage * (overchargeTier >= 3 ? 0.80f : overchargeTier == 2 ? 0.60f : 0.45f)));
                 if (overchargeTier >= 3)
                 {

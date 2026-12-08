@@ -206,7 +206,9 @@ public class EnemyChase : MonoBehaviour
 
         if (playerHealth != null && playerHealth.OverlapsBody(transform.position, 0.26f))
         {
-            playerHealth.TakeDamage(contactDamage);
+            int ew = (WaveSpawner.Active != null && WaveSpawner.Active.IsEndlessMode) ? WaveSpawner.Active.EndlessWave : 0;
+            int dmg = ew >= 7 ? Mathf.Max(contactDamage, 3) : ew >= 4 ? Mathf.Max(contactDamage, 2) : contactDamage;
+            playerHealth.TakeDamage(dmg);
         }
     }
 

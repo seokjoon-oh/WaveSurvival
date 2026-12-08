@@ -16,6 +16,7 @@ public class ClassSkillController : MonoBehaviour
     private int chargeLevel, volleysLeft, announcedTier = 1;
     private bool wasInCombat;
     public int UltimateTier => experience == null ? 1 : experience.Level >= 50 ? 3 : experience.Level >= 25 ? 2 : 1;
+    public float UltimateScale => 1f + Mathf.Min(0.60f, (experience != null ? Mathf.Max(0, experience.Level - 1) : 0) * 0.009f);
     public float EffectiveGunnerDuration => UltimateTier >= 3 ? 6.5f : UltimateTier == 2 ? 5.0f : gunnerDuration;
     public float EffectiveGunnerIntervalScale => UltimateTier >= 3 ? 0.48f : UltimateTier == 2 ? 0.54f : Mathf.Clamp(gunnerBurstIntervalScale, .3f, 1f);
     public int EffectiveArcherVolleys => UltimateTier >= 3 ? 4 : UltimateTier == 2 ? 3 : 2;
@@ -191,7 +192,7 @@ public class ClassSkillController : MonoBehaviour
         }
         activeRemaining = Mathf.Max(0f, activeRemaining - Time.deltaTime);
         useCooldown = Mathf.Max(0f, useCooldown - Time.deltaTime);
-        if (attack.CurrentClass == SurvivorClassKind.Mage) AddCharge(2f * Time.deltaTime);
+        if (attack.CurrentClass == SurvivorClassKind.Mage) AddCharge(3.0f * Time.deltaTime);
         bool leftClick = !SurvivorDevice.IsMobile && SurvivorInput.GetLeftClickDown() && (EventSystem.current == null || !EventSystem.current.IsPointerOverGameObject());
         if (SurvivorInput.GetKeyDown(KeyCode.R) || leftClick) TryActivate();
         if (IsGunnerOvercharged)

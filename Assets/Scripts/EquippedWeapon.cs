@@ -51,7 +51,7 @@ public sealed class EquippedWeapon
 
     private float EvolvedIntervalScale => IsGenesis ? .34f : Transcendent ? (evolutionName == "파멸의 성검" ? .48f : .50f) : BasicMastery ? .38f : !Evolved ? 1f
         : evolutionName == "공허 저격포" ? 1.22f
-        : evolutionName == "천공 관통포" ? 1.18f
+        : evolutionName == "천공 관통포" ? 0.88f
         : evolutionName == "성좌 레일건" ? 1.16f
         : evolutionName == "운석 포격" ? 1.15f
         : evolutionName == "용암 전투도끼" ? 1.12f
@@ -71,7 +71,62 @@ public sealed class EquippedWeapon
         DamageLevel + EvolvedDamageBonus + (Kind == SurvivorClassKind.Knight || (Kind == SurvivorClassKind.Gunner && Choice != 4) ? Caliber : 0);
     public int UnmodifiedDamage => CombatNumbers.FromLegacy(LegacyDamage);
     public int Damage => DamageAfterUpgrade(0);
-        private float ClassAffinityScale => (PlayerAutoAttack.ActiveInstance != null && (IsGenesis || Kind == PlayerAutoAttack.ActiveInstance.CurrentClass)) ? 1.15f : 1f;
+            private float ClassAffinityScale
+    {
+        get
+        {
+            var inst = PlayerAutoAttack.ActiveInstance;
+            if (inst == null) return 1f;
+            var cur = inst.CurrentClass;
+            if (IsGenesis) return 1.15f;
+            if (!Evolved || Transcendent) return Kind == cur ? 1.15f : 1f;
+            if (IsPureClassEvolution(evolutionName, out var pureKind))
+                return pureKind == cur ? 1.15f : 1f;
+            if (CrossEvolutionIncludes(evolutionName, cur))
+                return 1.08f;
+            return 1f;
+        }
+    }
+
+    private static bool IsPureClassEvolution(string name, out SurvivorClassKind pureKind)
+    {
+        switch (name)
+        {
+            case "쌍권총 난사": pureKind = SurvivorClassKind.Gunner; return true;
+            case "맹독 폭우궁": pureKind = SurvivorClassKind.Archer; return true;
+            case "성좌 레일건":
+            case "비전 폭풍봉": pureKind = SurvivorClassKind.Mage; return true;
+            case "영혼 수확자":
+            case "광전사의 도끼":
+            case "기사의 성검": pureKind = SurvivorClassKind.Knight; return true;
+            default: pureKind = SurvivorClassKind.Gunner; return false;
+        }
+    }
+
+    private static bool CrossEvolutionIncludes(string name, SurvivorClassKind cls)
+    {
+        switch (name)
+        {
+            case "운석 포격": return cls == SurvivorClassKind.Gunner || cls == SurvivorClassKind.Mage;
+            case "역병 뇌전": return cls == SurvivorClassKind.Archer || cls == SurvivorClassKind.Mage;
+            case "폭풍 연발": return cls == SurvivorClassKind.Archer || cls == SurvivorClassKind.Gunner;
+            case "천공 관통포": return cls == SurvivorClassKind.Gunner || cls == SurvivorClassKind.Archer;
+            case "화염 대검": return cls == SurvivorClassKind.Knight || cls == SurvivorClassKind.Mage;
+            case "폭풍 산탄포": return cls == SurvivorClassKind.Gunner || cls == SurvivorClassKind.Archer;
+            case "빙결 화염포": return cls == SurvivorClassKind.Gunner || cls == SurvivorClassKind.Archer;
+            case "성광의 활": return cls == SurvivorClassKind.Archer || cls == SurvivorClassKind.Mage;
+            case "뇌전 산탄포": return cls == SurvivorClassKind.Gunner || cls == SurvivorClassKind.Mage;
+            case "빙결 사신낫": return cls == SurvivorClassKind.Knight || cls == SurvivorClassKind.Archer;
+            case "공허 저격포": return cls == SurvivorClassKind.Gunner || cls == SurvivorClassKind.Mage;
+            case "용암 전투도끼": return cls == SurvivorClassKind.Gunner || cls == SurvivorClassKind.Knight;
+            case "독침 세검": return cls == SurvivorClassKind.Archer || cls == SurvivorClassKind.Knight;
+            case "비전 발도검": return cls == SurvivorClassKind.Knight || cls == SurvivorClassKind.Mage;
+            case "뇌전 쌍발총": return cls == SurvivorClassKind.Gunner || cls == SurvivorClassKind.Mage;
+            case "서리 유탄포": return cls == SurvivorClassKind.Gunner || cls == SurvivorClassKind.Archer;
+            case "마검 아케인": return cls == SurvivorClassKind.Mage || cls == SurvivorClassKind.Knight;
+            default: return false;
+        }
+    }
     public int DamageAfterUpgrade(int added) => Mathf.Max(CombatNumbers.Scale, Mathf.RoundToInt(CombatNumbers.FromLegacy(LegacyDamage + added) * ClassAffinityScale * RiftGamble.DamageScale * EndlessHazardDirector.ResonanceDamageScale));
 
     // No upgrade ceiling and no fixed cooldown floor. The scheduler carries attack debt.
@@ -88,7 +143,7 @@ public sealed class EquippedWeapon
     public float Speed => baseSpeed * (Build != null ? Build.speed : 1f) * (1f + common.ProjectileSpeedBonus + upgrades.ProjectileSpeedBonus);
     public float SpeedAfterBonus(float addedBonus) => baseSpeed * (Build != null ? Build.speed : 1f) * (1f + common.ProjectileSpeedBonus + upgrades.ProjectileSpeedBonus + addedBonus);
     public int Projectiles => (Build != null ? Build.pellets : 1) + Spread + (IsGenesis ? 6 : Transcendent ? (evolutionName == "공허의 대현자" ? 3 : evolutionName == "별빛 신기전" ? 5 : 4) : BasicMastery ? 2 : Evolved ? (evolutionName == "폭풍 산탄포" ? 3 : (evolutionName == "폭풍 연발" || evolutionName == "쌍권총 난사" || evolutionName == "비전 폭풍봉" || evolutionName == "뇌전 산탄포" || evolutionName == "뇌전 쌍발총" || evolutionName == "맹독 폭우궁" || evolutionName == "마검 아케인") ? 2 : 1) : 0);
-    public int Piercing => IsGenesis ? (Build != null ? Build.piercing : 2) + Caliber + 8 : Transcendent ? (evolutionName == "별빛 신기전" ? (Build != null ? Build.piercing : 2) + Caliber + 8 : (Build != null ? Build.piercing : 1) + Caliber + 3) : BasicMastery ? (Build != null ? Build.piercing : 1) + Caliber + 3 : Evolved && evolutionName == "공허 저격포" ? (Build != null ? Build.piercing : 1) + Caliber + 4 : Evolved && (evolutionName == "천공 관통포" || evolutionName == "성좌 레일건") ? (Build != null ? Build.piercing : 1) + Caliber + 3 : Evolved && (evolutionName == "빙결 화염포" || evolutionName == "성광의 활" || evolutionName == "서리 유탄포" || evolutionName == "마검 아케인") ? Mathf.Max(3, (Build != null ? Build.piercing : 1) + Caliber + 2) : Kind == SurvivorClassKind.Archer ? (Build != null ? Build.piercing : 2) + 1 + Caliber + (Evolved ? 2 : 0) : (Evolved && Kind != SurvivorClassKind.Knight ? 2 : 1);
+    public int Piercing => IsGenesis ? (Build != null ? Build.piercing : 2) + Caliber + 8 : Transcendent ? (evolutionName == "별빛 신기전" ? (Build != null ? Build.piercing : 2) + Caliber + 8 : (Build != null ? Build.piercing : 1) + Caliber + 3) : BasicMastery ? (Build != null ? Build.piercing : 1) + Caliber + 3 : Evolved && evolutionName == "공허 저격포" ? (Build != null ? Build.piercing : 1) + Caliber + 4 : Evolved && evolutionName == "천공 관통포" ? (Build != null ? Build.piercing : 1) + Caliber + 7 : Evolved && evolutionName == "성좌 레일건" ? (Build != null ? Build.piercing : 1) + Caliber + 3 : Evolved && (evolutionName == "빙결 화염포" || evolutionName == "성광의 활" || evolutionName == "서리 유탄포" || evolutionName == "마검 아케인") ? Mathf.Max(3, (Build != null ? Build.piercing : 1) + Caliber + 2) : Kind == SurvivorClassKind.Archer ? (Build != null ? Build.piercing : 2) + 1 + Caliber + (Evolved ? 2 : 0) : (Evolved && Kind != SurvivorClassKind.Knight ? 2 : 1);
     public int ChainTargets => 3 + Spread + Caliber + (BasicMastery ? 2 : Evolved ? 1 : 0);
     public float ChainRange => 3f * Size;
     public int PoisonDamage => Mathf.Max(1, Mathf.RoundToInt(Damage * (.25f + .05f * Caliber)));

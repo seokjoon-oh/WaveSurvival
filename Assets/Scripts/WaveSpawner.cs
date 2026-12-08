@@ -789,7 +789,7 @@ public class WaveSpawner : MonoBehaviour
                 : 1.0;
             double difficultyScale = (kind == 'B' ? (regionIndex == 0 ? 3.75 : regionIndex == 1 ? 8.33 : 16.9)
                 : kind == 'M' ? (regionIndex == 0 ? 2.50 : regionIndex == 1 ? 7.21 : 11.8)
-                : (regionIndex >= 2 ? 3.10 : regionIndex == 1 ? 2.65 : 1.65)) * endlessScale * r2LateBoost;
+                : (regionIndex >= 2 ? 4.20 : regionIndex == 1 ? 2.65 : 1.65)) * endlessScale * r2LateBoost;
             double rawHealth = baseHp * difficultyScale * (!isEndlessMode ? RiftPathChoice.HealthScale : 1.0);
             long health = rawHealth >= (double)(long.MaxValue / CombatNumbers.Scale)
                 ? (long.MaxValue / CombatNumbers.Scale)
@@ -809,12 +809,12 @@ public class WaveSpawner : MonoBehaviour
             }
             if (isEndlessMode)
             {
-                speedScale *= Mathf.Min(1.35f, 1f + 0.04f * endlessWave) * EndlessHazardDirector.EnemySpeedScale;
+                speedScale *= Mathf.Min(1.65f, 1f + 0.06f * endlessWave) * EndlessHazardDirector.EnemySpeedScale;
                 if (endlessMutation == 0) { speedScale *= 1.22f; reward = Mathf.CeilToInt(reward * 1.30f); }
-                else if (endlessMutation == 1) { health = Mathf.CeilToInt(health * 1.25f); reward = Mathf.CeilToInt(reward * 1.40f); }
+                else if (endlessMutation == 1) { health = (long)System.Math.Ceiling(health * 1.25); reward = Mathf.CeilToInt(reward * 1.40f); }
                 else if (endlessMutation == 2) { reward = Mathf.CeilToInt(reward * 1.35f); }
                 else if (endlessMutation == 3) { reward = Mathf.CeilToInt(reward * 1.50f); }
-                else if (endlessMutation == 4) { health = Mathf.Max(1, Mathf.CeilToInt(health * 0.90f)); speedScale *= 1.15f; reward = Mathf.CeilToInt(reward * 1.40f); }
+                else if (endlessMutation == 4) { health = System.Math.Max(1L, (long)System.Math.Ceiling(health * 0.90)); speedScale *= 1.15f; reward = Mathf.CeilToInt(reward * 1.40f); }
             }
             enemy.ApplyWaveStats(health, speedScale, reward);
         }

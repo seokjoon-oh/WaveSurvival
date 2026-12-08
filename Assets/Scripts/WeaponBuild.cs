@@ -38,7 +38,7 @@ public sealed class WeaponBuild
     private static readonly WeaponBuild[] ExpansionWeapons2 = {
         new WeaponBuild("화염탄 발사기","2발 화염탄 · 충돌 폭발 반경 1.1\n피해 ×1.5 · 간격 ×1.65\n근중거리 광역 화염 사격",1.5f,1.65f,.9f,1.05f,0,0,2,1,1.1f,new Color(1f,.42f,.14f)),
         new WeaponBuild("빙결궁","얼음 화살 · 최대 3명 관통\n피해 ×1.4 · 간격 ×1.15\n강력한 밀치기 · 안정적 견제",1.4f,1.15f,1.1f,1.25f,0,0,1,3,0,new Color(.45f,.88f,1f)),
-        new WeaponBuild("성좌 구체","초고위력 성좌 폭발 · 폭발 반경 2.3\n피해 ×4 · 간격 ×2.5\n느리지만 파괴적인 보스용 마력탄",4f,2.5f,1.1f,.85f,0,0,1,1,2.3f,new Color(.75f,.50f,1f)),
+        new WeaponBuild("성좌 구체","초고위력 성좌 폭발 · 폭발 반경 2.3\n피해 ×4 · 간격 ×2.05\n파괴적인 보스용 광역 마력탄",4f,2.05f,1.1f,.95f,0,0,1,1,2.3f,new Color(.75f,.50f,1f)),
         new WeaponBuild("전투 도끼","초중량 광역 베기 · 사거리 ×1.3\n피해 ×3 · 간격 ×2.05\n느리지만 강력한 3타 도끼 일격",3f,2.05f,1.3f,1,0,0,1,1,0,new Color(1f,.72f,.32f))
     };
     // Reload/capacity fields stay for compatibility, but Phase 3 does not use ammunition.
@@ -50,7 +50,7 @@ public sealed class WeaponBuild
         new WeaponBuild("장궁", "피해 ×3 · 최대 4명 명중\n사거리 ×1.4 · 발사 간격 ×2.7\n느린 시위 · 묵직한 장거리 관통",3f,2.7f,1.4f,1.3f,0,0,1,4,0,new Color(.4f,1,.9f)),
         new WeaponBuild("속사궁", "발사 간격 ×0.62 · 최대 2명 명중\n사거리 ×0.85\n빠른 관통 화살 사격",1,.62f,.85f,1.1f,0,0,1,2,0,new Color(1,1,.5f)),
         new WeaponBuild("폭렬 마법", "피해 ×2 · 기본 폭발 반경 2\n발사 간격 ×1.45\n한 발로 넓은 범위 공격",2,1.45f,1,.8f,0,0,1,1,2,new Color(1,.5f,.25f)),
-        new WeaponBuild("집중 마력탄", "피해 ×3 · 고위력 충돌 폭발\n사거리 ×1.4 · 발사 간격 ×1.95\n기본 폭발 반경 0.8 · 보스 집중 사격",3,1.95f,1.4f,1.75f,0,0,1,1,.8f,new Color(.4f,.9f,1)),
+        new WeaponBuild("집중 마력탄", "피해 ×3 · 2명 관통 충돌 폭발\n사거리 ×1.4 · 발사 간격 ×1.65\n기본 폭발 반경 0.8 · 보스 집중 사격",3,1.65f,1.4f,1.85f,0,0,1,2,.8f,new Color(.4f,.9f,1)),
         new WeaponBuild("마력 연사", "기본 피해 ×0.5 (올림) · 간격 ×0.48\n기본 폭발 반경 0.65\n빠른 소형 폭발 연사",.5f,.48f,.9f,1.2f,0,0,1,1,.65f,new Color(.9f,.5f,1)),
         new WeaponBuild("카타나", "공격 간격 15% 감소\n기본 베기 각도 20도 감소\n세 번째 공격은 회전 베기",1,1,1,1,0,0,1,1,0,new Color(.7f,.9f,1)),
         new WeaponBuild("대검", "검 사거리 +25% · 피해 +400\n공격 간격 75% 증가\n느리지만 압도적인 중량 베기",1,1,1,1,0,0,1,1,0,new Color(1,.8f,.5f)),

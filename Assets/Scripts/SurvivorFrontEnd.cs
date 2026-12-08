@@ -674,10 +674,13 @@ public class SurvivorFrontEnd : MonoBehaviour
             new Vector2(.515f, .395f), new Vector2(.84f, .465f), () =>
             { CombatFeedbackFX.ShowHitbox = !CombatFeedbackFX.ShowHitbox; ShowSettings(); });
         Button("투사체 투명도: " + CombatFeedbackFX.EffectOpacityLabel, detailsPanel.transform,
-            new Vector2(.24f, .315f), new Vector2(.76f, .385f), () =>
+            new Vector2(.16f, .315f), new Vector2(.485f, .385f), () =>
             { CombatFeedbackFX.EffectOpacityStep = (CombatFeedbackFX.EffectOpacityStep + 1) % 4; ShowSettings(); });
+        Button("화면 배율: " + CameraFollow2D.ZoomLabel, detailsPanel.transform,
+            new Vector2(.515f, .315f), new Vector2(.84f, .385f), () =>
+            { CameraFollow2D.ZoomStep = (CameraFollow2D.ZoomStep + 1) % 4; ShowSettings(); });
         Label("Settings Hint", detailsPanel.transform, new Vector2(.1f, .25f), new Vector2(.9f, .305f),
-            "음량·조이스틱·히트박스·투사체 투명도 설정은 다음 실행에도 자동 저장됩니다.", 17);
+            "음량·조이스틱·히트박스·투사체 투명도·화면 배율 설정은 자동 저장됩니다.", 17);
     }
 
     private void AddPortrait(Transform parent, int index, Vector2 min, Vector2 max)
