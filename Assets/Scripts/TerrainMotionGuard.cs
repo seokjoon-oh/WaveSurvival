@@ -15,6 +15,19 @@ public class TerrainMotionGuard : MonoBehaviour
         if(enemy==null||!enemy.IsAlive)return;
         if(GameManager.Instance!=null&&GameManager.Instance.IsGameplayBlocked){previous=transform.position;return;}
         Vector3 intended=transform.position;
+        if(enemy.IsBoss||enemy.EncounterRole=='B'||enemy.EncounterRole=='M'||(expedition!=null&&expedition.IsAirborne))
+        {
+            var arena=ArenaFloorVisual.Active;
+            if(arena!=null)
+            {
+                float pad=Mathf.Max(0.45f,enemy.CrowdRadius);
+                intended=new Vector3(
+                    Mathf.Clamp(intended.x,arena.WalkMin.x+pad,arena.WalkMax.x-pad),
+                    Mathf.Clamp(intended.y,arena.WalkMin.y+pad,arena.WalkMax.y-pad),
+                    intended.z);
+            }
+            transform.position=intended;previous=intended;return;
+        }
         float radius=Mathf.Clamp(enemy.CrowdRadius,.25f,.9f);
         Vector3 resolved=TerrainCollision.Move(previous,intended,radius);
         if(expedition==null && hero!=null&&(enemy.CanReceiveSeparation||(boss!=null&&boss.enabled&&boss.IsApproaching))&&(!TerrainCollision.ClearSegment(previous,hero.position,radius)))

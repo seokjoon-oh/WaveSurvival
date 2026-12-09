@@ -268,8 +268,6 @@ public class ExpeditionHUD : MonoBehaviour
         }
         else
         {
-        int repSlot = attack.RepresentativeSlot;
-        bool isAuto = attack.IsRepresentativeAutomatic;
         var pas = PassiveWeaponSystem.Active;
         for (int i = 0; i < 4; i++)
         {
@@ -290,9 +288,9 @@ public class ExpeditionHUD : MonoBehaviour
             if (w != null) weaponIcons[i].color = w.Evolved ? Color.white : (w.Definition != null ? w.Definition.Tint : Color.white);
             if (key != iconKeys[i]) { iconKeys[i] = key; weaponIcons[i].sprite = w == null ? null : w.DisplaySprite; }
             weaponIcons[i].enabled = w != null;
-            string wText = w == null ? "" : w.Name + "\n<size=12>" + (w.IsGenesis ? "창세 · " : w.Transcendent ? "초월 · " : w.BasicMastery ? "극의 · " : w.Evolved ? "진화 · " : "") + "Lv." + w.Rank + (i == repSlot ? (isAuto ? " · 외형자동" : " · 외형고정") : "") + "</size>";
+            string wText = w == null ? "" : w.Name + "\n<size=12>" + (w.IsGenesis ? "창세 · " : w.Transcendent ? "초월 · " : w.BasicMastery ? "극의 · " : w.Evolved ? "진화 · " : "") + "Lv." + w.Rank + "</size>";
             if (lastWeaponTexts[i] != wText) { weaponLabels[i].text = wText; lastWeaponTexts[i] = wText; }
-            weaponColors[i].color = w != null && i == repSlot ? Gold : new Color(.23f, .29f, .31f);
+            weaponColors[i].color = w != null && (w.IsGenesis || w.Transcendent || w.Evolved) ? Gold : new Color(.23f, .29f, .31f);
         }
         }
 

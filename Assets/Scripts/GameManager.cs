@@ -543,6 +543,30 @@ public class GameManager : MonoBehaviour
         rankNameInput.enabled = true;
         rankNameInput.onSelect.AddListener(_ => { if (inBg != null) inBg.color = new Color(0.20f, 0.17f, 0.12f, 0.98f); });
         rankNameInput.onDeselect.AddListener(_ => { if (inBg != null) inBg.color = SurvivorUITheme.StonePanel; });
+#if UNITY_WEBGL && !UNITY_EDITOR
+        rankNameInput.interactable = false;
+        var clickCover = new GameObject("WebRankNickClickCover", typeof(RectTransform));
+        clickCover.transform.SetParent(inGo.transform, false);
+        var ccr = (RectTransform)clickCover.transform;
+        ccr.anchorMin = Vector2.zero; ccr.anchorMax = Vector2.one; ccr.offsetMin = ccr.offsetMax = Vector2.zero;
+        var coverImg = clickCover.AddComponent<UnityEngine.UI.Image>();
+        coverImg.color = new Color(0f, 0f, 0f, 0f);
+        var coverBtn = clickCover.AddComponent<UnityEngine.UI.Button>();
+        var coverNav = coverBtn.navigation; coverNav.mode = UnityEngine.UI.Navigation.Mode.None; coverBtn.navigation = coverNav;
+        coverBtn.onClick.AddListener(() =>
+        {
+            var corners = new Vector3[4];
+            ir.GetWorldCorners(corners);
+            float sw = Mathf.Max(1f, Screen.width);
+            float sh = Mathf.Max(1f, Screen.height);
+            float xNorm = Mathf.Clamp01(corners[0].x / sw);
+            float wNorm = Mathf.Clamp01((corners[2].x - corners[0].x) / sw);
+            float yTopNorm = Mathf.Clamp01(1f - corners[2].y / sh);
+            float hNorm = Mathf.Clamp01((corners[2].y - corners[0].y) / sh);
+            string cur = rankNameInput != null ? (rankNameInput.text ?? "") : "";
+            PersistentStorage.OpenWebNicknameInline(gameObject.name, nameof(OnWebRankNicknameSubmitted), cur, xNorm, yTopNorm, wNorm, hNorm);
+        });
+#endif
 
         // Submit button
         var bGo = new GameObject("Submit Rank Button", typeof(RectTransform));
@@ -560,6 +584,16 @@ public class GameManager : MonoBehaviour
         var bl = blGo.AddComponent<TextMeshProUGUI>();
         bl.font = uiFont; bl.fontSize = 20; bl.text = "랭킹 등록"; bl.color = Color.white; bl.alignment = TextAlignmentOptions.Center; bl.raycastTarget = false;
         SurvivorUITheme.ApplyTextShadow(bl);
+    }
+
+    public void OnWebRankNicknameSubmitted(string entered)
+    {
+        PersistentStorage.RestoreWebKeyboardCapture();
+        if (entered == "__CANCEL__") return;
+        string clean = EndlessLeaderboard.SanitizeName(entered);
+        if (clean.Length > 7) clean = clean.Substring(0, 7);
+        if (rankNameInput != null) rankNameInput.SetTextWithoutNotify(clean);
+        if (!string.IsNullOrWhiteSpace(clean)) EndlessLeaderboard.SavedNickname = clean;
     }
 
     private void OnClickSubmitRank()

@@ -162,7 +162,7 @@ public sealed class IciclePillarHazard : MonoBehaviour
         if (enemy == null) return;
 
         // Lock movement & combat motors so the pillar acts as a stationary destructible objective.
-        enemy.UseExpeditionMotor(true);
+        enemy.UseExpeditionMotor(false);
         var motor = enemy.GetComponent<ExpeditionEnemyMotor>();
         if (motor != null) motor.enabled = false;
         var combat = enemy.GetComponent<EnemyCombatPattern>();

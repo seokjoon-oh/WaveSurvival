@@ -127,9 +127,9 @@ public class ClassWeaponVisual : MonoBehaviour
     {
         if(!configured||attack==null||held==null)return;
         if (silhouetteOutline != null) silhouetteOutline.enabled = CombatFeedbackFX.ShowHitbox;
-        var w = attack.WeaponAt(attack.RepresentativeSlot);
-        bool showFloating = w != null && (w.Evolved || activeHeroKind == SurvivorClassKind.Gunner);
-        held.enabled = showFloating;
+        // Floating hand-held weapon sprite removed for visual cleanliness (keeps hero sprite, aura, and Genesis orbs).
+        bool showFloating = false;
+        held.enabled = false;
         bool hasGenesis = attack.HasGenesisWeapon;
         if (transcendentAura != null)
         {
@@ -147,22 +147,6 @@ public class ClassWeaponVisual : MonoBehaviour
         }
         UpdateGenesisOrbs(hasGenesis);
         if (!showFloating) { displayed = null; return; }
-        var targetHeld = w.DisplaySprite;
-        if (displayed != w || held.sprite != targetHeld)
-        {
-            displayed = w;
-            held.sprite = targetHeld;
-        }
-        // Display size stays readable while actual attack size grows without an upgrade cap.
-        if (w.Transcendent)
-        {
-            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 6f);
-            held.color = Color.Lerp(new Color(1f, 0.94f, 0.72f), Color.white, pulse);
-        }
-        else if (w.Evolved)
-            held.color = Color.white;
-        else
-            held.color = w.Definition.Tint;
     }
 
     private void UpdateGenesisOrbs(bool active)

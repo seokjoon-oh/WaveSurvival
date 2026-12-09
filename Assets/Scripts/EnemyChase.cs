@@ -75,7 +75,8 @@ public class EnemyChase : MonoBehaviour
         maxHealth = (int)System.Math.Min(int.MaxValue, clamped);
         runtimeMaxHealth = CombatNumbers.FromLegacyLong(clamped);
         currentHealth = runtimeMaxHealth;
-        moveSpeed *= Mathf.Max(0.1f, speedMultiplier);
+        appliedSpeedScale = Mathf.Max(0.1f, speedMultiplier);
+        moveSpeed *= appliedSpeedScale;
         experienceReward = Mathf.Max(1, reward);
         if (batMotor != null) batMotor.ScaleCruiseSpeed(speedMultiplier);
     }
@@ -100,22 +101,40 @@ public class EnemyChase : MonoBehaviour
     void OnEnable() { if (!Live.Contains(this)) Live.Add(this); BossHealthHUD.Register(this); }
     void OnDisable() { Live.Remove(this); BossHealthHUD.Unregister(this); }
     private SpriteRenderer body;
-    private Material original;
-    private static Material flash;
     private float flashUntil;
+    private Color restBodyColor = Color.white;
+    private bool hasRestBodyColor;
+    private bool isColorFlashing;
     private float hitSquashUntil;
     private float waddleSeed;
     private Vector3 restBodyPos, restBodyScale, shadowBaseScale, lastFramePos;
     private Transform groundShadow;
     private bool capturedRestBody;
 
+    public bool IsHitFlashing => Time.time < flashUntil;
     public float HitSquashFactor => Time.time < hitSquashUntil ? Mathf.Clamp01((hitSquashUntil - Time.time) / 0.11f) : 0f;
     public Transform GroundShadow => groundShadow;
     public Vector3 ShadowBaseScale => shadowBaseScale;
 
     void LateUpdate()
     {
-        if (body && body.sharedMaterial == flash && Time.time >= flashUntil) body.sharedMaterial = original;
+        if (body && !isBoss)
+        {
+            if (Time.time < flashUntil)
+            {
+                if (!isColorFlashing)
+                {
+                    if (!hasRestBodyColor) { restBodyColor = body.color; hasRestBodyColor = true; }
+                    isColorFlashing = true;
+                }
+                body.color = new Color(1f, 0.36f, 0.30f, restBodyColor.a);
+            }
+            else if (isColorFlashing)
+            {
+                body.color = restBodyColor;
+                isColorFlashing = false;
+            }
+        }
         bool blocked = GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked;
         if (!isDead && knockbackTime > 0f && !blocked)
         {
@@ -154,11 +173,12 @@ public class EnemyChase : MonoBehaviour
     }
 
     private bool specialMotor;
+    private float appliedSpeedScale = 1f;
     private ExpeditionEnemyMotor expeditionMotor;
     public void UseExpeditionMotor(bool boss)
     {
         specialMotor = true; isBoss = boss; expeditionMotor = GetComponent<ExpeditionEnemyMotor>();
-        if (boss) moveSpeed = CombatFeedbackPolicy.BossCruiseSpeed(EncounterRegion);
+        if (boss) moveSpeed = CombatFeedbackPolicy.BossCruiseSpeed(EncounterRegion) * Mathf.Clamp(appliedSpeedScale, 0.85f, 1.85f);
         if (boss) BossHealthHUD.Register(this);
     }
 
@@ -173,8 +193,6 @@ public class EnemyChase : MonoBehaviour
         waddleSeed = Random.Range(0f, 6.283f);
         var child = transform.Find("Visual/Body");
         if (child) body = child.GetComponent<SpriteRenderer>();
-        if (body) original = body.sharedMaterial;
-        if (!flash) { var sh = Resources.Load<Shader>("WSWhite"); if (sh) flash = new Material(sh); }
         isDead = false;
     }
 
@@ -221,7 +239,7 @@ public class EnemyChase : MonoBehaviour
             damage = Mathf.CeilToInt(damage * 1.25f);
         damage = PassiveWeaponSystem.ModifyIncomingDamage(this, damage);
         damage = ElementalResonance.ModifyIncomingDamage(this, damage);
-        if (IsStealthUntargetable) return 0;
+        if (IsStealthUntargetable) damage = Mathf.Max(1, Mathf.RoundToInt(damage * 0.5f));
         if (IsStealthExposed) damage = Mathf.CeilToInt(damage * 1.25f);
         int dealt = (int)System.Math.Min(currentHealth, (long)damage);
         GateFeedback.Hit(transform.position, dealt, visual);
@@ -229,7 +247,13 @@ public class EnemyChase : MonoBehaviour
         if (weaponSlot >= 0) DamageAttributed?.Invoke(weaponSlot, dealt);
         currentHealth -= damage;
         hitSquashUntil = Time.time + 0.11f;
-        if (body && flash) { body.sharedMaterial = flash; flashUntil = Time.time + .075f; }
+        // Native URP 2D color hit-flash (avoids legacy WSWhite shader material swap that caused WebGL sprite-atlas batching glitches).
+        if (body)
+        {
+            if (!isBoss && !isColorFlashing && !hasRestBodyColor) { restBodyColor = body.color; hasRestBodyColor = true; }
+            flashUntil = Time.time + 0.08f;
+            if (!isBoss) { body.color = new Color(1f, 0.36f, 0.30f, restBodyColor.a); isColorFlashing = true; }
+        }
 
         if (currentHealth <= 0L)
         {

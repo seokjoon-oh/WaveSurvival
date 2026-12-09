@@ -608,6 +608,7 @@ public class WaveSpawner : MonoBehaviour
 		Debug.Log($"Wave {currentWave} completed / active play {Time.time - waveStartedAt:0.0}s");
         isCombatActive = false;
         EnemyProjectile.ClearAllActive();
+        ExpeditionEnemyMotor.ResetGlobalLocks();
         BossHazardZone.ClearAll();
         DeathNovaHazard.ClearAll();
         IcePatchZone.ClearAll();
@@ -759,7 +760,20 @@ public class WaveSpawner : MonoBehaviour
                 var candidate = anchor + new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0) * rad;
                 if (TerrainCollision.IsFree(candidate, 1.1f)) { spawnPosition = candidate; found = true; break; }
             }
-            if (!found) return null;
+            if (!found)
+            {
+                Vector2 nf = TerrainCollision.NearestFree(anchor, 1.1f);
+                if (TerrainCollision.IsFree(nf, 1.1f))
+                {
+                    spawnPosition = new Vector3(nf.x, nf.y, 0f);
+                }
+                else
+                {
+                    var arena = ArenaFloorVisual.Active;
+                    Vector2 c = arena != null ? (arena.WalkMin + arena.WalkMax) * 0.5f : Vector2.zero;
+                    spawnPosition = new Vector3(c.x, c.y, 0f);
+                }
+            }
         }
         EnemyChase enemy = Instantiate(prefab, spawnPosition, Quaternion.identity);
         int encounterRegion = regionIndex;
@@ -799,10 +813,10 @@ public class WaveSpawner : MonoBehaviour
             if (useTwoRegionCampaign)
             {
                 if (kind == 'B' || kind == 'M')
-                    speedScale *= regionIndex == 0 ? 1.18f : 1.28f;
+                    speedScale *= isEndlessMode ? 1.40f : regionIndex >= 2 ? 1.36f : regionIndex == 1 ? 1.28f : 1.18f;
                 else
                 {
-                    speedScale *= regionIndex == 0 ? 1.28f : 1.40f;
+                    speedScale *= isEndlessMode ? 1.50f : regionIndex >= 2 ? 1.48f : regionIndex == 1 ? 1.40f : 1.28f;
                     if (kind == 'F' || kind == 'V') speedScale *= 1.22f;
                     else if (kind == 'D') speedScale *= 1.15f;
                 }

@@ -70,19 +70,25 @@ public class PlayerMeleeSwing : MonoBehaviour
         if (owner == null || (GameManager.Instance != null && GameManager.Instance.IsGameOver)) { Destroy(gameObject); return; }
         if (GameManager.Instance != null && GameManager.Instance.IsGameplayBlocked) return;
         // Active swing lasts 0.16s. A target is hit at most once per swing.
-        EnemySpatialGrid.QueryCircle(owner.position, radius + 0.5f, hitCandidates);
+        EnemySpatialGrid.QueryCircle(owner.position, radius + 1.1f, hitCandidates);
         for (int i = 0; i < hitCandidates.Count; i++)
         {
             var enemy = hitCandidates[i];
             if (enemy == null || !enemy.isActiveAndEnabled || !enemy.IsAlive || struck.Contains(enemy)) continue;
             Vector2 offset = enemy.transform.position - owner.position;
+            float bodyPad = enemy.IsBoss ? 0.65f : Mathf.Min(0.20f, enemy.CrowdRadius * 0.40f);
             if (thrust)
             {
                 float forward = Vector2.Dot(offset, direction);
                 float side = Mathf.Abs(offset.x * direction.y - offset.y * direction.x);
-                if (forward < 0f || forward > radius || side > halfWidth) continue;
+                if (forward < -bodyPad || forward > radius + bodyPad || side > halfWidth + bodyPad) continue;
             }
-            else if (offset.sqrMagnitude > radius * radius || (offset.sqrMagnitude > 0.0001f && Vector2.Angle(direction, offset) > angle * 0.5f)) continue;
+            else
+            {
+                float reach = radius + bodyPad;
+                float angleGrace = enemy.IsBoss ? 12f : 0f;
+                if (offset.sqrMagnitude > reach * reach || (offset.sqrMagnitude > 0.0001f && Vector2.Angle(direction, offset) > angle * 0.5f + angleGrace)) continue;
+            }
             struck.Add(enemy);
             long before = enemy.CurrentHealth;
             enemy.TakeDamage(damage, criticalTier, damageVisual, weaponSlot);

@@ -31,6 +31,7 @@ public sealed class RiftRelicSystem : MonoBehaviour
     private static readonly float[] bladeWaveReadyAt = new float[5];
     private static readonly int[] rangedWaveCounters = new int[5];
     private static float meleeRicochetReadyAt;
+    private static int corpseBombDepth;
 
     public static bool IsOpen => instance != null && instance.modal != null && instance.modal.activeSelf;
     public static bool Has(RiftRelicKind kind) => owned.Contains(kind);
@@ -104,17 +105,26 @@ public sealed class RiftRelicSystem : MonoBehaviour
                 }
             }
         }
-        if (Has(RiftRelicKind.CorpseBomb) && Random.value < 0.18f)
+        if (Has(RiftRelicKind.CorpseBomb) && corpseBombDepth < 3 && Random.value < 0.18f)
         {
             Vector3 pos = foe.transform.position;
             int blastDmg = (int)System.Math.Min(int.MaxValue, System.Math.Max(200L, (long)(foe.MaxHealth * 0.35d)));
             ClassShotEffect.ShowExplosion(pos, 2.4f, new Color(1f, 0.48f, 0.14f, 0.90f));
-            EnemySpatialGrid.QueryCircle(pos, 2.4f, scratch);
-            for (int i = 0; i < scratch.Count; i++)
+            var blastTargets = new List<EnemyChase>(16);
+            EnemySpatialGrid.QueryCircle(pos, 2.4f, blastTargets);
+            corpseBombDepth++;
+            try
             {
-                var other = scratch[i];
-                if (other == null || other == foe || !other.IsAlive) continue;
-                other.TakeDamage(blastDmg, 0, DamageVisualKind.Heavy);
+                for (int i = 0; i < blastTargets.Count; i++)
+                {
+                    var other = blastTargets[i];
+                    if (other == null || other == foe || !other.IsAlive) continue;
+                    other.TakeDamage(blastDmg, 0, DamageVisualKind.Heavy);
+                }
+            }
+            finally
+            {
+                corpseBombDepth--;
             }
         }
     }

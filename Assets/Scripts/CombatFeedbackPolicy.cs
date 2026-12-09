@@ -4,27 +4,32 @@ using UnityEngine;
 public static class CombatFeedbackPolicy
 {
     public const float MinimumPickupRadius = 1.8f;
-    public static float BossCruiseSpeed(int region) => region == 0 ? 2.8f : 3.2f;
+    public static float BossCruiseSpeed(int region)
+        => region >= 3 ? 4.35f : region == 2 ? 4.15f : region == 1 ? 3.85f : 3.45f;
     public static float DashReach(char role, int region)
-        => role == 'B' || role == 'M' ? 8f : role == 'D' ? (region == 1 ? 6f : 5f) : (region == 1 ? 4f : 3.3f);
+        => (role == 'B' || role == 'M')
+            ? (region >= 3 ? 9.2f : region == 2 ? 8.8f : region == 1 ? 8.4f : 7.8f)
+            : role == 'D'
+                ? (region >= 3 ? 6.8f : region == 2 ? 6.4f : region == 1 ? 5.9f : 5.0f)
+                : (region >= 3 ? 4.6f : region == 2 ? 4.3f : region == 1 ? 4.0f : 3.3f);
 
     public static float StartRange(char role, int region, EncounterPatterns.Kind kind)
     {
         bool boss = role == 'B' || role == 'M';
-        if (kind == EncounterPatterns.Kind.Slash) return boss ? 2.6f : 1.35f;
-        if (kind == EncounterPatterns.Kind.ReturnDash) return 6.4f;
-        if (kind == EncounterPatterns.Kind.FlankDash) return 5.5f;
-        if (kind == EncounterPatterns.Kind.Dash) return DashReach(role, region) - .4f;
-        if (kind == EncounterPatterns.Kind.Leap) return boss ? 6.5f : 5f;
-        if (kind == EncounterPatterns.Kind.ShockwaveRing) return 6.8f;
-        if (kind == EncounterPatterns.Kind.CrossBeam || kind == EncounterPatterns.Kind.RotatingCrossBeam) return 9.0f;
-        if (kind == EncounterPatterns.Kind.RandomScatter) return 8.5f;
-        if (kind == EncounterPatterns.Kind.EmberTempest) return 9.5f;
-        if (kind == EncounterPatterns.Kind.MeteorRain) return 9.2f;
-        if (kind == EncounterPatterns.Kind.DoubleRing) return 7.2f;
-        if (kind == EncounterPatterns.Kind.FlameZone || kind == EncounterPatterns.Kind.StaggerSlam) return boss ? 7.5f : 5.5f;
+        if (kind == EncounterPatterns.Kind.Slash) return boss ? 3.2f : 1.35f;
+        if (kind == EncounterPatterns.Kind.ReturnDash) return boss ? 8.5f : 6.4f;
+        if (kind == EncounterPatterns.Kind.FlankDash) return boss ? 7.8f : 5.5f;
+        if (kind == EncounterPatterns.Kind.Dash) return boss ? Mathf.Max(DashReach(role, region) + 1.2f, 8.8f) : DashReach(role, region) - .4f;
+        if (kind == EncounterPatterns.Kind.Leap || kind == EncounterPatterns.Kind.FrostLeap) return boss ? 10.0f : 5.2f;
+        if (kind == EncounterPatterns.Kind.ShockwaveRing) return boss ? 8.8f : 6.8f;
+        if (kind == EncounterPatterns.Kind.CrossBeam || kind == EncounterPatterns.Kind.RotatingCrossBeam) return 11.5f;
+        if (kind == EncounterPatterns.Kind.RandomScatter) return 10.5f;
+        if (kind == EncounterPatterns.Kind.EmberTempest) return 11.5f;
+        if (kind == EncounterPatterns.Kind.MeteorRain) return 11.5f;
+        if (kind == EncounterPatterns.Kind.DoubleRing) return boss ? 9.5f : 7.2f;
+        if (kind == EncounterPatterns.Kind.FlameZone || kind == EncounterPatterns.Kind.StaggerSlam) return boss ? 10.0f : 5.5f;
         if (role == 'H') return 2.5f;
-        return boss ? 7.2f : 6f;
+        return boss ? 10.5f : 6f;
     }
 
     // Preserved for Phase 13 validation compatibility.

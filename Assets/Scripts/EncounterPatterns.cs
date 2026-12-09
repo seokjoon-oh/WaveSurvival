@@ -186,30 +186,35 @@ public static class EncounterPatterns
 
     public static float Warning(char role, int region, Kind pattern)
     {
-        if (pattern == Kind.IceSlideDash) return role == 'B' || role == 'M' ? .64f : .68f;
-        if (pattern == Kind.IcicleDrop) return .78f;
-        if (pattern == Kind.FrostWave) return .76f;
-        if (pattern == Kind.FrostRake) return .74f;
-        if (pattern == Kind.IciclePillar) return .82f;
-        if (pattern == Kind.FrostRing) return .74f;
-        if (pattern == Kind.AbsoluteZero) return 1.15f;
-        if (pattern == Kind.BlizzardMirage) return .72f;
-        if (pattern == Kind.FrostLeap) return .82f;
-        if (pattern == Kind.Leap) return .88f;
-        if (pattern == Kind.RandomScatter) return .68f;
-        if (pattern == Kind.ShockwaveRing) return .90f;
-        if (pattern == Kind.EmberTempest) return .62f;
-        if (pattern == Kind.DoubleRing) return .72f;
-        if (pattern == Kind.MeteorRain) return .88f;
-        if (pattern == Kind.CrossBeam) return .85f;
-        if (pattern == Kind.RotatingCrossBeam) return .82f;
-        if (pattern == Kind.FlameZone) return .82f;
-        if (pattern == Kind.StaggerSlam) return .70f;
-        if (pattern == Kind.SpiralNova) return .72f;
-        if (pattern == Kind.ReturnDash) return .68f;
-        if (pattern == Kind.FlankDash) return .64f;
-        if (role == 'B' || role == 'M') return pattern == Kind.Dash ? .66f : .80f;
-        if (pattern == Kind.Dash) return role == 'D' ? .74f : (region >= 1 ? .60f : .66f);
-        return pattern == Kind.Slash ? .55f : .78f;
+        bool boss = role == 'B' || role == 'M';
+        float stageMult = region >= 3 ? 0.84f : region == 2 ? 0.88f : region == 1 ? 0.94f : 1.00f;
+        float baseWarn;
+        if (pattern == Kind.IceSlideDash) baseWarn = boss ? .58f : .68f;
+        else if (pattern == Kind.IcicleDrop) baseWarn = boss ? .68f : .78f;
+        else if (pattern == Kind.FrostWave) baseWarn = boss ? .66f : .76f;
+        else if (pattern == Kind.FrostRake) baseWarn = .66f;
+        else if (pattern == Kind.IciclePillar) baseWarn = .76f;
+        else if (pattern == Kind.FrostRing) baseWarn = .68f;
+        else if (pattern == Kind.AbsoluteZero) baseWarn = 1.06f;
+        else if (pattern == Kind.BlizzardMirage) baseWarn = .66f;
+        else if (pattern == Kind.FrostLeap) baseWarn = .68f;
+        else if (pattern == Kind.Leap) baseWarn = boss ? .72f : .82f;
+        else if (pattern == Kind.RandomScatter) baseWarn = boss ? .60f : .68f;
+        else if (pattern == Kind.ShockwaveRing) baseWarn = .78f;
+        else if (pattern == Kind.EmberTempest) baseWarn = .60f;
+        else if (pattern == Kind.DoubleRing) baseWarn = .66f;
+        else if (pattern == Kind.MeteorRain) baseWarn = .76f;
+        else if (pattern == Kind.CrossBeam) baseWarn = .74f;
+        else if (pattern == Kind.RotatingCrossBeam) baseWarn = .70f;
+        else if (pattern == Kind.FlameZone) baseWarn = .72f;
+        else if (pattern == Kind.StaggerSlam) baseWarn = boss ? .64f : .72f;
+        else if (pattern == Kind.SpiralNova) baseWarn = .64f;
+        else if (pattern == Kind.ReturnDash) baseWarn = boss ? .60f : .68f;
+        else if (pattern == Kind.FlankDash) baseWarn = boss ? .58f : .64f;
+        else if (boss) baseWarn = pattern == Kind.Dash ? .58f : .70f;
+        else if (pattern == Kind.Dash) baseWarn = role == 'D' ? .74f : .64f;
+        else baseWarn = pattern == Kind.Slash ? .55f : .78f;
+        float scaled = baseWarn * stageMult;
+        return scaled < 0.36f ? 0.36f : scaled;
     }
 }

@@ -138,6 +138,7 @@ public class Bullet : MonoBehaviour
         explosionRadius = 0f;
         lifetime = 3f;
         spent = false;
+        explodedOnce = false;
         maxTravelDistance = float.PositiveInfinity;
         travelled = 0f;
         struck.Clear();
@@ -611,6 +612,7 @@ public class Bullet : MonoBehaviour
     private float explosionRadius;
     private float lifetime = 3f;
     private bool spent;
+    private bool explodedOnce;
     private float maxTravelDistance = float.PositiveInfinity, travelled;
     public void SetMaxTravelDistance(float value) { maxTravelDistance = Mathf.Max(0.1f, value); }
 
@@ -636,6 +638,7 @@ public class Bullet : MonoBehaviour
 
     private readonly HashSet<EnemyChase> struck = new HashSet<EnemyChase>();
     private static readonly List<EnemyChase> queryBuffer = new List<EnemyChase>(32);
+    private static readonly List<EnemyChase> explodeBuffer = new List<EnemyChase>(32);
 
     public void SetHitRadius(float radius) { hitRadius = Mathf.Max(0.01f, radius); }
     public void SetTarget(EnemyChase enemy) { target = enemy; linear = false; }
@@ -722,7 +725,8 @@ public class Bullet : MonoBehaviour
         if (linear) { Fly(); return; }
         if (target == null || !target.IsAlive) { Finish(); return; }
         transform.position = Vector3.MoveTowards(transform.position, target.transform.position, speed * Time.deltaTime);
-        if (Vector2.Distance(transform.position, target.transform.position) <= hitRadius)
+        float homingReach = hitRadius + (target.IsBoss ? 0.65f : Mathf.Min(0.22f, target.CrowdRadius * 0.45f));
+        if (Vector2.Distance(transform.position, target.transform.position) <= homingReach)
         {
             if (explosionRadius > 0f) Explode(transform.position, target);
             else DealDamage(target);
@@ -739,7 +743,7 @@ public class Bullet : MonoBehaviour
         float length = (end - start).magnitude;
 
         Vector2 mid = (start + end) * 0.5f;
-        float searchRadius = length * 0.5f + hitRadius + 1.0f;
+        float searchRadius = length * 0.5f + hitRadius + 1.5f;
         EnemySpatialGrid.QueryCircle(mid, searchRadius, queryBuffer);
 
         // Check the whole travelled segment, including at low frame rates.
@@ -754,7 +758,9 @@ public class Bullet : MonoBehaviour
                 Vector2 diff = (Vector2)enemy.transform.position - start;
                 float along = Vector2.Dot(diff, direction);
                 float perpendicular = Mathf.Max(0f, diff.sqrMagnitude - along * along);
-                float radiusSquared = hitRadius * hitRadius;
+                float bodyPad = enemy.IsBoss ? 0.65f : Mathf.Min(0.22f, enemy.CrowdRadius * 0.45f);
+                float effectiveRadius = hitRadius + bodyPad;
+                float radiusSquared = effectiveRadius * effectiveRadius;
                 if (perpendicular > radiusSquared) continue;
                 float half = Mathf.Sqrt(Mathf.Max(0f, radiusSquared - perpendicular));
                 float entry = Mathf.Max(0f, along - half);
@@ -765,12 +771,17 @@ public class Bullet : MonoBehaviour
             if (!nearest) break;
             struck.Add(nearest);
             hitsLeft--;
-            if (explosionRadius > 0f)
+            if (explosionRadius > 0f && !explodedOnce)
             {
+                explodedOnce = true;
                 Vector2 contact = start + direction * first;
                 Explode(new Vector3(contact.x, contact.y, transform.position.z), nearest);
-                Finish();
-                return;
+                if (hitsLeft <= 0)
+                {
+                    Finish();
+                    return;
+                }
+                continue;
             }
             DealDamage(nearest);
         }
@@ -780,19 +791,26 @@ public class Bullet : MonoBehaviour
 
     private void Explode(Vector3 center, EnemyChase directHit)
     {
-        float radiusSquared = explosionRadius * explosionRadius;
-        EnemySpatialGrid.QueryCircle(center, explosionRadius + 0.5f, queryBuffer);
+        EnemySpatialGrid.QueryCircle(center, explosionRadius + 1.0f, explodeBuffer);
         bool directIncluded = false;
         // Include the direct hit in this loop: do not deal a second direct-hit damage.
-        for (int i = 0; i < queryBuffer.Count; i++)
+        for (int i = 0; i < explodeBuffer.Count; i++)
         {
-            var enemy = queryBuffer[i];
+            var enemy = explodeBuffer[i];
             if (!enemy || !enemy.IsAlive) continue;
             if (enemy == directHit) directIncluded = true;
-            if (enemy == directHit || ((Vector2)(enemy.transform.position - center)).sqrMagnitude <= radiusSquared)
+            float blastReach = explosionRadius + (enemy.IsBoss ? 0.55f : 0f);
+            if (enemy == directHit || ((Vector2)(enemy.transform.position - center)).sqrMagnitude <= blastReach * blastReach)
+            {
+                struck.Add(enemy);
                 DealDamage(enemy);
+            }
         }
-        if (!directIncluded && directHit != null && directHit.IsAlive) DealDamage(directHit);
+        if (!directIncluded && directHit != null && directHit.IsAlive)
+        {
+            struck.Add(directHit);
+            DealDamage(directHit);
+        }
 
         Color blastColor = damageVisual == DamageVisualKind.Heavy
             ? new Color(1f, 0.52f, 0.16f)
