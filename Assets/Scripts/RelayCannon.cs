@@ -12,6 +12,7 @@ public class RelayCannon : MonoBehaviour
 	private static Sprite disk, outline;
 	private Vector3 landing;
 	private float cooldown, flight = -1, fade;
+	private readonly System.Collections.Generic.List<EnemyChase> blastTargets = new System.Collections.Generic.List<EnemyChase>(16);
 	private bool blocked => GameManager.Instance && GameManager.Instance.IsGameplayBlocked;
 	void Start()
 	{
@@ -50,8 +51,20 @@ public class RelayCannon : MonoBehaviour
 			if (t >= 1)
 			{
 				flight = -1; shell.enabled = false; fade = .16f;
-				foreach (var e in EnemyChase.Live)
-					if (e && e.IsAlive && ((Vector2)(e.transform.position - landing)).sqrMagnitude <= blastRadius * blastRadius) e.TakeDamage(CombatNumbers.FromLegacy(damage));
+				float r2 = blastRadius * blastRadius;
+				blastTargets.Clear();
+				var live = EnemyChase.Live;
+				for (int i = 0; i < live.Count; i++)
+				{
+					var e = live[i];
+					if (e && e.IsAlive && ((Vector2)(e.transform.position - landing)).sqrMagnitude <= r2) blastTargets.Add(e);
+				}
+				for (int i = 0; i < blastTargets.Count; i++)
+				{
+					var e = blastTargets[i];
+					if (e && e.IsAlive) e.TakeDamage(CombatNumbers.FromLegacy(damage));
+				}
+				blastTargets.Clear();
 				if (boom) source.PlayOneShot(boom, .45f);
 			}
 			return;

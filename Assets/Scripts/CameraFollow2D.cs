@@ -23,7 +23,7 @@ public class CameraFollow2D : MonoBehaviour
     public static bool ShakeEnabled
     {
         get => PlayerPrefs.GetInt(ShakePrefKey, 1) != 0;
-        set { PlayerPrefs.SetInt(ShakePrefKey, value ? 1 : 0); PlayerPrefs.Save(); }
+        set { try { PlayerPrefs.SetInt(ShakePrefKey, value ? 1 : 0); PlayerPrefs.Save(); } catch { } }
     }
 
     public static int ZoomStep
@@ -32,8 +32,7 @@ public class CameraFollow2D : MonoBehaviour
         set
         {
             int v = Mathf.Clamp(value, 0, ZoomOrthoMults.Length - 1);
-            PlayerPrefs.SetInt(ZoomPrefKey, v);
-            PlayerPrefs.Save();
+            try { PlayerPrefs.SetInt(ZoomPrefKey, v); PlayerPrefs.Save(); } catch { }
             if (Active != null) Active.ApplyZoom();
         }
     }

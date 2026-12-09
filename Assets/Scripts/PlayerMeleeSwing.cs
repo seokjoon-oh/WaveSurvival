@@ -42,7 +42,7 @@ public class PlayerMeleeSwing : MonoBehaviour
         swing.direction = direction.normalized; swing.radius = length;
         swing.damage = damage; swing.thrust = true; swing.halfWidth = width; swing.weaponSlot = weaponSlot;
         swing.thrustLine = swing.gameObject.AddComponent<LineRenderer>();
-        swing.thrustLine.sharedMaterial = ThrustMaterial;
+        var mat = ThrustMaterial; if (mat != null) swing.thrustLine.sharedMaterial = mat;
         swing.thrustLine.useWorldSpace = true; swing.thrustLine.positionCount = 2;
         swing.thrustLine.startWidth = swing.thrustLine.endWidth = width * 2f;
         float ea = CombatFeedbackFX.EffectAlpha;
@@ -55,7 +55,7 @@ public class PlayerMeleeSwing : MonoBehaviour
     private static Material thrustMaterial;
     private static Material ThrustMaterial
     {
-        get { if (thrustMaterial == null) thrustMaterial = new Material(Shader.Find("Sprites/Default")); return thrustMaterial; }
+        get { if (thrustMaterial == null) { var shader = Shader.Find("Sprites/Default"); if (shader != null) thrustMaterial = new Material(shader); } return thrustMaterial; }
     }
 
     private void DrawThrust()

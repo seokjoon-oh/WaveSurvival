@@ -14,7 +14,7 @@ public class MobileJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler,
     private bool held, floating;
     private bool configuredFloating, lastFixed;
     public static bool FixedMode => PlayerPrefs.GetInt("WaveSurvival.FixedJoystick",0)==1;
-    public static void SetFixedMode(bool value) {PlayerPrefs.SetInt("WaveSurvival.FixedJoystick",value?1:0);PlayerPrefs.Save();}
+    public static void SetFixedMode(bool value) { try { PlayerPrefs.SetInt("WaveSurvival.FixedJoystick", value ? 1 : 0); PlayerPrefs.Save(); } catch { } }
     private int heldScreenWidth, heldScreenHeight;
     private Rect heldSafeArea, heldHostRect;
     private float requestedSize;

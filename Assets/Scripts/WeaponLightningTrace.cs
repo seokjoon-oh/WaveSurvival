@@ -13,8 +13,8 @@ public sealed class WeaponLightningTrace : MonoBehaviour
         {
             trace = new GameObject("Chain Lightning").AddComponent<WeaponLightningTrace>();
             trace.line = trace.gameObject.AddComponent<LineRenderer>();
-            if (material == null) material = new Material(Shader.Find("Sprites/Default"));
-            trace.line.sharedMaterial = material;
+            if (material == null) { var shader = Shader.Find("Sprites/Default"); if (shader != null) material = new Material(shader); }
+            if (material != null) trace.line.sharedMaterial = material;
             trace.line.useWorldSpace = true;
             trace.line.positionCount = 5;
             trace.line.startWidth = .075f;

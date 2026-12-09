@@ -151,7 +151,7 @@ public class SurvivorFrontEnd : MonoBehaviour
 
     private void CloseDetails()
     {
-        if (detailsPanel != null && detailsPanel.activeSelf) { detailsPanel.SetActive(false); PlayerPrefs.Save(); }
+        if (detailsPanel != null && detailsPanel.activeSelf) { detailsPanel.SetActive(false); try { PlayerPrefs.Save(); } catch { } }
     }
 
     private void NewDetails(string heading)
@@ -658,7 +658,7 @@ public class SurvivorFrontEnd : MonoBehaviour
         slider.onValueChanged.AddListener(value =>
         {
             AudioListener.volume = value;
-            PlayerPrefs.SetFloat(VolumeKey, value);
+            try { PlayerPrefs.SetFloat(VolumeKey, value); } catch { }
             valueLabel.text = "전체 음량 " + Mathf.RoundToInt(value * 100f) + "%";
         });
         Button("배경음악: " + (CombatFeedbackFX.BgmEnabled ? "켜짐" : "꺼짐"), detailsPanel.transform,
@@ -737,7 +737,7 @@ public class SurvivorFrontEnd : MonoBehaviour
         return button;
     }
 
-    private void OnDisable() { PlayerPrefs.Save(); if (root != null) root.SetActive(false); }
+    private void OnDisable() { try { PlayerPrefs.Save(); } catch { } if (root != null) root.SetActive(false); }
     private void OnEnable() { if (root != null) root.SetActive(true); }
     private void OnDestroy() { if (root != null) Destroy(root); }
 }
