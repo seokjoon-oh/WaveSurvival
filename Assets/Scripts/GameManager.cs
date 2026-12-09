@@ -735,6 +735,8 @@ public class GameManager : MonoBehaviour
 		Time.timeScale = 1f;
 		EndlessHazardDirector.ResetAll();
 		RiftPathChoice.ClearActive();
+		ExpeditionEnemyMotor.ResetGlobalLocks();
+		PlayerFrostStatus.ResetAll();
 		ObjectPool.ClearAll();
 		SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
 	}
