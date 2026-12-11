@@ -502,6 +502,21 @@ public class WaveSpawner : MonoBehaviour
 		int enemyCount = pattern.Length;
 		Debug.Log($"Wave {currentWave}: {enemyCount} enemies ({pattern})");
 
+		// Phase 200: Plan 1-2 Vampire Survivors-style formation spawn milestones inside the non-boss portion of the wave.
+		int vanguardEnd = enemyCount;
+		for (int k = 0; k < enemyCount; k++)
+		{
+			if (pattern[k] == 'B' || pattern[k] == 'M') { vanguardEnd = k; break; }
+		}
+		int formAt1 = -1, formAt2 = -1;
+		if (player != null && vanguardEnd >= 16 && (isEndlessMode || currentWave >= 2))
+		{
+			formAt1 = Mathf.Clamp(Mathf.RoundToInt(vanguardEnd * 0.36f), 4, vanguardEnd - 10);
+			if (vanguardEnd >= 30 && (isEndlessMode || regionIndex >= 1 || currentWave >= 5))
+				formAt2 = Mathf.Clamp(Mathf.RoundToInt(vanguardEnd * 0.72f), formAt1 + 12, vanguardEnd - 8);
+		}
+		int formCycle = (regionIndex * 7 + currentWave + endlessWave) % 3;
+
 		for (int i = 0; i < enemyCount; i++)
 		{
 			if (IsFinished) yield break;
@@ -556,6 +571,13 @@ public class WaveSpawner : MonoBehaviour
                 yield return null;
             }
             if (IsFinished) yield break;
+
+            // Phase 200c: Spawn a bonus Vampire Survivors-style formation pack WITHOUT reducing the wave's base pattern.
+            if ((i == formAt1 || i == formAt2) && pattern[i] != 'B' && pattern[i] != 'M')
+            {
+                if (i == formAt1) formAt1 = -1; else formAt2 = -1;
+                SpawnBonusFormationPack(formCycle++);
+            }
 
             // Burst pack spawning for denser horde rush in R1 late (2), R2 (2), and Endless (3).
             int burst = (pattern[i] == 'B' || pattern[i] == 'M') ? 1
@@ -726,7 +748,93 @@ public class WaveSpawner : MonoBehaviour
 		return true;
 	}
 
-	private EnemyChase SpawnEnemy(EnemyChase prefab, char kind, Vector3? explicitPosition = null)
+	// Phase 200c: Spawns a bonus formation pack (Ring / Fast Swarm / Pincer) on top of normal wave spawns.
+	// Wide spacing prevents one-shot AoE deletion, and minimal XP (1) avoids over-leveling.
+	private int SpawnBonusFormationPack(int cycle)
+	{
+		if (player == null) return 0;
+		aliveEnemies.RemoveAll(e => e == null || !e.IsAlive);
+		int avail = MaxConcurrentAlive - aliveEnemies.Count;
+		int maxWant = isEndlessMode ? 12 : (regionIndex >= 1 || currentWave >= 5) ? 10 : 8;
+		int count = Mathf.Min(maxWant, avail);
+		if (count < 6) return 0;
+
+		int formKind = Mathf.Abs(cycle) % 3; // 0: Ring Surround, 1: Fast Swarm Rush, 2: Pincer Wall
+		Vector3 center = player.position;
+		float baseAngle = Random.Range(0f, Mathf.PI * 2f);
+		int spawned = 0;
+		Vector3 SafeFormationPos(Vector3 raw)
+		{
+			Vector3 p = WorldBounds2D.Active != null ? WorldBounds2D.Active.Clamp(raw, 1.6f) : raw;
+			Vector2 diff = (Vector2)(p - center);
+			if (diff.sqrMagnitude < 5.2f * 5.2f)
+			{
+				Vector2 toArena = WorldBounds2D.Active != null ? ((Vector2)WorldBounds2D.Active.Center - (Vector2)center) : -diff;
+				Vector2 dir = toArena.sqrMagnitude > 0.01f ? toArena.normalized : Vector2.right;
+				float jitter = Random.Range(-0.65f, 0.65f);
+				float cs = Mathf.Cos(jitter), sn = Mathf.Sin(jitter);
+				Vector2 rot = new Vector2(dir.x * cs - dir.y * sn, dir.x * sn + dir.y * cs);
+				p = center + (Vector3)(rot * 7.8f);
+				if (WorldBounds2D.Active != null) p = WorldBounds2D.Active.Clamp(p, 1.6f);
+			}
+			return p;
+		}
+
+		if (formKind == 0)
+		{
+			// 360-deg ring (tanky 'H' every 3rd slot) with a fair 40-deg escape gap.
+			float radius = 8.4f;
+			float arcSpan = 320f * Mathf.Deg2Rad;
+			for (int k = 0; k < count; k++)
+			{
+				char kind = (k % 3 == 0 && heavyEnemyPrefab != null) ? 'H' : 'N';
+				float t = count > 1 ? (float)k / (count - 1) : 0f;
+				float ang = baseAngle + t * arcSpan;
+				Vector3 pos = SafeFormationPos(center + new Vector3(Mathf.Cos(ang), Mathf.Sin(ang), 0f) * radius);
+				if (SpawnEnemy(PrefabFor(kind), kind, pos, true) != null) spawned++;
+			}
+		}
+		else if (formKind == 1)
+		{
+			// Wide 2-row fast swarm ('F') surging from one flank.
+			Vector2 fwd = new Vector2(Mathf.Cos(baseAngle), Mathf.Sin(baseAngle));
+			Vector2 perp = new Vector2(-fwd.y, fwd.x);
+			float dist = 8.6f;
+			for (int k = 0; k < count; k++)
+			{
+				char kind = fastEnemyPrefab != null ? 'F' : 'N';
+				int row = k % 2;
+				int col = k / 2;
+				int cols = Mathf.Max(1, (count + 1) / 2);
+				float lateral = cols > 1 ? Mathf.Lerp(-5.6f, 5.6f, (float)col / (cols - 1)) : 0f;
+				float depth = dist + row * 1.60f + (col % 2 == 0 ? 0f : 0.45f);
+				Vector3 pos = SafeFormationPos(center + (Vector3)(fwd * depth + perp * lateral));
+				if (SpawnEnemy(PrefabFor(kind), kind, pos, true) != null) spawned++;
+			}
+		}
+		else
+		{
+			// Wide opposing two-sided pincer wall ('N' + 'F' mixed).
+			bool horiz = Random.value < 0.5f;
+			Vector2 axis = horiz ? Vector2.right : Vector2.up;
+			Vector2 perp = horiz ? Vector2.up : Vector2.right;
+			float dist = 8.6f;
+			int half = count / 2;
+			for (int k = 0; k < count; k++)
+			{
+				char kind = (k % 2 == 1 && fastEnemyPrefab != null) ? 'F' : 'N';
+				bool sideA = k < half;
+				int idx = sideA ? k : (k - half);
+				int sideCount = sideA ? half : (count - half);
+				float lateral = sideCount > 1 ? Mathf.Lerp(-5.0f, 5.0f, (float)idx / (sideCount - 1)) : 0f;
+				Vector3 pos = SafeFormationPos(center + (Vector3)(axis * (sideA ? dist : -dist) + perp * lateral));
+				if (SpawnEnemy(PrefabFor(kind), kind, pos, true) != null) spawned++;
+			}
+		}
+		return spawned;
+	}
+
+	private EnemyChase SpawnEnemy(EnemyChase prefab, char kind, Vector3? explicitPosition = null, bool bonusFormation = false)
 	{
 		Vector3 spawnPosition;
 		if (explicitPosition.HasValue)
@@ -830,6 +938,7 @@ public class WaveSpawner : MonoBehaviour
                 else if (endlessMutation == 3) { reward = Mathf.CeilToInt(reward * 1.50f); }
                 else if (endlessMutation == 4) { health = System.Math.Max(1L, (long)System.Math.Ceiling(health * 0.90)); speedScale *= 1.15f; reward = Mathf.CeilToInt(reward * 1.40f); }
             }
+            if (bonusFormation) reward = 1;
             enemy.ApplyWaveStats(health, speedScale, reward);
         }
         if (kind == 'H' || kind == 'E')

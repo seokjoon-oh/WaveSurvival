@@ -88,6 +88,13 @@ public class Bullet : MonoBehaviour
         VoidGalaxyOrb = 14     // 공허의 대현자 (초월)
     }
 
+    public enum FlightMode { Standard = 0, HomingMissile = 1, AcceleratingRail = 2, SpiralOrbit = 3 }
+    private FlightMode flightMode = FlightMode.Standard;
+    private EnemyChase homingTarget;
+    private float homingTurnRate = 420f;
+    private float flightAge;
+    private float spiralTurnDegPerSec;
+    private float baseLaunchSpeed = 9f;
     private bool spinVisualRing;
     private bool spinBodyVisual;
     private bool pooled;
@@ -95,6 +102,8 @@ public class Bullet : MonoBehaviour
     private static Material sharedTrailMat;
     private static Sprite sharedGlowDisc;
     private static readonly Sprite[] customShapeCache = new Sprite[15];
+    private static readonly Dictionary<string, Sprite> resourceSpriteCache = new Dictionary<string, Sprite>(8);
+    private static readonly List<EnemyChase> homingScanBuffer = new List<EnemyChase>(24);
 
     public void SetPoison(int amount, float duration) { poisonDamage = amount; poisonDuration = duration; }
     public void SetDamageVisual(DamageVisualKind kind) { damageVisual = kind; }
@@ -154,6 +163,12 @@ public class Bullet : MonoBehaviour
         if (haloRenderer != null) haloRenderer.enabled = false;
         if (ringRenderer != null) ringRenderer.enabled = false;
         if (visualTrail != null) { visualTrail.Clear(); visualTrail.emitting = false; }
+        flightMode = FlightMode.Standard;
+        homingTarget = null;
+        homingTurnRate = 420f;
+        flightAge = 0f;
+        spiralTurnDegPerSec = 0f;
+        baseLaunchSpeed = 9f;
         spinVisualRing = false;
         spinBodyVisual = false;
         isRelicSubShot = false;
@@ -377,6 +392,76 @@ public class Bullet : MonoBehaviour
         transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg);
     }
 
+    public void SetResourceSprite(string resourceName, float worldSize, Color tint, bool spinBody = false)
+    {
+        if (string.IsNullOrEmpty(resourceName)) return;
+        if (!resourceSpriteCache.TryGetValue(resourceName, out Sprite sp) || sp == null)
+        {
+            var tex = Resources.Load<Texture2D>(resourceName);
+            if (tex != null)
+            {
+                tex.filterMode = FilterMode.Bilinear;
+                sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), Vector2.one * 0.5f, tex.width);
+                resourceSpriteCache[resourceName] = sp;
+            }
+        }
+        if (sp == null)
+        {
+            SetAtlasSprite(3, classKind == SurvivorClassKind.Gunner ? 0 : classKind == SurvivorClassKind.Archer ? 1 : 2, worldSize, tint, spinBody);
+            return;
+        }
+        if (baseRenderers != null)
+            for (int i = 0; i < baseRenderers.Length; i++)
+                if (baseRenderers[i] != null) baseRenderers[i].enabled = false;
+        if (classVisualRenderer == null)
+        {
+            var visual = new GameObject("Class Projectile Art");
+            visual.transform.SetParent(transform, false);
+            classVisualRenderer = visual.AddComponent<SpriteRenderer>();
+            classVisualRenderer.sortingOrder = 20;
+        }
+        classVisualRenderer.enabled = true;
+        classVisualRenderer.sprite = sp;
+        float classNorm = classKind == SurvivorClassKind.Gunner ? 2.15f
+            : classKind == SurvivorClassKind.Mage ? 1.80f
+            : 1.38f;
+        classVisualRenderer.transform.localScale = Vector3.one * Mathf.Max(0.45f, worldSize * classNorm * 0.58f);
+        Color cTint = tint;
+        cTint.a *= CombatFeedbackFX.EffectAlpha;
+        classVisualRenderer.color = cTint;
+        spinBodyVisual = spinBody;
+        if (!spinBody)
+            transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg);
+    }
+
+    public void ConfigureHomingMissile(EnemyChase initialTarget, float turnDegPerSec = 440f)
+    {
+        flightMode = FlightMode.HomingMissile;
+        homingTarget = initialTarget;
+        homingTurnRate = Mathf.Max(120f, turnDegPerSec);
+        baseLaunchSpeed = speed;
+        flightAge = 0f;
+        maxTravelDistance = Mathf.Max(maxTravelDistance * 1.45f, 22f);
+        lifetime = Mathf.Max(lifetime * 1.45f, 2.2f);
+    }
+
+    public void ConfigureAcceleratingRail()
+    {
+        flightMode = FlightMode.AcceleratingRail;
+        baseLaunchSpeed = speed;
+        flightAge = 0f;
+    }
+
+    public void ConfigureSpiralOrbit(float turnDegPerSec)
+    {
+        flightMode = FlightMode.SpiralOrbit;
+        spiralTurnDegPerSec = turnDegPerSec;
+        baseLaunchSpeed = speed;
+        flightAge = 0f;
+        maxTravelDistance *= 1.25f;
+        lifetime *= 1.25f;
+    }
+
     public void SetAtlasSprite(int col, int topRow, float worldSize, Color tint, bool spinBody = false)
     {
         float classNorm = classKind == SurvivorClassKind.Gunner ? 2.80f
@@ -450,7 +535,7 @@ public class Bullet : MonoBehaviour
         haloRenderer.color = new Color(glowColor.r, glowColor.g, glowColor.b, (tier >= 2 ? 0.68f : 0.42f) * efAlpha);
         haloRenderer.transform.localScale = Vector3.one * (tier >= 2 ? 2.25f : 1.65f);
 
-        if (tier >= 2)
+        if (tier >= 2 && spinRing)
         {
             if (ringRenderer == null)
             {
@@ -543,11 +628,14 @@ public class Bullet : MonoBehaviour
             else if (evolutionName == "마검 아케인")
                 ClassShotEffect.ShowHitSpark(enemy.transform.position, new Color(0.84f, 0.44f, 1f, 0.95f), 0.72f);
             if (evolutionName == "별빛 신기전")
-                ClassShotEffect.ShowHitSpark(enemy.transform.position, new Color(0.55f, 1f, 0.90f), 0.72f);
+                ClassShotEffect.ShowStarlightPierce(enemy.transform.position, 0.86f);
             else if (evolutionName == "종말의 화력포")
-                ClassShotEffect.ShowExplosion(enemy.transform.position, 1.22f, new Color(1f, 0.42f, 0.16f, 0.52f));
+                ClassShotEffect.ShowApocalypseImpact(enemy.transform.position, 1.32f);
             else if (evolutionName == "공허의 대현자")
-                ClassShotEffect.ShowHitSpark(enemy.transform.position, new Color(0.86f, 0.48f, 1f), 0.78f);
+            {
+                ClassShotEffect.ShowExplosion(enemy.transform.position, 1.15f, new Color(0.76f, 0.36f, 1f, 0.50f));
+                ClassShotEffect.ShowHitSpark(enemy.transform.position, new Color(0.90f, 0.54f, 1f), 0.78f);
+            }
             else if (evolutionName == "창세의 원초병기")
             {
                 ClassShotEffect.ShowExplosion(enemy.transform.position, 1.28f, new Color(0.52f, 0.94f, 1f, 0.42f));
@@ -737,7 +825,68 @@ public class Bullet : MonoBehaviour
     private void Fly()
     {
         Vector2 start = transform.position;
-        float step = Mathf.Min(speed * Time.deltaTime, Mathf.Max(0f, maxTravelDistance - travelled));
+        float dt = Time.deltaTime;
+        if (flightMode != FlightMode.Standard)
+        {
+            flightAge += dt;
+            if (flightMode == FlightMode.HomingMissile)
+            {
+                if (flightAge < 0.065f)
+                {
+                    speed = baseLaunchSpeed * 0.78f;
+                }
+                else
+                {
+                    float accelT = Mathf.Clamp01((flightAge - 0.065f) / 0.22f);
+                    speed = Mathf.Lerp(baseLaunchSpeed * 0.88f, baseLaunchSpeed * 1.28f, accelT);
+                    if (homingTarget == null || !homingTarget.IsAlive || struck.Contains(homingTarget))
+                    {
+                        homingTarget = null;
+                        EnemySpatialGrid.QueryCircle(start, 13f, homingScanBuffer);
+                        float bestScore = float.PositiveInfinity;
+                        for (int k = 0; k < homingScanBuffer.Count; k++)
+                        {
+                            var cand = homingScanBuffer[k];
+                            if (cand == null || !cand.IsAlive || struck.Contains(cand)) continue;
+                            float d2 = ((Vector2)cand.transform.position - start).sqrMagnitude;
+                            if (cand.IsBoss) d2 *= 0.45f;
+                            if (d2 < bestScore) { bestScore = d2; homingTarget = cand; }
+                        }
+                    }
+                    if (homingTarget != null && homingTarget.IsAlive)
+                    {
+                        Vector2 desired = (Vector2)homingTarget.transform.position - start;
+                        float dist = desired.magnitude;
+                        if (dist > 0.05f)
+                        {
+                            desired /= dist;
+                            float curAng = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
+                            float tgtAng = Mathf.Atan2(desired.y, desired.x) * Mathf.Rad2Deg;
+                            float closeBoost = dist < 3.2f ? 1.85f : 1f;
+                            float nextAng = Mathf.MoveTowardsAngle(curAng, tgtAng, homingTurnRate * closeBoost * dt);
+                            direction = new Vector2(Mathf.Cos(nextAng * Mathf.Deg2Rad), Mathf.Sin(nextAng * Mathf.Deg2Rad));
+                            if (!spinBodyVisual)
+                                transform.rotation = Quaternion.Euler(0f, 0f, nextAng);
+                        }
+                    }
+                }
+            }
+            else if (flightMode == FlightMode.AcceleratingRail)
+            {
+                if (flightAge < 0.09f)
+                    speed = baseLaunchSpeed * 0.62f;
+                else
+                    speed = Mathf.Lerp(baseLaunchSpeed * 0.85f, baseLaunchSpeed * 1.55f, Mathf.Clamp01((flightAge - 0.09f) / 0.18f));
+            }
+            else if (flightMode == FlightMode.SpiralOrbit)
+            {
+                float taper = Mathf.Lerp(1f, 0.42f, Mathf.Clamp01(flightAge / 1.15f));
+                float curAng = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
+                float nextAng = curAng + spiralTurnDegPerSec * taper * dt;
+                direction = new Vector2(Mathf.Cos(nextAng * Mathf.Deg2Rad), Mathf.Sin(nextAng * Mathf.Deg2Rad));
+            }
+        }
+        float step = Mathf.Min(speed * dt, Mathf.Max(0f, maxTravelDistance - travelled));
         Vector2 end = start + direction * step;
         travelled += step;
         float length = (end - start).magnitude;

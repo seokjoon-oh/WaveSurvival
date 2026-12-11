@@ -900,7 +900,8 @@ public class PlayerAutoAttack : MonoBehaviour
                 ClassShotEffect.ShowSlashHit(transform.position + (Vector3)(direction * (reach * 0.55f)), c, 0.85f);
             if (ruinSword)
             {
-                ClassShotEffect.ShowExplosion(transform.position, reach * 1.10f, new Color(1f, 0.82f, 0.24f, 0.52f));
+                ClassShotEffect.ShowRuinSlashRing(transform.position, reach * 1.18f);
+                ClassShotEffect.ShowExplosion(transform.position, reach * 1.10f, new Color(1f, 0.82f, 0.24f, 0.42f));
                 int blastDmg = Mathf.Max(200, Mathf.CeilToInt(rolledDamage * 0.75f));
                 float blastRad = 2.15f * Mathf.Clamp(w.Size, 1f, 2f);
                 Vector2[] dirs = { Vector2.right, Vector2.left, Vector2.up, Vector2.down };
@@ -1071,6 +1072,10 @@ public class PlayerAutoAttack : MonoBehaviour
             WeaponSpecialAttacks.Lightning(transform.position, targets[0], w, charge, slot);
             PlayShot(.28f, w.Kind, w.AttackType);
         }
+        else if (w.Transcendent && (w.EvolutionName == "종말의 화력포" || w.EvolutionName == "별빛 신기전" || w.EvolutionName == "공허의 대현자"))
+        {
+            FireTranscendentRanged(w, slot, direction);
+        }
         else
         {
             if (weaponVisual != null) weaponVisual.FireSlot(slot, direction);
@@ -1091,6 +1096,96 @@ public class PlayerAutoAttack : MonoBehaviour
         }
         RiftRelicSystem.OnWeaponAttack(transform, direction, w, slot);
         w.Timer += IntervalFor(w);
+    }
+
+    private void FireTranscendentRanged(EquippedWeapon w, int slot, Vector2 direction)
+    {
+        if (weaponVisual != null) weaponVisual.FireSlot(slot, direction);
+        Vector2 forward = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector2.right;
+        Vector2 perp = new Vector2(-forward.y, forward.x);
+
+        if (w.EvolutionName == "종말의 화력포")
+        {
+            // Apocalypse Homing Missile Pod: lateral pod-eject curving into distinct targets (all converge on solo boss).
+            bool overcharged = skills != null && skills.IsGunnerOvercharged;
+            int shotCount = w.Projectiles + (overcharged ? 1 : 0);
+            int pierceHits = overcharged ? Mathf.Max(2, w.Piercing) : w.Piercing;
+            var window = skills != null && (w.Kind == CurrentClass || !HasOwnClassWeapon) ? skills.NewRangedAttack(w.Interval, shotCount) : null;
+            VolleyHitTracker tracker = shotCount > 1 ? VolleyHitTracker.Rent(true, shotCount) : null;
+            for (int i = 0; i < shotCount; i++)
+            {
+                float side = (i % 2 == 0) ? 1f : -1f;
+                int tier = i / 2;
+                float ejectDeg = side * Mathf.Min(82f, 28f + tier * 18f);
+                Vector2 ejectDir = (Vector2)(Quaternion.Euler(0f, 0f, ejectDeg) * (Vector3)forward);
+                Vector3 spawnPos = transform.position + (Vector3)(perp * (side * Mathf.Min(0.46f, 0.16f + tier * 0.10f)));
+                EnemyChase assigned = targets.Count > 0 ? targets[i % targets.Count] : null;
+                var roll = w.RollHit();
+                var bullet = SpawnProjectile(w, slot, ejectDir, roll, pierceHits, window, tracker, overcharged, spawnPos);
+                if (bullet != null) bullet.ConfigureHomingMissile(assigned, 440f);
+            }
+            ClassShotEffect.ShowMuzzleFlash(transform.position, forward, w.Kind, WeaponAttackType.Rocket);
+            PlayShot(.34f, w.Kind, WeaponAttackType.Rocket);
+            return;
+        }
+
+        if (w.EvolutionName == "별빛 신기전")
+        {
+            // Starlight Hwacha Parallel Wall: zero-fan parallel chevron wall with supersonic rail acceleration.
+            int shotCount = w.Projectiles;
+            int pierceHits = w.Piercing;
+            var window = skills != null && (w.Kind == CurrentClass || !HasOwnClassWeapon) ? skills.NewRangedAttack(w.Interval, shotCount) : null;
+            VolleyHitTracker tracker = shotCount > 1 ? VolleyHitTracker.Rent(true, shotCount) : null;
+            float spacing = shotCount <= 1 ? 0f : Mathf.Clamp(3.4f / (shotCount - 1), 0.34f, 0.50f);
+            float halfSpan = spacing * (shotCount - 1) * 0.5f;
+            for (int i = 0; i < shotCount; i++)
+            {
+                float lateral = -halfSpan + i * spacing;
+                Vector3 spawnPos = transform.position + (Vector3)(perp * lateral + forward * (-Mathf.Abs(lateral) * 0.18f));
+                var roll = w.RollHit();
+                var bullet = SpawnProjectile(w, slot, forward, roll, pierceHits, window, tracker, false, spawnPos);
+                if (bullet != null) bullet.ConfigureAcceleratingRail();
+            }
+            ClassShotEffect.ShowMuzzleFlash(transform.position, forward, w.Kind, w.AttackType);
+            PlayShot(.32f, w.Kind, w.AttackType);
+            return;
+        }
+
+        // 공허의 대현자: 360° rotating curved spiral galaxy orbs + 2 boss-focusing curved orbs when a boss is in range.
+        w.Sequence++;
+        int orbCount = w.Projectiles;
+        int orbPierce = w.Piercing;
+        var orbWindow = skills != null && (w.Kind == CurrentClass || !HasOwnClassWeapon) ? skills.NewRangedAttack(w.Interval, orbCount) : null;
+        VolleyHitTracker orbTracker = orbCount > 1 ? VolleyHitTracker.Rent(true, orbCount) : null;
+        EnemyChase bossTarget = null;
+        for (int k = 0; k < targets.Count; k++)
+            if (targets[k] != null && targets[k].IsAlive && targets[k].IsBoss) { bossTarget = targets[k]; break; }
+        int bossLockCount = (bossTarget != null && orbCount >= 4) ? 2 : 0;
+        int spiralCount = Mathf.Max(1, orbCount - bossLockCount);
+        float baseAngle = (w.Sequence * 24f) % 360f;
+        for (int i = 0; i < spiralCount; i++)
+        {
+            float deg = baseAngle + (360f * i / spiralCount);
+            Vector2 orbDir = new Vector2(Mathf.Cos(deg * Mathf.Deg2Rad), Mathf.Sin(deg * Mathf.Deg2Rad));
+            Vector3 spawnPos = transform.position + (Vector3)(orbDir * 0.36f);
+            var roll = w.RollHit();
+            var bullet = SpawnProjectile(w, slot, orbDir, roll, orbPierce, orbWindow, orbTracker, false, spawnPos);
+            if (bullet != null) bullet.ConfigureSpiralOrbit(34f);
+        }
+        if (bossLockCount > 0 && bossTarget != null)
+        {
+            Vector2 toBoss = DirectionTo(bossTarget);
+            for (int b = 0; b < bossLockCount; b++)
+            {
+                float flankDeg = b == 0 ? 18f : -18f;
+                Vector2 flankDir = (Vector2)(Quaternion.Euler(0f, 0f, flankDeg) * (Vector3)toBoss);
+                var roll = w.RollHit();
+                var bullet = SpawnProjectile(w, slot, flankDir, roll, orbPierce, orbWindow, orbTracker, false, transform.position + (Vector3)(flankDir * 0.30f));
+                if (bullet != null) bullet.ConfigureHomingMissile(bossTarget, 340f);
+            }
+        }
+        ClassShotEffect.ShowMuzzleFlash(transform.position, forward, w.Kind, w.AttackType);
+        PlayShot(.32f, w.Kind, w.AttackType);
     }
 
     private void FireGenesisWeapon(EquippedWeapon w, int slot, Vector2 direction)
@@ -1181,11 +1276,11 @@ public class PlayerAutoAttack : MonoBehaviour
             (b.transform.position - origin).sqrMagnitude));
     }
 
-    private void SpawnProjectile(EquippedWeapon w, int slot, Vector2 direction, DamageRoll roll, int hits,
-        ClassSkillController.HitWindow window, VolleyHitTracker tracker = null, bool skillShot = false)
+    private Bullet SpawnProjectile(EquippedWeapon w, int slot, Vector2 direction, DamageRoll roll, int hits,
+        ClassSkillController.HitWindow window, VolleyHitTracker tracker = null, bool skillShot = false, Vector3? customOrigin = null)
     {
-        if (bulletPrefab == null) return;
-        var bullet = ObjectPool.RentBullet(bulletPrefab, transform.position);
+        if (bulletPrefab == null) return null;
+        var bullet = ObjectPool.RentBullet(bulletPrefab, customOrigin ?? transform.position);
         float speed = TravelSpeed(w);
         if (w.AttackType == WeaponAttackType.PoisonArrow && !skillShot) bullet.SetPoison(w.PoisonDamage, w.PoisonDuration);
         bullet.SetDamageVisual(skillShot ? DamageVisualKind.Skill : w.AttackType == WeaponAttackType.Rocket || w.Choice == 2 ? DamageVisualKind.Heavy : DamageVisualKind.Normal);
@@ -1208,7 +1303,7 @@ public class PlayerAutoAttack : MonoBehaviour
             bullet.SetHitRadius((w.Kind == SurvivorClassKind.Archer ? .24f : .30f) * w.Size);
         }
         bullet.SetChargeWindow(window); bullet.Launch(direction, hits);
-        if (skillShot && w.Kind == SurvivorClassKind.Gunner && !w.IsGenesis)
+        if (skillShot && w.Kind == SurvivorClassKind.Gunner && !w.Transcendent)
         {
             int ocTier = skills != null ? skills.UltimateTier : 1;
             bullet.SetOverchargeTier(ocTier);
@@ -1225,6 +1320,7 @@ public class PlayerAutoAttack : MonoBehaviour
             int col = -1, row = -1;
             float sz = 1.18f;
             bool spin = false;
+            string resSprite = null;
             Bullet.CustomProjectileShape fallbackShape = Bullet.CustomProjectileShape.SkyPiercer;
             switch (w.EvolutionName)
             {
@@ -1240,9 +1336,13 @@ public class PlayerAutoAttack : MonoBehaviour
                 case "성광의 활": evCol = new Color(1f, 0.94f, 0.52f); col = 1; row = 1; sz = 1.26f; break;
                 case "비전 폭풍봉": evCol = new Color(0.84f, 0.50f, 1f); col = 2; row = 2; sz = 1.20f; break;
                 case "뇌전 산탄포": evCol = new Color(1f, 0.94f, 0.30f); col = 1; row = 0; sz = 1.08f; break;
-                case "종말의 화력포": evCol = new Color(1f, 0.30f, 0.10f); col = 3; row = 0; sz = 1.46f; break;
-                case "별빛 신기전": evCol = new Color(0.38f, 1f, 0.84f); col = 3; row = 1; sz = 1.38f; break;
-                case "공허의 대현자": evCol = new Color(0.86f, 0.40f, 1f); col = 3; row = 2; sz = 1.44f; spin = true; break;
+                case "종말의 화력포":
+                    evCol = new Color(1f, 0.34f, 0.12f); resSprite = "TranscendApocalypseMissile"; sz = 1.62f;
+                    if (skillShot && w.Kind == SurvivorClassKind.Gunner)
+                        bullet.SetOverchargeTier(skills != null ? skills.UltimateTier : 1);
+                    break;
+                case "별빛 신기전": evCol = new Color(0.38f, 1f, 0.84f); resSprite = "TranscendStarlightArrow"; sz = 1.56f; break;
+                case "공허의 대현자": evCol = new Color(0.86f, 0.40f, 1f); resSprite = "TranscendVoidOrb"; sz = 1.52f; spin = true; break;
                 case "창세의 원초병기":
                     evCol = new Color(0.62f, 0.94f, 1f); col = -2; sz = 1.68f;
                     if (skillShot && w.Kind == SurvivorClassKind.Gunner)
@@ -1251,9 +1351,10 @@ public class PlayerAutoAttack : MonoBehaviour
                 default: evCol = new Color(0.5f, 0.95f, 1f); col = 2; row = 0; sz = 1.22f; break;
             }
             if (col == -2) bullet.SetGenesisLanceSprite(sz);
+            else if (!string.IsNullOrEmpty(resSprite)) bullet.SetResourceSprite(resSprite, sz, Color.white, spin);
             else if (col >= 0) bullet.SetAtlasSprite(col, row, sz, Color.Lerp(Color.white, evCol, 0.22f), spin);
             else bullet.SetCustomShape(fallbackShape, Color.white, spin);
-            bullet.SetVisualTier(w.Transcendent ? 2 : 1, evCol, w.Transcendent);
+            bullet.SetVisualTier(w.Transcendent ? 2 : 1, evCol, w.Transcendent && string.IsNullOrEmpty(resSprite));
         }
         else
         {
@@ -1261,6 +1362,7 @@ public class PlayerAutoAttack : MonoBehaviour
             if (w.BasicMastery)
                 bullet.SetVisualTier(1, new Color(1f, 0.86f, 0.24f), false);
         }
+        return bullet;
     }
 
     public static void SpawnRelicSubBolt(Vector3 origin, Vector2 dir, int damage, int weaponSlot, Color tint, int atlasCol, int atlasRow, float size, int pierce, float range, float speed)

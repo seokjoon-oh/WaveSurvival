@@ -3,7 +3,7 @@ using UnityEngine;
 
 public class ClassShotEffect : MonoBehaviour
 {
-    private enum EffectStyle { Ring, Muzzle, HitSpark, SlashCross, PoisonCloud, ArcaneBeam, JudgementSword }
+    private enum EffectStyle { Ring, Muzzle, HitSpark, SlashCross, PoisonCloud, ArcaneBeam, JudgementSword, RuinSlashRing }
     private EffectStyle style = EffectStyle.Ring;
     private SpriteRenderer ring;
     private SpriteRenderer crossBar;
@@ -15,9 +15,11 @@ public class ClassShotEffect : MonoBehaviour
     private float duration = 0.22f;
     private Color baseColor = new Color(0.35f, 0.85f, 1f, 1f);
     private Vector3 driftVelocity;
+    private float spinSpeed;
     private static Sprite squareSprite;
     private static Sprite softCloudSprite;
     private static Sprite genesisCrestSprite;
+    private static Sprite ruinSlashRingSprite;
 
     private static Sprite Square
     {
@@ -71,6 +73,7 @@ public class ClassShotEffect : MonoBehaviour
         effect.transform.rotation = Quaternion.identity;
         effect.elapsed = 0f;
         effect.driftVelocity = Vector3.zero;
+        effect.spinSpeed = 0f;
         if (effect.crossBar != null) effect.crossBar.enabled = false;
         return effect;
     }
@@ -133,6 +136,58 @@ public class ClassShotEffect : MonoBehaviour
             ShowExplosion(position, r, new Color(0.62f, 0.94f, 1f, 0.58f));
         }
         ShowSlashHit(position, new Color(0.76f, 0.96f, 1f, 0.72f), r * 0.54f);
+    }
+
+    private static Sprite RuinSlashRing
+    {
+        get
+        {
+            if (ruinSlashRingSprite != null) return ruinSlashRingSprite;
+            var tex = Resources.Load<Texture2D>("TranscendRuinSlash");
+            if (tex != null)
+            {
+                tex.filterMode = FilterMode.Bilinear;
+                ruinSlashRingSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), Vector2.one * 0.5f, tex.width * 0.5f);
+            }
+            return ruinSlashRingSprite;
+        }
+    }
+
+    public static void ShowRuinSlashRing(Vector3 position, float reach)
+    {
+        float r = Mathf.Max(1.6f, reach);
+        var sp = RuinSlashRing;
+        if (sp != null)
+        {
+            var effect = Rent(position);
+            effect.style = EffectStyle.RuinSlashRing;
+            effect.ring.sprite = sp;
+            effect.ring.sortingOrder = 22;
+            effect.radius = r;
+            effect.duration = 0.28f;
+            effect.spinSpeed = -540f;
+            effect.baseColor = new Color(1f, 1f, 1f, 0.96f * Mathf.Max(0.42f, CombatFeedbackFX.EffectAlpha));
+            effect.transform.rotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
+            effect.ApplyFrame();
+        }
+        else
+        {
+            ShowExplosion(position, r, new Color(1f, 0.36f, 0.16f, 0.75f));
+        }
+    }
+
+    public static void ShowApocalypseImpact(Vector3 position, float blastRadius)
+    {
+        float r = Mathf.Max(0.6f, blastRadius);
+        ShowExplosion(position, r * 1.15f, new Color(1f, 0.28f, 0.10f, 0.68f));
+        ShowExplosion(position, r * 0.54f, new Color(1f, 0.84f, 0.32f, 0.72f));
+        ShowHitSpark(position, new Color(1f, 0.76f, 0.24f, 0.88f), 0.56f);
+    }
+
+    public static void ShowStarlightPierce(Vector3 position, float size = 0.84f)
+    {
+        ShowSlashHit(position, new Color(0.44f, 1f, 0.88f, 0.92f), size);
+        ShowExplosion(position, size * 0.58f, new Color(0.70f, 1f, 0.96f, 0.45f));
     }
 
     // Weapon-specific muzzle flash / cast burst at the firing point.
@@ -343,6 +398,7 @@ public class ClassShotEffect : MonoBehaviour
             return;
         }
         if (driftVelocity.sqrMagnitude > 0.0001f) transform.position += driftVelocity * Time.deltaTime;
+        if (Mathf.Abs(spinSpeed) > 0.01f) transform.Rotate(0f, 0f, spinSpeed * Time.deltaTime);
         ApplyFrame();
     }
 
@@ -368,6 +424,14 @@ public class ClassShotEffect : MonoBehaviour
         if (style == EffectStyle.Ring)
         {
             transform.localScale = Vector3.one * radius * 2f * Mathf.Lerp(0.45f, 1f, progress);
+        }
+        else if (style == EffectStyle.RuinSlashRing)
+        {
+            float easeOut = 1f - (1f - progress) * (1f - progress);
+            float scale = radius * Mathf.Lerp(0.72f, 1.16f, easeOut);
+            transform.localScale = Vector3.one * scale;
+            float fade = progress < 0.55f ? 1f : Mathf.Clamp01(1f - (progress - 0.55f) / 0.45f);
+            ring.color = new Color(baseColor.r, baseColor.g, baseColor.b, fade * baseColor.a);
         }
         else if (style == EffectStyle.Muzzle)
         {
