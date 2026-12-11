@@ -26,7 +26,7 @@ public static class ElementalResonance
         public float VulnerableBonus;
     }
 
-    private static readonly Dictionary<int, PrimeState> states = new Dictionary<int, PrimeState>(256);
+    private static readonly Dictionary<EntityId, PrimeState> states = new Dictionary<EntityId, PrimeState>(256);
     private static readonly List<EnemyChase> scratch = new List<EnemyChase>(24);
     private static PlayerAutoAttack cachedAttack;
     private static float nextCalloutAt;
@@ -125,7 +125,7 @@ public static class ElementalResonance
     public static int ModifyIncomingDamage(EnemyChase enemy, int damage)
     {
         if (enemy == null || damage <= 0 || states.Count == 0) return damage;
-        int id = enemy.GetEntityId().GetHashCode();
+        EntityId id = enemy.GetEntityId();
         if (states.TryGetValue(id, out var st) && Time.time <= st.VulnerableUntil && st.VulnerableBonus > 0f)
             return Mathf.CeilToInt(damage * (1f + st.VulnerableBonus));
         return damage;
@@ -141,7 +141,7 @@ public static class ElementalResonance
         ElementTag incoming = ElementOf(w);
         if (incoming == ElementTag.None) return;
 
-        int id = enemy.GetEntityId().GetHashCode();
+        EntityId id = enemy.GetEntityId();
         if (states.Count > 400) states.Clear();
 
         states.TryGetValue(id, out var st);
@@ -174,7 +174,7 @@ public static class ElementalResonance
     public static void OnEnemyKilled(EnemyChase enemy)
     {
         if (enemy == null || states.Count == 0) return;
-        states.Remove(enemy.GetEntityId().GetHashCode());
+        states.Remove(enemy.GetEntityId());
     }
 
     private static bool PairIs(ElementTag a, ElementTag b, ElementTag x, ElementTag y)

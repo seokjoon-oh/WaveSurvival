@@ -40,18 +40,19 @@ public static class WeaponSpecialAttacks
     }
 
     // Mini 2-target lightning arc triggered by evolved 역병 뇌전 PoisonArrow hits.
-    public static void MiniArc(Vector3 origin, EnemyChase exclude, int damage, int weaponSlot, int maxTargets = 2, float range = 3.6f)
+    public static int MiniArc(Vector3 origin, EnemyChase exclude, int damage, int weaponSlot, int maxTargets = 2, float range = 3.6f)
     {
         EnemySpatialGrid.QueryCircle(origin, range, candidates);
-        int hits = 0;
+        int hits = 0, totalDealt = 0;
         for (int i = 0; i < candidates.Count && hits < maxTargets; i++)
         {
             var foe = candidates[i];
             if (foe == null || !foe.IsAlive || foe == exclude) continue;
             WeaponLightningTrace.Show(origin, foe.transform.position);
             ClassShotEffect.ShowHitSpark(foe.transform.position, new Color(0.45f, 1f, 0.72f, 0.9f), 0.45f);
-            foe.TakeDamage(damage, 0, DamageVisualKind.Heavy, weaponSlot);
+            totalDealt += foe.TakeDamage(damage, 0, DamageVisualKind.Heavy, weaponSlot);
             hits++;
         }
+        return totalDealt;
     }
 }

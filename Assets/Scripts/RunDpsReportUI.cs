@@ -159,7 +159,7 @@ public static class RunDpsReportUI
     {
         var list = new List<Entry>(5);
         grandTotal = attack.TotalDamageDealt;
-        elapsedSec = Mathf.Max(1f, Time.time - attack.RunStartedAt);
+        elapsedSec = Mathf.Max(1f, attack.CombatElapsedSeconds > 0.5f ? attack.CombatElapsedSeconds : (Time.time - attack.RunStartedAt));
 
         if (attack.CurrentClass == SurvivorClassKind.Monk && MonkMartialArts.Active != null)
         {

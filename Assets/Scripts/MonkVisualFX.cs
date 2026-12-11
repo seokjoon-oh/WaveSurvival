@@ -458,7 +458,7 @@ public sealed class MonkChiWaveProjectile : MonoBehaviour
     private MonkMartialArts owner;
     private Sprite trailSprite;
     private Color outerCol;
-    private readonly HashSet<int> hitIds = new HashSet<int>();
+    private readonly HashSet<EntityId> hitIds = new HashSet<EntityId>();
     private readonly List<EnemyChase> queryBuf = new List<EnemyChase>(16);
 
     public void Init(Vector2 direction, float moveSpeed, float range, float radius, int dmg, int pierce,
@@ -524,12 +524,12 @@ public sealed class MonkChiWaveProjectile : MonoBehaviour
         {
             var foe = queryBuf[i];
             if (foe == null || !foe.IsAlive) continue;
-            int id = foe.GetEntityId().GetHashCode();
+            EntityId id = foe.GetEntityId();
             if (!hitIds.Add(id)) continue;
 
-            foe.TakeDamage(damage, 0, awakened ? DamageVisualKind.Heavy : DamageVisualKind.Normal, -1);
+            int dealt = foe.TakeDamage(damage, 0, awakened ? DamageVisualKind.Heavy : DamageVisualKind.Normal, -1);
             foe.ApplyKnockback(dir, awakened ? 3.2f : 2.2f, 0.06f);
-            if (owner != null) owner.RecordPalmHit(damage);
+            if (owner != null && dealt > 0) owner.RecordPalmHit(dealt);
             ClassShotEffect.ShowHitSpark(foe.transform.position, awakened ? new Color(1f, 0.94f, 0.46f) : new Color(1f, 0.76f, 0.26f), awakened ? 0.64f : 0.46f);
 
             pierceLeft--;

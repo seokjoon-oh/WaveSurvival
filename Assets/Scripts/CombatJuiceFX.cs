@@ -8,6 +8,7 @@ public sealed class CombatJuiceFX : MonoBehaviour
 {
     private static CombatJuiceFX instance;
     private static Sprite dustSprite;
+    private static Sprite lowHpSprite;
 
     private PlayerHealth health;
     private PlayerMovement movement;
@@ -81,23 +82,27 @@ public sealed class CombatJuiceFX : MonoBehaviour
         r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one;
         r.offsetMin = r.offsetMax = Vector2.zero;
 
-        // Procedural soft radial-edge frame (clear center, crimson border)
-        const int sz = 64;
-        var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
-        var px = new Color32[sz * sz];
-        float c = (sz - 1) * 0.5f;
-        for (int y = 0; y < sz; y++)
-            for (int x = 0; x < sz; x++)
-            {
-                float dx = Mathf.Abs((x - c) / c);
-                float dy = Mathf.Abs((y - c) / c);
-                float edge = Mathf.Max(dx, dy);
-                float a = Mathf.Clamp01((edge - 0.72f) / 0.28f);
-                px[y * sz + x] = new Color32(190, 20, 24, (byte)(a * a * 255f));
-            }
-        tex.SetPixels32(px); tex.Apply();
+        if (lowHpSprite == null)
+        {
+            // Procedural soft radial-edge frame (clear center, crimson border), cached once across restarts
+            const int sz = 64;
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+            var px = new Color32[sz * sz];
+            float c = (sz - 1) * 0.5f;
+            for (int y = 0; y < sz; y++)
+                for (int x = 0; x < sz; x++)
+                {
+                    float dx = Mathf.Abs((x - c) / c);
+                    float dy = Mathf.Abs((y - c) / c);
+                    float edge = Mathf.Max(dx, dy);
+                    float a = Mathf.Clamp01((edge - 0.72f) / 0.28f);
+                    px[y * sz + x] = new Color32(190, 20, 24, (byte)(a * a * 255f));
+                }
+            tex.SetPixels32(px); tex.Apply();
+            lowHpSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f));
+        }
         lowHpBorder = imgGo.GetComponent<Image>();
-        lowHpBorder.sprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f));
+        lowHpBorder.sprite = lowHpSprite;
         lowHpBorder.color = new Color(1f, 1f, 1f, 0f);
         lowHpBorder.raycastTarget = false;
     }

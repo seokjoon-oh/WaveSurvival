@@ -4,7 +4,7 @@ using UnityEngine;
 // Tracks hits per fired volley so point-blank multi-shot overlap uses fair diminishing returns.
 public sealed class VolleyHitTracker
 {
-    private readonly Dictionary<int, int> hitCounts = new Dictionary<int, int>(8);
+    private readonly Dictionary<EntityId, int> hitCounts = new Dictionary<EntityId, int>(8);
     private bool closeRangeSpreadWeapon;
     private int activeUsers;
     private static readonly Stack<VolleyHitTracker> pool = new Stack<VolleyHitTracker>(32);
@@ -21,7 +21,7 @@ public sealed class VolleyHitTracker
     public float NextDamageMultiplier(EnemyChase enemy)
     {
         if (enemy == null) return 1f;
-        int id = enemy.GetEntityId().GetHashCode();
+        EntityId id = enemy.GetEntityId();
         hitCounts.TryGetValue(id, out int previousHits);
         hitCounts[id] = previousHits + 1;
         if (previousHits == 0) return 1f;

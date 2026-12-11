@@ -5,8 +5,8 @@ using UnityEngine.SceneManagement;
 // Lightweight object pool for high-frequency WebGL/mobile combat objects (bullets, gems, telegraphs, VFX).
 public static class ObjectPool
 {
-    private static readonly Dictionary<int, Stack<Bullet>> bulletPools = new Dictionary<int, Stack<Bullet>>(4);
-    private static readonly Dictionary<Bullet, int> bulletKeys = new Dictionary<Bullet, int>(64);
+    private static readonly Dictionary<EntityId, Stack<Bullet>> bulletPools = new Dictionary<EntityId, Stack<Bullet>>(4);
+    private static readonly Dictionary<Bullet, EntityId> bulletKeys = new Dictionary<Bullet, EntityId>(64);
     private static readonly Stack<EnemyProjectile> enemyProjectiles = new Stack<EnemyProjectile>(64);
     private static readonly Stack<ExperienceGem> experienceGems = new Stack<ExperienceGem>(64);
     private static readonly Stack<ClassShotEffect> shotEffects = new Stack<ClassShotEffect>(32);
@@ -36,7 +36,7 @@ public static class ObjectPool
     public static Bullet RentBullet(Bullet prefab, Vector3 position)
     {
         EnsureSubscribed();
-        int key = prefab.GetEntityId().GetHashCode();
+        EntityId key = prefab.GetEntityId();
 
 		if (bulletPools.TryGetValue(key, out var stack))
         {
@@ -62,7 +62,7 @@ public static class ObjectPool
     {
         if (bullet == null) return;
         bullet.gameObject.SetActive(false);
-        if (!bulletKeys.TryGetValue(bullet, out int key))
+        if (!bulletKeys.TryGetValue(bullet, out EntityId key))
         {
             Object.Destroy(bullet.gameObject);
             return;

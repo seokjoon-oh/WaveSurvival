@@ -38,7 +38,7 @@ public sealed class PassiveWeaponSystem : MonoBehaviour
     private Vector3 lastTrailPos;
     private readonly List<Transform> satellites = new List<Transform>(6);
     private static readonly List<EnemyChase> scratch = new List<EnemyChase>(48);
-    private static readonly Dictionary<int, float> vulnerableUntil = new Dictionary<int, float>(64);
+    private static readonly Dictionary<EntityId, float> vulnerableUntil = new Dictionary<EntityId, float>(64);
     private static Sprite iconSprite;
     private static Sprite orbSprite;
 
@@ -205,7 +205,7 @@ public sealed class PassiveWeaponSystem : MonoBehaviour
     {
         if (Active == null || !Active.HasPassive || enemy == null || damage <= 0) return damage;
         float mult = 1f;
-        int id = enemy.GetEntityId().GetHashCode();
+        EntityId id = enemy.GetEntityId();
         if (Active.CurrentKind == PassiveWeaponKind.RiftPulse && vulnerableUntil.TryGetValue(id, out float until) && Time.time <= until)
             mult += 0.10f + (Active.Level - 1) * 0.03f;
         if (Active.CurrentKind == PassiveWeaponKind.BloodmoonChalice && Time.time <= Active.bloodBuffUntil)
@@ -225,7 +225,7 @@ public sealed class PassiveWeaponSystem : MonoBehaviour
 
     public static void OnEnemyKilled(EnemyChase enemy)
     {
-        if (enemy != null) vulnerableUntil.Remove(enemy.GetEntityId().GetHashCode());
+        if (enemy != null) vulnerableUntil.Remove(enemy.GetEntityId());
         if (Active == null || !Active.HasPassive || Active.CurrentKind != PassiveWeaponKind.BloodmoonChalice) return;
         Active.bloodKillCount++;
         int needed = 35 - (Active.Level - 1) * 3;
@@ -349,7 +349,7 @@ public sealed class PassiveWeaponSystem : MonoBehaviour
                     {
                         var foe = scratch[i];
                         if (foe == null || !foe.IsAlive) continue;
-                        vulnerableUntil[foe.GetEntityId().GetHashCode()] = Time.time + 2.0f;
+                        vulnerableUntil[foe.GetEntityId()] = Time.time + 2.0f;
                         TotalDamageDealt += foe.TakeDamage(dmg, 0, DamageVisualKind.Normal);
                         Vector2 away = (Vector2)(foe.transform.position - transform.position);
                         if (away.sqrMagnitude > 0.001f) foe.ApplyKnockback(away.normalized, foe.IsBoss ? 0.4f : 2.6f, 0.06f);
@@ -472,7 +472,7 @@ public sealed class PassiveWeaponSystem : MonoBehaviour
                             int dmg = Mathf.CeilToInt(BasePassiveDamage * 1.35f);
                             TotalDamageDealt += target.TakeDamage(dmg, 0, DamageVisualKind.Heavy);
                             ClassShotEffect.ShowExplosion(target.transform.position, 1.25f, new Color(1f, 0.92f, 0.40f, 0.85f));
-                            int arcD = Mathf.CeilToInt(dmg * 0.65f); WeaponSpecialAttacks.MiniArc(target.transform.position, target, arcD, -1); TotalDamageDealt += arcD;
+                            int arcD = Mathf.CeilToInt(dmg * 0.65f); TotalDamageDealt += WeaponSpecialAttacks.MiniArc(target.transform.position, target, arcD, -1);
                         }
                     }
                 }

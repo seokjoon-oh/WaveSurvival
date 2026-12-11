@@ -68,10 +68,10 @@ public sealed class RiftGamble : MonoBehaviour
         var canvas = canvasRoot.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 65;
         var scaler = canvasRoot.GetComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; scaler.referenceResolution = new Vector2(1280, 720); scaler.matchWidthOrHeight = .5f;
         // Below the class/weapon count, not on the pause button or the centre wave label.
-        var area = Rect("Compact Gamble", canvasRoot.transform, new Vector2(.70f, .817f), new Vector2(.865f, .918f)); hud = area.gameObject;
-        var bg = area.gameObject.AddComponent<Image>(); SurvivorUITheme.ApplyPanel(bg, new Color(.14f, .09f, .19f, .92f)); bg.raycastTarget = false;
-        compact = Text(Rect("Status", area, new Vector2(.04f, .02f), new Vector2(.96f, .98f)), 12);
-        compact.enableAutoSizing = true; compact.fontSizeMin = 10; compact.fontSizeMax = 12;
+        var area = Rect("Compact Gamble", canvasRoot.transform, new Vector2(.67f, .866f), new Vector2(.875f, .912f)); hud = area.gameObject;
+        var bg = area.gameObject.AddComponent<Image>(); SurvivorUITheme.ApplyPanel(bg, new Color(.10f, .07f, .16f, .74f)); bg.raycastTarget = false;
+        compact = Text(Rect("Status", area, new Vector2(.03f, .04f), new Vector2(.97f, .96f)), 12);
+        compact.enableAutoSizing = true; compact.fontSizeMin = 9; compact.fontSizeMax = 12;
         var reveal = Rect("Wave Contract Reveal", canvasRoot.transform, new Vector2(.29f, .32f), new Vector2(.71f, .69f)); revealPanel = reveal.gameObject;
         var panel = reveal.gameObject.AddComponent<Image>(); SurvivorUITheme.ApplyCard(panel, SurvivorUITheme.CardGamble); panel.raycastTarget = false;
         revealText = Text(Rect("Result", reveal, new Vector2(.04f, .04f), new Vector2(.96f, .96f)), 23);
@@ -81,12 +81,15 @@ public sealed class RiftGamble : MonoBehaviour
     private void LateUpdate()
     {
         if (hud == null) return; var gm = GameManager.Instance;
-        // Combat HUD box hidden to keep screen clean; status remains visible in ESC / Level-Up stats & wave reveal.
-        if (hud.activeSelf) hud.SetActive(false);
-        bool visible = false;
+        bool combat = WaveSpawner.Active == null || WaveSpawner.Active.IsCombatActive;
+        bool visible = Owned && HasResult && !revealing && combat && (gm == null || !gm.IsGameplayBlocked);
+        if (hud.activeSelf != visible) hud.SetActive(visible);
         if (visible)
         {
-            string next = "<color=#CCB3F0>균열의 도박 · " + (Owned ? "보유" : "미획득") + "</color>\n<size=10>대성공 10% · 일반 80% · 실패 10%</size>" + (Owned ? "\n" + StatusText : "");
+            string next = "<color=#D7C2F8>도박</color> " +
+                (Result != 2 ? "<color=#91DBAC>" + BonusText(Contract) + "</color>" : "") +
+                (Result == 1 ? " / " : "") +
+                (Result != 0 ? "<color=#F0A29B>" + PenaltyText(Contract) + "</color>" : "");
             if (lastCompactText != next) { compact.text = next; lastCompactText = next; }
         }
         if (gm != null && gm.IsGameOver) { ClearWave(); if (revealPanel != null) revealPanel.SetActive(false); }

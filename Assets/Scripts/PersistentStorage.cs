@@ -67,8 +67,7 @@ public static class PersistentStorage
         {
             if (prefVal != webVal)
             {
-                PlayerPrefs.SetString(key, webVal);
-                PlayerPrefs.Save();
+                try { PlayerPrefs.SetString(key, webVal); PlayerPrefs.Save(); } catch { }
             }
             return webVal;
         }
@@ -88,8 +87,7 @@ public static class PersistentStorage
     {
         if (string.IsNullOrEmpty(key)) return;
         string safe = value ?? "";
-        PlayerPrefs.SetString(key, safe);
-        PlayerPrefs.Save();
+        try { PlayerPrefs.SetString(key, safe); PlayerPrefs.Save(); } catch { }
 #if UNITY_WEBGL && !UNITY_EDITOR
         try { WS_StorageSet(key, safe); } catch { }
 #endif

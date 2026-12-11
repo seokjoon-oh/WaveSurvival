@@ -44,6 +44,7 @@ public class PlayerAutoAttack : MonoBehaviour
     public int ReplacementsRemaining { get; private set; } = MaxReplacementsPerRun;
     public int TotalKills { get; private set; }
     public float RunStartedAt { get; private set; }
+    public float CombatElapsedSeconds { get; private set; }
 
     public WeaponUpgradeProfile CommonUpgrades => sharedUpgrades;
     public void AddCommonCriticalChance() { }
@@ -845,6 +846,7 @@ public class PlayerAutoAttack : MonoBehaviour
         System.Array.Clear(slotDamageTotals, 0, slotDamageTotals.Length);
         TotalKills = 0;
         RunStartedAt = Time.time;
+        CombatElapsedSeconds = 0f;
         ReplacementsRemaining = MaxReplacementsPerRun;
         IsBasicMasteryAwakened = false;
         RiftRelicSystem.ResetForRun();
@@ -1007,6 +1009,8 @@ public class PlayerAutoAttack : MonoBehaviour
     {
         if (!classConfigured ||
             (GameManager.Instance && GameManager.Instance.IsGameplayBlocked)) return;
+        if (WaveSpawner.Active == null || WaveSpawner.Active.IsCombatActive)
+            CombatElapsedSeconds += Time.deltaTime;
         for (int slot = 0; slot < weapons.Count; slot++)
         {
             var w = weapons[slot];
@@ -1890,9 +1894,9 @@ public sealed class ArcherDragonStrike : MonoBehaviour
     private const int MaxPatches = 9;
     private static Sprite softOrbSprite;
     private static readonly List<EnemyChase> scratch = new List<EnemyChase>(48);
-    private static readonly HashSet<int> tickHitSet = new HashSet<int>();
+    private static readonly HashSet<EntityId> tickHitSet = new HashSet<EntityId>();
 
-    private readonly HashSet<int> sweepHitIds = new HashSet<int>();
+    private readonly HashSet<EntityId> sweepHitIds = new HashSet<EntityId>();
     private readonly Vector3[] patchPos = new Vector3[MaxPatches];
     private readonly float[] patchExpire = new float[MaxPatches];
     private readonly SpriteRenderer[] patchSr = new SpriteRenderer[MaxPatches];
@@ -2023,7 +2027,7 @@ public sealed class ArcherDragonStrike : MonoBehaviour
             {
                 var foe = scratch[i];
                 if (foe == null || !foe.IsAlive) continue;
-                int id = foe.GetEntityId().GetHashCode();
+                EntityId id = foe.GetEntityId();
                 if (!sweepHitIds.Add(id)) continue;
                 foe.TakeDamage(sweepDmg, 0, DamageVisualKind.Skill, weaponSlot);
                 foe.ApplyKnockback(dir, foe.IsBoss ? 0.55f : 2.2f, 0.08f);
@@ -2088,7 +2092,7 @@ public sealed class ArcherDragonStrike : MonoBehaviour
                 {
                     var foe = scratch[j];
                     if (foe == null || !foe.IsAlive) continue;
-                    int id = foe.GetEntityId().GetHashCode();
+                    EntityId id = foe.GetEntityId();
                     if (!tickHitSet.Add(id)) continue;
                     foe.TakeDamage(dotDmg, 0, DamageVisualKind.Skill, weaponSlot);
                 }
@@ -2107,10 +2111,10 @@ public sealed class ArcherConstellationTrail : MonoBehaviour
     private static Sprite starSprite;
     private static Sprite beamSprite;
     private static readonly List<EnemyChase> scratch = new List<EnemyChase>(48);
-    private static readonly HashSet<int> finaleHitIds = new HashSet<int>();
-    private static readonly HashSet<int> lineHitIds = new HashSet<int>();
+    private static readonly HashSet<EntityId> finaleHitIds = new HashSet<EntityId>();
+    private static readonly HashSet<EntityId> lineHitIds = new HashSet<EntityId>();
 
-    private readonly Dictionary<int, int> bounceHitCounts = new Dictionary<int, int>(16);
+    private readonly Dictionary<EntityId, int> bounceHitCounts = new Dictionary<EntityId, int>(16);
     private readonly List<Vector3> nodes = new List<Vector3>(10);
     private readonly List<SpriteRenderer> lineRenderers = new List<SpriteRenderer>(10);
     private readonly List<SpriteRenderer> starRenderers = new List<SpriteRenderer>(10);
@@ -2261,7 +2265,7 @@ public sealed class ArcherConstellationTrail : MonoBehaviour
         {
             var e = scratch[i];
             if (e == null || !e.IsAlive) continue;
-            int id = e.GetEntityId().GetHashCode();
+            EntityId id = e.GetEntityId();
             bounceHitCounts.TryGetValue(id, out int hits);
             float dist = Vector2.Distance(currentPos, e.transform.position);
             // Prioritize unvisited targets (with slight boss preference), then revisits with lower priority.
@@ -2273,7 +2277,7 @@ public sealed class ArcherConstellationTrail : MonoBehaviour
         Vector3 nextPos;
         if (chosen != null)
         {
-            int id = chosen.GetEntityId().GetHashCode();
+            EntityId id = chosen.GetEntityId();
             bounceHitCounts.TryGetValue(id, out int priorHits);
             bounceHitCounts[id] = priorHits + 1;
 
@@ -2362,7 +2366,7 @@ public sealed class ArcherConstellationTrail : MonoBehaviour
             {
                 var foe = scratch[j];
                 if (foe == null || !foe.IsAlive) continue;
-                int id = foe.GetEntityId().GetHashCode();
+                EntityId id = foe.GetEntityId();
                 if (!finaleHitIds.Add(id)) continue; // Strictly 1 finale hit per enemy
                 foe.TakeDamage(finaleDmg, critTier, DamageVisualKind.Skill, weaponSlot);
                 ClassShotEffect.ShowHitSpark(foe.transform.position, new Color(1f, 0.96f, 0.68f, 0.82f), 0.50f);
@@ -2387,7 +2391,7 @@ public sealed class ArcherConstellationTrail : MonoBehaviour
                 {
                     var foe = scratch[j];
                     if (foe == null || !foe.IsAlive) continue;
-                    int id = foe.GetEntityId().GetHashCode();
+                    EntityId id = foe.GetEntityId();
                     if (finaleHitIds.Contains(id) || !lineHitIds.Add(id)) continue;
                     Vector2 rel = (Vector2)foe.transform.position - a;
                     float proj = Vector2.Dot(rel, segDir);
