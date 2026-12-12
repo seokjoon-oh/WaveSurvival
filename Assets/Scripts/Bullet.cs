@@ -522,18 +522,23 @@ public class Bullet : MonoBehaviour
             return;
         }
 
-        if (haloRenderer == null)
-        {
-            var go = new GameObject("Tier Halo");
-            go.transform.SetParent(transform, false);
-            haloRenderer = go.AddComponent<SpriteRenderer>();
-            haloRenderer.sprite = GlowDiscSprite;
-            haloRenderer.sortingOrder = 19;
-        }
+        bool mobile = SurvivorDevice.IsMobile;
         float efAlpha = CombatFeedbackFX.EffectAlpha;
-        haloRenderer.enabled = true;
-        haloRenderer.color = new Color(glowColor.r, glowColor.g, glowColor.b, (tier >= 2 ? 0.68f : 0.42f) * efAlpha);
-        haloRenderer.transform.localScale = Vector3.one * (tier >= 2 ? 2.25f : 1.65f);
+        if (!mobile || tier >= 2)
+        {
+            if (haloRenderer == null)
+            {
+                var go = new GameObject("Tier Halo");
+                go.transform.SetParent(transform, false);
+                haloRenderer = go.AddComponent<SpriteRenderer>();
+                haloRenderer.sprite = GlowDiscSprite;
+                haloRenderer.sortingOrder = 19;
+            }
+            haloRenderer.enabled = true;
+            haloRenderer.color = new Color(glowColor.r, glowColor.g, glowColor.b, (tier >= 2 ? 0.68f : 0.42f) * efAlpha);
+            haloRenderer.transform.localScale = Vector3.one * (tier >= 2 ? 2.25f : 1.65f);
+        }
+        else if (haloRenderer != null) haloRenderer.enabled = false;
 
         if (tier >= 2 && spinRing)
         {
@@ -553,6 +558,11 @@ public class Bullet : MonoBehaviour
         }
         else if (ringRenderer != null) ringRenderer.enabled = false;
 
+        if (mobile && tier < 2)
+        {
+            if (visualTrail != null) { visualTrail.Clear(); visualTrail.emitting = false; }
+            return;
+        }
         if (visualTrail == null)
         {
             visualTrail = gameObject.AddComponent<TrailRenderer>();
@@ -563,11 +573,11 @@ public class Bullet : MonoBehaviour
             }
             if (sharedTrailMat != null) visualTrail.sharedMaterial = sharedTrailMat;
             visualTrail.sortingOrder = 18;
-            visualTrail.minVertexDistance = 0.08f;
             visualTrail.numCapVertices = 2;
         }
+        visualTrail.minVertexDistance = mobile ? 0.22f : 0.08f;
         visualTrail.Clear();
-        visualTrail.time = tier >= 2 ? 0.25f : 0.14f;
+        visualTrail.time = mobile ? 0.14f : (tier >= 2 ? 0.25f : 0.14f);
         visualTrail.startWidth = tier >= 2 ? 0.40f : 0.22f;
         visualTrail.endWidth = tier >= 2 ? 0.04f : 0.02f;
         Color startCol = tier >= 2 ? Color.Lerp(glowColor, new Color(1f, 0.95f, 0.65f, 1f), 0.45f) : Color.Lerp(glowColor, Color.white, 0.30f);

@@ -28,8 +28,10 @@ public sealed class CombatJuiceFX : MonoBehaviour
     public static void SpawnDeathShards(Vector3 pos, bool isBoss, int region)
     {
         float alphaScale = Mathf.Max(0.18f, CombatFeedbackFX.EffectAlpha);
-        int count = isBoss ? 11 : 4;
-        if (DeathShardFX.ActiveCount + count > 64) count = Mathf.Max(0, 64 - DeathShardFX.ActiveCount);
+        bool mobile = SurvivorDevice.IsMobile;
+        int maxShards = mobile ? 24 : 64;
+        int count = isBoss ? (mobile ? 7 : 11) : (mobile ? 2 : 4);
+        if (DeathShardFX.ActiveCount + count > maxShards) count = Mathf.Max(0, maxShards - DeathShardFX.ActiveCount);
         if (count <= 0) return;
 
         Color baseCol = region == 2 ? new Color(0.68f, 0.92f, 1f, 0.85f * alphaScale)

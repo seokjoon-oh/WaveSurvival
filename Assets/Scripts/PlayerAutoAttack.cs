@@ -1324,18 +1324,22 @@ public class PlayerAutoAttack : MonoBehaviour
             Bullet.CustomProjectileShape fallbackShape = Bullet.CustomProjectileShape.SkyPiercer;
             switch (w.EvolutionName)
             {
-                case "운석 포격": evCol = new Color(1f, 0.46f, 0.12f); fallbackShape = Bullet.CustomProjectileShape.MeteorRock; spin = true; break;
-                case "역병 뇌전": evCol = new Color(0.38f, 1f, 0.45f); col = 2; row = 1; sz = 1.18f; break;
+                case "운석 포격": evCol = new Color(1f, 0.46f, 0.12f); resSprite = "EvolvedMeteorRock"; sz = 1.48f; spin = true; break;
+                case "역병 뇌전": evCol = new Color(0.48f, 1f, 0.42f); resSprite = "EvolvedVenomThunder"; sz = 1.46f; break;
                 case "폭풍 연발": evCol = new Color(0.28f, 0.94f, 1f); col = 1; row = 1; sz = 1.16f; break;
                 case "천공 관통포": evCol = new Color(0.55f, 0.88f, 1f); col = 2; row = 0; sz = 1.42f; break;
                 case "폭풍 산탄포": evCol = new Color(0.36f, 0.72f, 1f); col = 1; row = 0; sz = 1.08f; break;
                 case "성좌 레일건": evCol = new Color(0.76f, 0.45f, 1f); col = 1; row = 2; sz = 1.42f; break;
                 case "공허 저격포": evCol = new Color(0.68f, 0.36f, 1f); col = 2; row = 0; sz = 1.44f; break;
-                case "빙결 화염포": evCol = new Color(0.45f, 0.92f, 1f); col = 0; row = 2; sz = 1.24f; break;
+                case "빙결 화염포": evCol = new Color(0.48f, 0.88f, 1f); resSprite = "EvolvedFrostFireOrb"; sz = 1.44f; spin = true; break;
                 case "쌍권총 난사": evCol = new Color(1f, 0.86f, 0.28f); col = 0; row = 0; sz = 1.04f; break;
                 case "성광의 활": evCol = new Color(1f, 0.94f, 0.52f); col = 1; row = 1; sz = 1.26f; break;
                 case "비전 폭풍봉": evCol = new Color(0.84f, 0.50f, 1f); col = 2; row = 2; sz = 1.20f; break;
                 case "뇌전 산탄포": evCol = new Color(1f, 0.94f, 0.30f); col = 1; row = 0; sz = 1.08f; break;
+                case "뇌전 쌍발총": evCol = new Color(1f, 0.94f, 0.34f); col = 0; row = 0; sz = 1.08f; break;
+                case "서리 유탄포": evCol = new Color(0.42f, 0.92f, 1f); col = 3; row = 1; sz = 1.24f; break;
+                case "맹독 폭우궁": evCol = new Color(0.36f, 1f, 0.44f); col = 2; row = 1; sz = 1.18f; break;
+                case "마검 아케인": evCol = new Color(0.84f, 0.46f, 1f); resSprite = "EvolvedArcaneBlade"; sz = 1.46f; break;
                 case "종말의 화력포":
                     evCol = new Color(1f, 0.34f, 0.12f); resSprite = "TranscendApocalypseMissile"; sz = 1.62f;
                     if (skillShot && w.Kind == SurvivorClassKind.Gunner)

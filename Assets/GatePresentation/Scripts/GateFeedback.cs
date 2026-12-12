@@ -74,9 +74,12 @@ public class GateFeedback : MonoBehaviour
         label.fontStyle = FontStyles.Bold;
         label.alignment = TextAlignmentOptions.Center;
         label.raycastTarget = false;
-        var shadow = go.AddComponent<Shadow>();
-        shadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
-        shadow.effectDistance = new Vector2(1.5f, -1.5f);
+        if (!SurvivorDevice.IsMobile)
+        {
+            var shadow = go.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            shadow.effectDistance = new Vector2(1.5f, -1.5f);
+        }
         return new PopEntry { rect = rect, label = label };
     }
 
@@ -131,7 +134,8 @@ public class GateFeedback : MonoBehaviour
     private void Add(Vector3 at, string text, Color color, bool hurt, float emphasis)
     {
         if (canvasRoot == null) return;
-        if (active.Count >= MaxActivePops)
+        int cap = SurvivorDevice.IsMobile ? 24 : MaxActivePops;
+        if (active.Count >= cap)
         {
             int idx = active.FindIndex(p => !p.hurt);
             if (idx < 0) idx = 0;

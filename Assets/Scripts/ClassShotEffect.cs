@@ -16,6 +16,29 @@ public class ClassShotEffect : MonoBehaviour
     private Color baseColor = new Color(0.35f, 0.85f, 1f, 1f);
     private Vector3 driftVelocity;
     private float spinSpeed;
+    private bool countedAsDecorative;
+    private static int activeDecorativeCount;
+
+    private static bool CanSpawnDecorative()
+        => activeDecorativeCount < (SurvivorDevice.IsMobile ? 36 : 96);
+
+    private void MarkDecorative()
+    {
+        if (!countedAsDecorative)
+        {
+            countedAsDecorative = true;
+            activeDecorativeCount++;
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (countedAsDecorative)
+        {
+            countedAsDecorative = false;
+            if (activeDecorativeCount > 0) activeDecorativeCount--;
+        }
+    }
     private static Sprite squareSprite;
     private static Sprite softCloudSprite;
     private static Sprite genesisCrestSprite;
@@ -84,7 +107,9 @@ public class ClassShotEffect : MonoBehaviour
 
     public static void ShowExplosion(Vector3 position, float blastRadius, Color color)
     {
+        if (!CanSpawnDecorative()) return;
         var effect = Rent(position);
+        effect.MarkDecorative();
         effect.style = EffectStyle.Ring;
         effect.ring.sprite = SurvivorSprites.Ring();
         effect.ring.sortingOrder = 19;
@@ -242,9 +267,11 @@ public class ClassShotEffect : MonoBehaviour
     // Weapon-specific muzzle flash / cast burst at the firing point.
     public static void ShowMuzzleFlash(Vector3 position, Vector2 direction, SurvivorClassKind kind, WeaponAttackType attackType)
     {
+        if (!CanSpawnDecorative()) return;
         Vector2 dir = direction.sqrMagnitude > 0.001f ? direction.normalized : Vector2.right;
         Vector3 pos = position + (Vector3)(dir * 0.42f);
         var effect = Rent(pos);
+        effect.MarkDecorative();
         effect.style = EffectStyle.Muzzle;
         effect.duration = 0.11f;
         effect.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
@@ -292,7 +319,9 @@ public class ClassShotEffect : MonoBehaviour
     // Crisp directional impact spark when a projectile/lightning/poison hits an enemy.
     public static void ShowHitSpark(Vector3 position, Color color, float size = 0.42f)
     {
+        if (!CanSpawnDecorative()) return;
         var effect = Rent(position);
+        effect.MarkDecorative();
         effect.style = EffectStyle.HitSpark;
         effect.ring.sprite = Square;
         effect.ring.sortingOrder = 23;
@@ -307,7 +336,9 @@ public class ClassShotEffect : MonoBehaviour
     // X-shaped slash impact spark for Knight melee hits.
     public static void ShowSlashHit(Vector3 position, Color color, float size = 0.55f)
     {
+        if (!CanSpawnDecorative()) return;
         var effect = Rent(position);
+        effect.MarkDecorative();
         effect.style = EffectStyle.SlashCross;
         effect.ring.sprite = Square;
         effect.ring.sortingOrder = 23;
@@ -331,7 +362,9 @@ public class ClassShotEffect : MonoBehaviour
     // Spreading toxic green poison mist cloud + drifting wisps (pooled).
     public static void ShowPoisonSpread(Vector3 position, float radius = 0.95f)
     {
+        if (!CanSpawnDecorative()) return;
         var cloud = Rent(position);
+        cloud.MarkDecorative();
         cloud.style = EffectStyle.PoisonCloud;
         cloud.ring.sprite = SoftCloud;
         cloud.ring.sortingOrder = 14;
@@ -341,11 +374,14 @@ public class ClassShotEffect : MonoBehaviour
         cloud.driftVelocity = new Vector3(Random.Range(-0.18f, 0.18f), 0.32f, 0f);
         cloud.ApplyFrame();
 
-        for (int i = 0; i < 3; i++)
+        int wispCount = SurvivorDevice.IsMobile ? 1 : 3;
+        for (int i = 0; i < wispCount; i++)
         {
+            if (!CanSpawnDecorative()) break;
             Vector2 dir = Random.insideUnitCircle.normalized;
             if (dir.sqrMagnitude < 0.01f) dir = Vector2.up;
             var wisp = Rent(position + (Vector3)(dir * (radius * 0.18f)));
+            wisp.MarkDecorative();
             wisp.style = EffectStyle.PoisonCloud;
             wisp.ring.sprite = SoftCloud;
             wisp.ring.sortingOrder = 15;
