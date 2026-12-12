@@ -201,10 +201,10 @@ public class MonkMartialArts : MonoBehaviour
             {
                 var foe = buf[i];
                 if (foe == null || !foe.IsAlive) continue;
-                foe.TakeDamage(burstDmg, 0, DamageVisualKind.Heavy, -1);
+                int dealt = foe.TakeDamage(burstDmg, 0, DamageVisualKind.Heavy, -1);
                 Vector2 away = (Vector2)(foe.transform.position - transform.position);
                 foe.ApplyKnockback(away.sqrMagnitude > 0.001f ? away.normalized : Vector2.right, 5.5f, 0.14f);
-                RecordDamage(ref ultDamage, burstDmg);
+                RecordDamage(ref ultDamage, dealt);
             }
         }
     }
@@ -228,10 +228,10 @@ public class MonkMartialArts : MonoBehaviour
         {
             var foe = buf[i];
             if (foe == null || !foe.IsAlive) continue;
-            foe.TakeDamage(burstDmg, 0, DamageVisualKind.Heavy, -1);
+            int dealt = foe.TakeDamage(burstDmg, 0, DamageVisualKind.Heavy, -1);
             Vector2 away = (Vector2)(foe.transform.position - transform.position);
             foe.ApplyKnockback(away.sqrMagnitude > 0.001f ? away.normalized : Vector2.right, 4.6f, 0.10f);
-            RecordDamage(ref counterDamage, burstDmg);
+            RecordDamage(ref counterDamage, dealt);
         }
 
         if (health.CurrentHealth < health.MaxHealth)

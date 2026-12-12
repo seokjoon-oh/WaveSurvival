@@ -1314,18 +1314,13 @@ public class PlayerAutoAttack : MonoBehaviour
             bullet.SetHitRadius((w.Kind == SurvivorClassKind.Archer ? .24f : .30f) * w.Size);
         }
         bullet.SetChargeWindow(window); bullet.Launch(direction, hits);
-        if (skillShot && w.Kind == SurvivorClassKind.Gunner && !w.Transcendent)
+        if (skillShot && w.Kind == SurvivorClassKind.Gunner)
         {
             int ocTier = skills != null ? skills.UltimateTier : 1;
             bullet.SetOverchargeTier(ocTier);
-            bullet.transform.localScale *= 1.08f;
-            bullet.SetAtlasSprite(0, 0, 1.08f, ocTier >= 2 ? new Color(1f, 0.90f, 0.48f, 0.85f) : new Color(1f, 0.72f, 0.38f, 0.85f));
+            if (!w.Transcendent) bullet.transform.localScale *= 1.08f;
         }
-        else if (skillShot && w.Kind == SurvivorClassKind.Archer)
-        {
-            bullet.SetAtlasSprite(3, 1, 1.18f, new Color(0.65f, 1f, 0.92f));
-        }
-        else if (w.Evolved)
+        if (w.Evolved)
         {
             Color evCol;
             int col = -1, row = -1;
@@ -1373,7 +1368,19 @@ public class PlayerAutoAttack : MonoBehaviour
         }
         else
         {
-            ApplyBaseProjectileArt(bullet, w);
+            if (skillShot && w.Kind == SurvivorClassKind.Gunner)
+            {
+                int ocTier = skills != null ? skills.UltimateTier : 1;
+                bullet.SetAtlasSprite(0, 0, 1.08f, ocTier >= 2 ? new Color(1f, 0.90f, 0.48f, 0.85f) : new Color(1f, 0.72f, 0.38f, 0.85f));
+            }
+            else if (skillShot && w.Kind == SurvivorClassKind.Archer)
+            {
+                bullet.SetAtlasSprite(3, 1, 1.18f, new Color(0.65f, 1f, 0.92f));
+            }
+            else
+            {
+                ApplyBaseProjectileArt(bullet, w);
+            }
             if (w.BasicMastery)
                 bullet.SetVisualTier(1, new Color(1f, 0.86f, 0.24f), false);
         }
