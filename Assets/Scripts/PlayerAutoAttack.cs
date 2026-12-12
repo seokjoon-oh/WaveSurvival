@@ -897,7 +897,17 @@ public class PlayerAutoAttack : MonoBehaviour
                 : w.Evolved ? new Color(0.75f, 0.45f, 1f) : new Color(0.55f, 1f, 0.72f);
             PlayerMeleeSwing.Spawn(transform, direction, reach, 360f, rolledDamage, w.SustainWindow, 0, slot, c, heal);
             if ((w.Evolved || w.BasicMastery) && !ruinSword)
+            {
                 ClassShotEffect.ShowSlashHit(transform.position + (Vector3)(direction * (reach * 0.55f)), c, 0.85f);
+                string meleeRingRes = frostScythe ? "EvolvedFrostScythe"
+                    : lavaAxe ? "EvolvedLavaAxe"
+                    : venomRapier ? "EvolvedVenomRapier"
+                    : w.EvolutionName == "광전사의 도끼" ? "EvolvedBerserkerAxe"
+                    : w.EvolutionName == "영혼 수확자" ? "EvolvedSoulReaper"
+                    : null;
+                if (!string.IsNullOrEmpty(meleeRingRes))
+                    ClassShotEffect.ShowEvolvedMeleeRing(transform.position, reach * 1.12f, meleeRingRes);
+            }
             if (ruinSword)
             {
                 ClassShotEffect.ShowRuinSlashRing(transform.position, reach * 1.18f);
@@ -961,6 +971,7 @@ public class PlayerAutoAttack : MonoBehaviour
             Vector3 flameCenter = transform.position + (Vector3)direction * (reach * 0.72f);
             float flameRadius = (holy ? 2.15f : 1.85f) * Mathf.Clamp(w.Size, 0.9f, 1.8f);
             int flameDmg = Mathf.Max(100, Mathf.CeilToInt(rolledDamage * (holy ? 0.72f : 0.65f)));
+            ClassShotEffect.ShowEvolvedMeleeArc(transform.position, direction, reach * 1.18f, holy ? "EvolvedHolySword" : arcaneKatana ? "EvolvedArcaneKatana" : "EvolvedFlameGreatsword");
             ClassShotEffect.ShowExplosion(flameCenter, flameRadius, holy ? new Color(1f, 0.92f, 0.42f, 0.92f) : arcaneKatana ? new Color(0.72f, 0.44f, 1f, 0.92f) : new Color(1f, 0.45f, 0.14f, 0.92f));
             EnemySpatialGrid.QueryCircle(flameCenter, flameRadius, targets);
             for (int i = 0; i < targets.Count; i++)
@@ -1326,19 +1337,19 @@ public class PlayerAutoAttack : MonoBehaviour
             {
                 case "운석 포격": evCol = new Color(1f, 0.46f, 0.12f); resSprite = "EvolvedMeteorRock"; sz = 1.48f; spin = true; break;
                 case "역병 뇌전": evCol = new Color(0.48f, 1f, 0.42f); resSprite = "EvolvedVenomThunder"; sz = 1.46f; break;
-                case "폭풍 연발": evCol = new Color(0.28f, 0.94f, 1f); col = 1; row = 1; sz = 1.16f; break;
-                case "천공 관통포": evCol = new Color(0.55f, 0.88f, 1f); col = 2; row = 0; sz = 1.42f; break;
-                case "폭풍 산탄포": evCol = new Color(0.36f, 0.72f, 1f); col = 1; row = 0; sz = 1.08f; break;
-                case "성좌 레일건": evCol = new Color(0.76f, 0.45f, 1f); col = 1; row = 2; sz = 1.42f; break;
-                case "공허 저격포": evCol = new Color(0.68f, 0.36f, 1f); col = 2; row = 0; sz = 1.44f; break;
+                case "폭풍 연발": evCol = new Color(0.28f, 0.94f, 1f); resSprite = "EvolvedStormVolley"; sz = 1.38f; break;
+                case "천공 관통포": evCol = new Color(0.55f, 0.88f, 1f); resSprite = "EvolvedSkyPiercer"; sz = 1.50f; break;
+                case "폭풍 산탄포": evCol = new Color(0.36f, 0.72f, 1f); resSprite = "EvolvedStormShotgun"; sz = 1.26f; break;
+                case "성좌 레일건": evCol = new Color(0.76f, 0.45f, 1f); resSprite = "EvolvedStarRailgun"; sz = 1.52f; break;
+                case "공허 저격포": evCol = new Color(0.68f, 0.36f, 1f); resSprite = "EvolvedVoidSniper"; sz = 1.50f; break;
                 case "빙결 화염포": evCol = new Color(0.48f, 0.88f, 1f); resSprite = "EvolvedFrostFireOrb"; sz = 1.44f; spin = true; break;
-                case "쌍권총 난사": evCol = new Color(1f, 0.86f, 0.28f); col = 0; row = 0; sz = 1.04f; break;
-                case "성광의 활": evCol = new Color(1f, 0.94f, 0.52f); col = 1; row = 1; sz = 1.26f; break;
-                case "비전 폭풍봉": evCol = new Color(0.84f, 0.50f, 1f); col = 2; row = 2; sz = 1.20f; break;
-                case "뇌전 산탄포": evCol = new Color(1f, 0.94f, 0.30f); col = 1; row = 0; sz = 1.08f; break;
-                case "뇌전 쌍발총": evCol = new Color(1f, 0.94f, 0.34f); col = 0; row = 0; sz = 1.08f; break;
-                case "서리 유탄포": evCol = new Color(0.42f, 0.92f, 1f); col = 3; row = 1; sz = 1.24f; break;
-                case "맹독 폭우궁": evCol = new Color(0.36f, 1f, 0.44f); col = 2; row = 1; sz = 1.18f; break;
+                case "쌍권총 난사": evCol = new Color(1f, 0.86f, 0.28f); resSprite = "EvolvedTwinPistols"; sz = 1.24f; break;
+                case "성광의 활": evCol = new Color(1f, 0.94f, 0.52f); resSprite = "EvolvedHolyArrow"; sz = 1.42f; break;
+                case "비전 폭풍봉": evCol = new Color(0.84f, 0.50f, 1f); resSprite = "EvolvedArcaneStormWave"; sz = 1.38f; break;
+                case "뇌전 산탄포": evCol = new Color(1f, 0.94f, 0.30f); resSprite = "EvolvedLightningShotgun"; sz = 1.26f; break;
+                case "뇌전 쌍발총": evCol = new Color(1f, 0.94f, 0.34f); resSprite = "EvolvedLightningTwin"; sz = 1.26f; break;
+                case "서리 유탄포": evCol = new Color(0.42f, 0.92f, 1f); resSprite = "EvolvedFrostGrenade"; sz = 1.42f; break;
+                case "맹독 폭우궁": evCol = new Color(0.36f, 1f, 0.44f); resSprite = "EvolvedVenomRainArrow"; sz = 1.38f; break;
                 case "마검 아케인": evCol = new Color(0.84f, 0.46f, 1f); resSprite = "EvolvedArcaneBlade"; sz = 1.46f; break;
                 case "종말의 화력포":
                     evCol = new Color(1f, 0.34f, 0.12f); resSprite = "TranscendApocalypseMissile"; sz = 1.62f;
@@ -1394,7 +1405,7 @@ public class PlayerAutoAttack : MonoBehaviour
                 case 1: bullet.SetAtlasSprite(1, 0, 0.92f, Color.white); break; // 샷건: 각진 산탄 파편
                 case 2: bullet.SetAtlasSprite(2, 0, 1.32f, Color.white); break; // 저격총: 레일 창
                 case 4: bullet.SetAtlasSprite(3, 0, 1.26f, Color.white); break; // 로켓 발사기: 미사일
-                case 5: bullet.SetAtlasSprite(0, 2, 1.16f, Color.white); break; // 화염탄 발사기: 화염 혜성
+                case 5: bullet.SetResourceSprite("BaseGunnerFlameShell", 1.30f, Color.white); break; // 화염탄 발사기: 전용 기계식 소이 포탄
                 default: bullet.SetAtlasSprite(0, 0, 0.94f, Color.white); break; // 권총/기관총: 황금 탄두
             }
         }

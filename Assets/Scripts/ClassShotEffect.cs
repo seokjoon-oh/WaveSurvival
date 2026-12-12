@@ -43,6 +43,19 @@ public class ClassShotEffect : MonoBehaviour
     private static Sprite softCloudSprite;
     private static Sprite genesisCrestSprite;
     private static Sprite ruinSlashRingSprite;
+    private static readonly Dictionary<string, Sprite> namedEffectSprites = new Dictionary<string, Sprite>(16);
+
+    private static Sprite GetNamedEffectSprite(string resourceName)
+    {
+        if (string.IsNullOrEmpty(resourceName)) return null;
+        if (namedEffectSprites.TryGetValue(resourceName, out Sprite cached) && cached != null) return cached;
+        var tex = Resources.Load<Texture2D>(resourceName);
+        if (tex == null) return null;
+        tex.filterMode = FilterMode.Bilinear;
+        var sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), Vector2.one * 0.5f, tex.width * 0.5f);
+        namedEffectSprites[resourceName] = sp;
+        return sp;
+    }
     private static readonly Sprite[] weaknessBreakSprites = new Sprite[6];
 
     private static Sprite Square
@@ -200,6 +213,45 @@ public class ClassShotEffect : MonoBehaviour
         {
             ShowExplosion(position, r, new Color(1f, 0.36f, 0.16f, 0.75f));
         }
+    }
+
+    public static void ShowEvolvedMeleeRing(Vector3 position, float reach, string resourceName, float spinDegPerSec = -460f)
+    {
+        if (!CanSpawnDecorative()) return;
+        var sp = GetNamedEffectSprite(resourceName);
+        if (sp == null) return;
+        var effect = Rent(position);
+        effect.MarkDecorative();
+        effect.style = EffectStyle.RuinSlashRing;
+        effect.ring.sprite = sp;
+        effect.ring.sortingOrder = 21;
+        effect.radius = Mathf.Max(1.35f, reach);
+        effect.duration = 0.24f;
+        effect.spinSpeed = spinDegPerSec;
+        effect.baseColor = new Color(1f, 1f, 1f, 0.94f * Mathf.Max(0.42f, CombatFeedbackFX.EffectAlpha));
+        effect.transform.rotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
+        effect.ApplyFrame();
+    }
+
+    public static void ShowEvolvedMeleeArc(Vector3 position, Vector2 direction, float reach, string resourceName)
+    {
+        if (!CanSpawnDecorative()) return;
+        var sp = GetNamedEffectSprite(resourceName);
+        if (sp == null) return;
+        Vector2 dir = direction.sqrMagnitude > 0.001f ? direction.normalized : Vector2.right;
+        float ang = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+        var effect = Rent(position + (Vector3)(dir * (reach * 0.42f)));
+        effect.MarkDecorative();
+        effect.style = EffectStyle.RuinSlashRing;
+        effect.ring.sprite = sp;
+        effect.ring.sortingOrder = 21;
+        effect.radius = Mathf.Max(1.30f, reach * 0.96f);
+        effect.duration = 0.20f;
+        effect.spinSpeed = 0f;
+        effect.driftVelocity = (Vector3)(dir * 2.2f);
+        effect.baseColor = new Color(1f, 1f, 1f, 0.95f * Mathf.Max(0.42f, CombatFeedbackFX.EffectAlpha));
+        effect.transform.rotation = Quaternion.Euler(0f, 0f, ang);
+        effect.ApplyFrame();
     }
 
     public static void ShowApocalypseImpact(Vector3 position, float blastRadius)

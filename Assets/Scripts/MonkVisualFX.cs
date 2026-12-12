@@ -9,7 +9,28 @@ public static class MonkVisualFX
     private static Sprite crescentSlash;
     private static Sprite chiCrescent;
     private static Sprite punchCone;
+    private static Sprite awakenedFist;
+    private static Sprite awakenedKickRing;
+    private static Sprite awakenedRiftPalm;
+    private static Sprite awakenedQiBurst;
     private static readonly Sprite[] artIcons = new Sprite[4];
+
+    private static Sprite LoadAwakenedSprite(string resName, ref Sprite cache, Vector2 pivot, float ppuScale)
+    {
+        if (cache != null) return cache;
+        var res = Resources.Load<Texture2D>(resName);
+        if (res != null)
+        {
+            res.filterMode = FilterMode.Bilinear;
+            cache = Sprite.Create(res, new Rect(0, 0, res.width, res.height), pivot, res.width * ppuScale);
+        }
+        return cache;
+    }
+
+    private static Sprite GetAwakenedFist() => LoadAwakenedSprite("MonkAwakenedFist", ref awakenedFist, new Vector2(0.55f, 0.5f), 0.55f) ?? GetPunchCone();
+    private static Sprite GetAwakenedKickRing() => LoadAwakenedSprite("MonkAwakenedKickRing", ref awakenedKickRing, new Vector2(0.5f, 0.5f), 0.50f) ?? GetCrescentSlash();
+    private static Sprite GetAwakenedRiftPalm() => LoadAwakenedSprite("MonkAwakenedRiftPalm", ref awakenedRiftPalm, new Vector2(0.5f, 0.5f), 0.54f) ?? GetChiCrescent();
+    private static Sprite GetAwakenedQiBurst() => LoadAwakenedSprite("MonkAwakenedQiBurst", ref awakenedQiBurst, new Vector2(0.5f, 0.5f), 0.50f) ?? GetGlowRing();
 
     private static Sprite GetSoftCircle()
     {
@@ -224,15 +245,15 @@ public static class MonkVisualFX
         float spread = strikeIdx == 0 ? 0f : (strikeIdx % 2 == 1 ? 11f : -11f);
         Vector2 sDir = (Vector2)(Quaternion.Euler(0f, 0f, spread) * (Vector3)dir);
 
-        Color fistCol = awakened ? new Color(1f, 0.98f, 0.86f, 0.96f)
+        Color fistCol = awakened ? new Color(1f, 1f, 1f, 0.98f)
             : gateActive ? new Color(1f, 0.94f, 0.84f, 0.94f)
             : new Color(1f, 0.92f, 0.84f, 0.90f);
 
         Vector3 start = origin + (Vector3)(sDir * 0.45f);
         Vector3 end = origin + (Vector3)(sDir * Mathf.Clamp(reach * 0.84f, 1.15f, 3.3f));
-        float scale = awakened ? 1.38f : gateActive ? 1.20f : 1.04f;
+        float scale = awakened ? 1.44f : gateActive ? 1.20f : 1.04f;
 
-        SpawnDashCone(start, end, ang + spread, scale, fistCol, 0.13f, 18);
+        SpawnDashCone(start, end, ang + spread, scale, fistCol, 0.14f, 18, awakened);
 
         if (strikeIdx == 0)
             ClassShotEffect.ShowHitSpark(end, awakened ? new Color(1f, 0.94f, 0.48f) : new Color(1f, 0.76f, 0.26f), awakened ? 0.56f : 0.40f);
@@ -240,7 +261,7 @@ public static class MonkVisualFX
 
     public static void ShowWhirlwindKick(Vector3 center, Vector2 dir, float radius, float arcDeg, bool awakened, bool gateActive)
     {
-        Color col = awakened ? new Color(1f, 0.98f, 0.86f, 0.96f)
+        Color col = awakened ? new Color(1f, 1f, 1f, 0.98f)
             : gateActive ? new Color(1f, 0.94f, 0.84f, 0.92f)
             : new Color(1f, 0.92f, 0.84f, 0.88f);
 
@@ -248,7 +269,7 @@ public static class MonkVisualFX
         var go = new GameObject("MonkSpinSlashFX");
         go.transform.position = center;
         var sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = GetCrescentSlash();
+        sr.sprite = awakened ? GetAwakenedKickRing() : GetCrescentSlash();
         sr.color = col;
         sr.sortingOrder = 17;
         var spin = go.AddComponent<MonkSpinSlashFX>();
@@ -260,20 +281,26 @@ public static class MonkVisualFX
 
     public static void ShowDodgeCounter(Vector3 center, float radius, bool awakened)
     {
-        Color c = awakened ? new Color(1f, 0.88f, 0.28f, 0.92f) : new Color(0.98f, 0.64f, 0.20f, 0.88f);
+        if (awakened)
+        {
+            SpawnExpandingRing(center, 0.55f, radius * 1.18f, new Color(1f, 1f, 1f, 0.98f), 0.30f, 19, GetAwakenedQiBurst());
+            SpawnExpandingRing(center, 0.30f, radius * 0.78f, new Color(1f, 0.95f, 0.72f, 0.76f), 0.20f, 17);
+            return;
+        }
+        Color c = new Color(0.98f, 0.64f, 0.20f, 0.88f);
         SpawnExpandingRing(center, 0.45f, radius * 1.08f, c, 0.26f, 18);
         SpawnExpandingRing(center, 0.25f, radius * 0.72f, new Color(1f, 0.95f, 0.72f, 0.82f), 0.18f, 17);
     }
 
     public static void ShowEightGatesAwakening(Vector3 center)
     {
-        SpawnExpandingRing(center, 0.6f, 5.4f, new Color(1f, 0.86f, 0.24f, 0.96f), 0.48f, 18);
-        SpawnExpandingRing(center, 0.4f, 3.8f, new Color(1f, 0.99f, 0.84f, 0.94f), 0.34f, 18);
+        SpawnExpandingRing(center, 0.8f, 5.6f, new Color(1f, 1f, 1f, 0.98f), 0.52f, 19, GetAwakenedQiBurst());
+        SpawnExpandingRing(center, 0.4f, 3.8f, new Color(1f, 0.99f, 0.84f, 0.90f), 0.34f, 18);
         for (int i = 0; i < 8; i++)
         {
             float a = i * 45f;
             Vector2 d = new Vector2(Mathf.Cos(a * Mathf.Deg2Rad), Mathf.Sin(a * Mathf.Deg2Rad));
-            SpawnDashCone(center, center + (Vector3)(d * 3.8f), a, 1.35f, new Color(1f, 0.88f, 0.28f, 0.92f), 0.32f, 17);
+            SpawnDashCone(center, center + (Vector3)(d * 3.8f), a, 1.45f, new Color(1f, 1f, 1f, 0.96f), 0.34f, 17, true);
         }
     }
 
@@ -302,7 +329,7 @@ public static class MonkVisualFX
         var go = new GameObject("MonkChiWave");
         go.transform.position = origin;
         var wave = go.AddComponent<MonkChiWaveProjectile>();
-        wave.Init(dir, speed, range, radius, damage, pierce, awakened, gateActive, owner, GetChiCrescent(), GetSoftCircle());
+        wave.Init(dir, speed, range, radius, damage, pierce, awakened, gateActive, owner, awakened ? GetAwakenedRiftPalm() : GetChiCrescent(), GetSoftCircle());
     }
 
     public static void SpawnAuraPuff(Vector3 pos, bool awakened)
@@ -320,25 +347,25 @@ public static class MonkVisualFX
         puff.Init(sr, c, awakened ? Random.Range(0.34f, 0.56f) : Random.Range(0.24f, 0.40f));
     }
 
-    private static void SpawnDashCone(Vector3 start, Vector3 end, float angleDeg, float scale, Color color, float duration, int order)
+    private static void SpawnDashCone(Vector3 start, Vector3 end, float angleDeg, float scale, Color color, float duration, int order, bool awakened = false)
     {
         var go = new GameObject("MonkPunchConeFX");
         go.transform.position = start;
         go.transform.rotation = Quaternion.Euler(0f, 0f, angleDeg);
         var sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = GetPunchCone();
+        sr.sprite = awakened ? GetAwakenedFist() : GetPunchCone();
         sr.color = color;
         sr.sortingOrder = order;
         var fx = go.AddComponent<MonkDashConeFX>();
         fx.Init(sr, start, end, scale, color, duration);
     }
 
-    private static void SpawnExpandingRing(Vector3 center, float startR, float endR, Color color, float duration, int order)
+    private static void SpawnExpandingRing(Vector3 center, float startR, float endR, Color color, float duration, int order, Sprite customSprite = null)
     {
         var go = new GameObject("MonkGlowRingFX");
         go.transform.position = center;
         var sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = GetGlowRing();
+        sr.sprite = customSprite != null ? customSprite : GetGlowRing();
         sr.color = color;
         sr.sortingOrder = order;
         var fx = go.AddComponent<MonkRingFX>();
@@ -485,7 +512,7 @@ public sealed class MonkChiWaveProjectile : MonoBehaviour
         float ea = CombatFeedbackFX.EffectAlpha;
         var body = gameObject.AddComponent<SpriteRenderer>();
         body.sprite = crescentSprite;
-        body.color = new Color(outerCol.r, outerCol.g, outerCol.b, outerCol.a * ea);
+        body.color = awakened ? new Color(1f, 1f, 1f, 0.98f * ea) : new Color(outerCol.r, outerCol.g, outerCol.b, outerCol.a * ea);
         body.sortingOrder = 17;
         transform.localScale = Vector3.one * (hitRadius * 1.65f);
 
