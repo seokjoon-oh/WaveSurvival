@@ -238,7 +238,7 @@ public class EnemyChase : MonoBehaviour
         if (RiftRelicSystem.Has(RiftRelicKind.WarBanner) && (IsBoss || EncounterRole == 'E'))
             damage = Mathf.CeilToInt(damage * 1.25f);
         damage = PassiveWeaponSystem.ModifyIncomingDamage(this, damage);
-        damage = ElementalResonance.ModifyIncomingDamage(this, damage);
+        damage = ElementalResonance.ModifyIncomingDamage(this, damage, weaponSlot);
         if (IsStealthUntargetable) damage = Mathf.Max(1, Mathf.RoundToInt(damage * 0.5f));
         if (IsStealthExposed) damage = Mathf.CeilToInt(damage * 1.25f);
         int dealt = (int)System.Math.Min(currentHealth, (long)damage);

@@ -3,7 +3,7 @@ using UnityEngine;
 
 public class ClassShotEffect : MonoBehaviour
 {
-    private enum EffectStyle { Ring, Muzzle, HitSpark, SlashCross, PoisonCloud, ArcaneBeam, JudgementSword, RuinSlashRing }
+    private enum EffectStyle { Ring, Muzzle, HitSpark, SlashCross, PoisonCloud, ArcaneBeam, JudgementSword, RuinSlashRing, WeaknessBreak }
     private EffectStyle style = EffectStyle.Ring;
     private SpriteRenderer ring;
     private SpriteRenderer crossBar;
@@ -20,6 +20,7 @@ public class ClassShotEffect : MonoBehaviour
     private static Sprite softCloudSprite;
     private static Sprite genesisCrestSprite;
     private static Sprite ruinSlashRingSprite;
+    private static readonly Sprite[] weaknessBreakSprites = new Sprite[6];
 
     private static Sprite Square
     {
@@ -188,6 +189,54 @@ public class ClassShotEffect : MonoBehaviour
     {
         ShowSlashHit(position, new Color(0.44f, 1f, 0.88f, 0.92f), size);
         ShowExplosion(position, size * 0.58f, new Color(0.70f, 1f, 0.96f, 0.45f));
+    }
+
+    private static Sprite GetWeaknessBreakSprite(ElementTag element)
+    {
+        int idx = (int)element;
+        if (idx <= 0 || idx >= weaknessBreakSprites.Length) return null;
+        if (weaknessBreakSprites[idx] != null) return weaknessBreakSprites[idx];
+        string resName = element == ElementTag.Fire ? "WeaknessBreak_Fire"
+            : element == ElementTag.Frost ? "WeaknessBreak_Frost"
+            : element == ElementTag.Lightning ? "WeaknessBreak_Lightning"
+            : element == ElementTag.Poison ? "WeaknessBreak_Poison"
+            : "WeaknessBreak_Void";
+        var tex = Resources.Load<Texture2D>(resName);
+        if (tex != null)
+        {
+            tex.filterMode = FilterMode.Bilinear;
+            weaknessBreakSprites[idx] = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), Vector2.one * 0.5f, tex.width * 0.5f);
+        }
+        return weaknessBreakSprites[idx];
+    }
+
+    // Diegetic, unobtrusive boss elemental weakness-break burst (compact rim size, 72% alpha, quick 0.26s fade).
+    public static void ShowBossWeaknessBreak(Vector3 position, ElementTag element, float bossRadius = 0.8f)
+    {
+        float r = Mathf.Clamp(bossRadius * 1.35f, 1.10f, 1.45f);
+        var sp = GetWeaknessBreakSprite(element);
+        if (sp != null)
+        {
+            var effect = Rent(position);
+            effect.style = EffectStyle.WeaknessBreak;
+            effect.ring.sprite = sp;
+            effect.ring.sortingOrder = 18;
+            effect.radius = r;
+            effect.duration = 0.26f;
+            effect.spinSpeed = 110f;
+            effect.baseColor = new Color(1f, 1f, 1f, 0.72f * Mathf.Max(0.35f, CombatFeedbackFX.EffectAlpha));
+            effect.transform.rotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
+            effect.ApplyFrame();
+        }
+        else
+        {
+            Color fallback = element == ElementTag.Fire ? new Color(1f, 0.48f, 0.14f, 0.65f)
+                : element == ElementTag.Frost ? new Color(0.45f, 0.90f, 1f, 0.65f)
+                : element == ElementTag.Lightning ? new Color(1f, 0.92f, 0.28f, 0.65f)
+                : element == ElementTag.Poison ? new Color(0.38f, 1f, 0.42f, 0.65f)
+                : new Color(0.76f, 0.42f, 1f, 0.65f);
+            ShowExplosion(position, r, fallback);
+        }
     }
 
     // Weapon-specific muzzle flash / cast burst at the firing point.
@@ -431,6 +480,14 @@ public class ClassShotEffect : MonoBehaviour
             float scale = radius * Mathf.Lerp(0.72f, 1.16f, easeOut);
             transform.localScale = Vector3.one * scale;
             float fade = progress < 0.55f ? 1f : Mathf.Clamp01(1f - (progress - 0.55f) / 0.45f);
+            ring.color = new Color(baseColor.r, baseColor.g, baseColor.b, fade * baseColor.a);
+        }
+        else if (style == EffectStyle.WeaknessBreak)
+        {
+            float easeOut = 1f - (1f - progress) * (1f - progress);
+            float scale = radius * Mathf.Lerp(0.58f, 1.08f, easeOut);
+            transform.localScale = Vector3.one * scale;
+            float fade = progress < 0.38f ? 1f : Mathf.Clamp01(1f - (progress - 0.38f) / 0.62f);
             ring.color = new Color(baseColor.r, baseColor.g, baseColor.b, fade * baseColor.a);
         }
         else if (style == EffectStyle.Muzzle)

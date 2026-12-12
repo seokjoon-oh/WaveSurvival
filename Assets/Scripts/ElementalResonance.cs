@@ -27,6 +27,7 @@ public static class ElementalResonance
     }
 
     private static readonly Dictionary<EntityId, PrimeState> states = new Dictionary<EntityId, PrimeState>(256);
+    private static readonly Dictionary<EntityId, float> weaknessVfxCooldown = new Dictionary<EntityId, float>(16);
     private static readonly List<EnemyChase> scratch = new List<EnemyChase>(24);
     private static PlayerAutoAttack cachedAttack;
     private static float nextCalloutAt;
@@ -34,6 +35,7 @@ public static class ElementalResonance
     public static void ResetForRun()
     {
         states.Clear();
+        weaknessVfxCooldown.Clear();
         cachedAttack = null;
         nextCalloutAt = 0f;
     }
@@ -123,11 +125,74 @@ public static class ElementalResonance
     }
 
     public static int ModifyIncomingDamage(EnemyChase enemy, int damage)
+        => ModifyIncomingDamage(enemy, damage, -1);
+
+    private static bool IsBossWeakTo(EnemyChase boss, ElementTag element)
     {
-        if (enemy == null || damage <= 0 || states.Count == 0) return damage;
+        if (boss == null || !boss.IsBoss || element == ElementTag.None) return false;
+        switch (boss.EncounterRegion)
+        {
+            case 0: return element == ElementTag.Fire || element == ElementTag.Lightning; // 그란딘
+            case 1: return element == ElementTag.Frost || element == ElementTag.Void;     // 발락
+            case 2: return element == ElementTag.Fire || element == ElementTag.Poison;    // 브로키스
+            default: return element == ElementTag.Lightning || element == ElementTag.Void;// 엔드리스 아자르
+        }
+    }
+
+    private static ElementTag MatchBossWeakness(EnemyChase boss, EquippedWeapon w)
+    {
+        if (boss == null || !boss.IsBoss || w == null) return ElementTag.None;
+        string name = w.Evolved && !string.IsNullOrEmpty(w.EvolutionName) ? w.EvolutionName : w.Name;
+        if (string.IsNullOrEmpty(name)) return ElementTag.None;
+        if (name == "창세의 원초병기")
+        {
+            if (boss.EncounterRegion == 0) return ElementTag.Fire;
+            if (boss.EncounterRegion == 1) return ElementTag.Frost;
+            if (boss.EncounterRegion == 2) return ElementTag.Fire;
+            return ElementTag.Void;
+        }
+        if (name == "빙결 화염포")
+        {
+            if (IsBossWeakTo(boss, ElementTag.Fire)) return ElementTag.Fire;
+            if (IsBossWeakTo(boss, ElementTag.Frost)) return ElementTag.Frost;
+            return ElementTag.None;
+        }
+        if (name == "역병 뇌전")
+        {
+            if (IsBossWeakTo(boss, ElementTag.Lightning)) return ElementTag.Lightning;
+            if (IsBossWeakTo(boss, ElementTag.Poison)) return ElementTag.Poison;
+            return ElementTag.None;
+        }
+        ElementTag el = ElementOfName(name);
+        return IsBossWeakTo(boss, el) ? el : ElementTag.None;
+    }
+
+    public static int ModifyIncomingDamage(EnemyChase enemy, int damage, int weaponSlot)
+    {
+        if (enemy == null || damage <= 0) return damage;
         EntityId id = enemy.GetEntityId();
-        if (states.TryGetValue(id, out var st) && Time.time <= st.VulnerableUntil && st.VulnerableBonus > 0f)
-            return Mathf.CeilToInt(damage * (1f + st.VulnerableBonus));
+        if (states.Count > 0 && states.TryGetValue(id, out var st) && Time.time <= st.VulnerableUntil && st.VulnerableBonus > 0f)
+            damage = Mathf.CeilToInt(damage * (1f + st.VulnerableBonus));
+
+        if (enemy.IsBoss && weaponSlot >= 0)
+        {
+            if (cachedAttack == null) cachedAttack = Object.FindAnyObjectByType<PlayerAutoAttack>();
+            if (cachedAttack != null && cachedAttack.IsConfigured)
+            {
+                var w = cachedAttack.WeaponAt(weaponSlot);
+                ElementTag weak = MatchBossWeakness(enemy, w);
+                if (weak != ElementTag.None)
+                {
+                    damage = Mathf.CeilToInt(damage * 1.20f);
+                    float now = Time.time;
+                    if (!weaknessVfxCooldown.TryGetValue(id, out float nextAt) || now >= nextAt)
+                    {
+                        weaknessVfxCooldown[id] = now + 0.55f;
+                        ClassShotEffect.ShowBossWeaknessBreak(enemy.transform.position, weak, enemy.CrowdRadius);
+                    }
+                }
+            }
+        }
         return damage;
     }
 
@@ -173,8 +238,10 @@ public static class ElementalResonance
 
     public static void OnEnemyKilled(EnemyChase enemy)
     {
-        if (enemy == null || states.Count == 0) return;
-        states.Remove(enemy.GetEntityId());
+        if (enemy == null) return;
+        EntityId id = enemy.GetEntityId();
+        if (states.Count > 0) states.Remove(id);
+        if (weaknessVfxCooldown.Count > 0) weaknessVfxCooldown.Remove(id);
     }
 
     private static bool PairIs(ElementTag a, ElementTag b, ElementTag x, ElementTag y)
